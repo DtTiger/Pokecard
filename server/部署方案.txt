@@ -172,8 +172,8 @@ firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd 
    curl https://pvp.你的域名.com/board       → []（还没有人对战过）
 
 2) 手机/电脑上
-   游戏 → 底部「对战」→ 页面最下方输入 wss://pvp.你的域名.com/pvp → 点「连接」
-   → 点「开始匹配」，状态显示「已连接服务器，正在排队…」就通了
+   正式网页 → 底部「对战」→ 点「开始匹配」
+   状态显示「已连接服务器，正在排队…」表示连接成功
 
 3) 两端同时匹配
    两台设备（或手机 + 电脑）同时点「开始匹配」，几秒内会配对成功，
@@ -181,10 +181,10 @@ firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd 
 
 七、排错对照表
 -------------------------------------------------
-现象：连接不上 / 状态显示「连不上服务器，改为同级对手」
+现象：状态显示「暂时连不上对战服务，已安排练习对手」
   → 90% 是 Nginx 少了 Upgrade / Connection 头
   → 或安全组没放 443（控制台和服务器防火墙都要开）
-  → 或客户端填成了 ws:// 而不是 wss://
+  → 或构建时配置成了 ws:// 而不是 wss://
 
 现象：浏览器控制台报 Mixed Content
   → https 页面只能连 wss://，检查地址前缀
@@ -210,15 +210,11 @@ firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd 
   换成 Redis 的 list（LPOP 抢人），否则两台机器各配各的，玩家会互相看不到
 · 想防作弊：把 simulate() 搬到服务端算，客户端只负责播放
 
-九、客户端怎么填（备查）
+九、客户端部署配置
 -------------------------------------------------
-方式 A：游戏内
-  底部「对战」→ 最下方输入框填 wss://pvp.你的域名.com/pvp → 点「连接」
-  地址存在浏览器本地，下次自动用
-
-方式 B：控制台
-  __pokeBattle.setEndpoint('wss://pvp.你的域名.com/pvp')
-  __pokeBattle.setEndpoint('')      // 清空 = 本地模式（直接打 AI）
+  正式网页自动使用 src/battle_ui.js 中的 MATCH_URL，发布到其他域名时对应更新网页来源。
+  修改配置后执行 python src/assemble.py，再发布生成的 index.html。
+  本地打开网页会进入练习模式。
 
 十、协议（想自己改服务端时用）
 -------------------------------------------------

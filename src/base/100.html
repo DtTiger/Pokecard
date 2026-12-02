@@ -9441,6 +9441,10 @@ function validKey(key){
 function validPackKey(key){
   if(typeof key!=='string')return false;
   const [kind,cards,extra]=key.split(':');
+  if(typeof PACK_CONF!=='undefined'&&Object.hasOwn(PACK_CONF,kind)){
+    const count=Number(cards);
+    return extra===undefined&&Number.isInteger(count)&&count>=1&&count<=10;
+  }
   if(!Object.hasOwn(PACK_KINDS,kind))return false;
   return PACK_KINDS[kind].famous?cards==='1'&&extra===undefined:
     [1,3,5,10].includes(Number(cards));
@@ -12162,7 +12166,7 @@ function advancePackPity(progress,tier){
   progress.charge=charge%LEVEL_CELLS;
 }
 function pityAfterPack(people){
-  const best=Math.max(...people.map(who=>who.tier));
+  const best=people.reduce((highest,who)=>Math.max(highest,who.tier),0);
   for(const [field,tier,step,cap] of [['pity',1,.2,.8],['pitySR',2,.02,.5]]){
     const p=save[field];if(!p||p.off)continue;
     if(best>=tier){save[field]={off:true,boost:0};continue;}
@@ -12511,33 +12515,40 @@ function recoverPackInput(){
   stage.classList.remove('opening');pack3d.flyStart=0;pouch.removeAttribute('aria-busy');
   try{setTear(0);}catch(e){console.warn('Pack visual recovery interrupted',e);}
 }
-function finishPack(){
-  if(opening||progress<1||!pending||!hasPack())return;
+function finishPack(batch){
+  if(opening||progress<1||!pending||!hasPack())return false;
   opening=true;
   pouch.setAttribute('aria-busy','true');
   let person=pending;
   revealQueue=[];
-  const packKey=save.pending?.pack??save.currentPack,total=packCards(packKey);
-  const pityProgress=packPityProgress(),rest=save.pending?.rest;
+  const packKey=save.pending?.pack??save.currentPack,total=batch?.cards??packCards(packKey);
+  const pityProgress=packPityProgress();
+  const rest=(save.pending?.rest??[]).concat(batch?.parked??[]);
   const collect=(who,queue)=>{
     collectCard(who,queue);
     advancePackPity(pityProgress,who.tier);
   };
   if(save.pending?.name&&packKey.split(':')[0]==='past'){(save.pastLives??={})[personKey(person)]=save.pending.name;pastName='';}
   if(save.pending?.name&&packKey.split(':')[0]==='namesake'){(save.nameOverrides??={})[personKey(person)]=save.pending.name;person={...person,name:save.pending.name};pastName='';}
-  save.draws++;trophyDay();
+  save.draws+=batch?.count??1;trophyDay();
   collect(person,save.pending?.queue??save.drama.queue);
-  if(rest)for(const card of rest){const who=applyWish(loadPerson(card.key),card.wishId);collect(who,card.queue);revealQueue.push(who);}
-  else for(let n=1;n<total;n++){const next=drawFromPack(packKey,save.drama,pityProgress.lv);const who=availableWish(next.person,new Set(save.wishHistory));collect(who,next.queue);revealQueue.push(who);}
+  for(const card of rest){const who=applyWish(loadPerson(card.key),card.wishId);collect(who,card.queue);revealQueue.push(who);}
+  for(let n=1+rest.length;n<total;n++){const next=drawFromPack(packKey,save.drama,pityProgress.lv);const who=availableWish(next.person,new Set(save.wishHistory));collect(who,next.queue);revealQueue.push(who);}
   revealTotal=total;
-  if(save.packs[packKey]){save.packs[packKey]--;if(!save.packs[packKey]){delete save.packs[packKey];save.currentPack=ownedPacks()[0]??'base:1';}}
+  if(batch){
+    for(const [key] of batch.packs){
+      delete save.packs[key];
+      if(save.parked)delete save.parked[key];
+    }
+  }else if(save.packs[packKey]&&--save.packs[packKey]===0)delete save.packs[packKey];
+  if(!save.packs[save.currentPack])save.currentPack=ownedPacks()[0]??'base:1';
   save.pending=null;
   {const people=[person,...revealQueue];trophyOnPack(packKey,people);pityAfterPack(people);addCharge(people.map(p=>p.tier));}
   storeSave();counters();
   const rect=pouch.getBoundingClientRect();
   stage.classList.add('opening');
   pack3d.flyStart=performance.now();wakePack();
-  const best=Math.max(person.tier,...revealQueue.map(who=>who.tier));
+  const best=revealQueue.reduce((highest,who)=>Math.max(highest,who.tier),person.tier);
   window.setTimeout(()=>{
     stage.classList.remove('opening');
     pack3d.flyStart=0;
@@ -12548,6 +12559,7 @@ function finishPack(){
     try{renderPerson(person,'home',true);}catch(e){console.warn('Card presentation interrupted',e);recoverPackInput();}
   },motion.matches?45:470);
   try{burstFx(rect,best);sfx('burst',best);}catch(e){console.warn('Pack burst interrupted',e);}
+  return true;
 }
 function updateBinderCount(){
   byId('binderCount').textContent=`已收录 ${number(save.keys.length)} 张卡 · ${number(save.favorites.length)} 张已收藏`;
@@ -12653,7 +12665,7 @@ function prepareCardBackArt(){
   });
 }
 function renderCardStack(total,faceDown=false){
-  const hasStack=total>1,behind=hasStack?revealQueue.length:0;
+  const hasStack=total>1,behind=hasStack?Math.min(8,revealQueue.length):0;
   cardStage.classList.toggle('with-stack',hasStack);
   cardStage.classList.toggle('stack-pending',hasStack&&faceDown);
   if(!hasStack){
@@ -12662,7 +12674,7 @@ function renderCardStack(total,faceDown=false){
     return;
   }
   prepareCardBackArt();
-  const stepX=Math.min(8,28/(total-1)),stepY=Math.min(12,40/(total-1));
+  const stepX=Math.min(8,28/Math.min(8,total-1)),stepY=Math.min(12,40/Math.min(8,total-1));
   cardStage.style.setProperty('--stack-step-x',`${stepX}px`);
   cardStage.style.setProperty('--stack-step-y',`${stepY}px`);
   cardStage.style.setProperty('--stack-overhang',`${behind*stepY}px`);
@@ -12840,7 +12852,7 @@ function updateAgain(source){
     const shown=revealTotal-revealQueue.length;
     progress.textContent=`${shown} / ${revealTotal}`;
     label.textContent=revealQueue.length?'下一张':'下一包';
-    dots.innerHTML=Array.from({length:revealTotal},(_,i)=>`<i class="${i<shown?'on':''}"></i>`).join('');
+    dots.innerHTML=revealTotal<=10?Array.from({length:revealTotal},(_,i)=>`<i class="${i<shown?'on':''}"></i>`).join(''):'';
     return;
   }
   label.textContent='下一包';dots.innerHTML='';
@@ -12866,6 +12878,7 @@ const shelfKinds=shelf=>Object.keys(PACK_KINDS).filter(k=>PACK_KINDS[k].shelf===
 const SHELF_TIER={normal:0,blue:1,purple:2,gold:3};
 const shelfOf=key=>packKind(key).shelf??'normal';
 function rollShelf(){
+  if(typeof rollPokemonShelf==='function')return rollPokemonShelf();
   const offers=[],used=new Set();
   for(let i=0;i<6;i++){
     const cat=weighted(SHELF_WEIGHTS,Math.random);

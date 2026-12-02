@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """把原版 100.html 改造成宝可梦版：注入数据 + 逻辑补丁，其余原样保留。"""
-import json, os
+import json, os, re
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))        # src/
 REPO = os.path.dirname(ROOT)                              # 仓库根
@@ -62,12 +63,41 @@ for key in sorted(pokedex, key=lambda k: int(k)):
 
 vers = [{'id': v[0], 'name': v[1], 'gen': v[2], 'year': v[3], 'dex': v[4], 'set': v[5], 'color': v[6]} for v in VERS]
 
-data_js = 'window.__POKE_PATCH__=' + json.dumps({'mon': mon, 'vers': vers, 'roster': rosters}, ensure_ascii=False, separators=(',', ':')) + ';\n'
+art_root = Path(REPO) / 'art'
+art = {
+    name: sorted(int(image.stem) for image in (art_root / name).glob('*.webp') if image.stem.isdecimal())
+    for name in sorted({version['set'] for version in vers})
+}
+
+data_js = 'window.__POKE_PATCH__=' + json.dumps(
+    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art},
+    ensure_ascii=False, separators=(',', ':')
+) + ';\n'
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()
 battle = open(os.path.join(ROOT, 'battle_ui.js'), encoding='utf-8').read()
+pack_config = (Path(ROOT) / 'pack_config.js').read_text(encoding='utf-8')
 logic = logic.replace('/*__BATTLE_UI__*/', battle)
 
 html = open(SRC, encoding='utf-8', errors='ignore').read()
+html = re.sub(r'<!-- Google Tag Manager -->.*?<!-- End Google Tag Manager -->\s*', '', html, flags=re.S)
+html = re.sub(r'<script\b[^>]*\bsrc="https://static\.cloudflareinsights\.com/[^"]+"[^>]*>\s*</script>\s*', '', html)
+title = '宝可梦 · 全图鉴'
+tagline = '开卡包、补全图鉴、组建对战阵容。'
+html = html.replace('<html lang="en"', '<html lang="zh-CN"', 1)
+html = html.replace('<title>1 in 100 Billion</title>', f'<title>{title}</title>', 1)
+html = html.replace('content="Open card packs and discover people from across human history."', f'content="{tagline}"', 1)
+html = html.replace('<link rel="canonical" href="https://100bcards.com/">',
+                    '<link rel="icon" href="art/default/25.webp" type="image/webp">', 1)
+html = html.replace('<span class="number">1 in&nbsp;</span>100 Billion', '<span class="number">宝可梦</span>全图鉴', 1)
+html = html.replace('>Draw one of every human who ever lived!</p>', f'>{tagline}</p>', 1)
+html = html.replace("heading.firstElementChild.textContent=tr('1000亿');", "heading.firstElementChild.textContent='宝可梦';", 1)
+html = html.replace("heading.lastChild.nodeValue=tr('分之一');", "heading.lastChild.nodeValue='全图鉴';", 1)
+html = html.replace("byId('gameTagline').textContent=tr('从地球历史上的所有人类中抽一个！');",
+                    f"byId('gameTagline').textContent='{tagline}';", 1)
+html = html.replace("document.title=tr('1000亿分之一');", f"document.title='{title}';", 1)
+pack_anchor = 'const PACK_KINDS={'
+assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
+html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)
 anchor = "updateSharedDock(screen);\nsetLang(detectLang(),false);paintLangButton();"
 assert html.count(anchor) == 1, 'anchor not unique'
 html = html.replace(anchor, data_js + logic + '\n' + anchor)

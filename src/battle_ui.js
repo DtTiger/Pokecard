@@ -5,7 +5,9 @@
 */
 (function(){
   const PVP_KEY = 'poke-pvp-v1';
-  const ENDPOINT_KEY = 'poke-pvp-endpoint';
+  const MATCH_URL = location.origin === 'https://dttiger.github.io'
+    ? 'wss://139.159.180.88/pokemon-pvp'
+    : null;
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 5;
@@ -101,7 +103,7 @@
   const nameOf = () => (validateName(pvp.name).ok ? pvp.name : '训练家');
 
   /* ---------------- 卡 → 战斗数据 ---------------- */
-  function artOf(c){ return c.ver && c.ver.set ? `art/${c.ver.set}/${c.id}.webp` : `art/default/${c.id}.webp`; }
+  const artOf = c => S.artPath(c);
   const fb = c => `this.onerror=null;this.src='art/default/${c.id}.webp'`;
   function cardOf(key){
     if (!key) return null;
@@ -150,6 +152,10 @@
     .po-slot img{width:52px;height:52px;object-fit:contain}
     .po-slot b{font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .po-slot small{font-size:9.5px;color:var(--pmut)}
+    .po-combat{display:flex;flex-wrap:wrap;gap:2px 8px;color:#5c5566;font-size:11px;line-height:1.45}
+    .po-combat span{white-space:nowrap}
+    .po-combat strong{color:var(--pink);font-weight:800;font-variant-numeric:tabular-nums}
+    .po-slot .po-combat{justify-content:center;margin-top:2px;gap:1px 5px}
     .po-slot .x{position:absolute;right:5px;top:4px;width:18px;height:18px;border-radius:9px;background:#221b2514;
       font-size:11px;line-height:18px;text-align:center;color:#5c5566}
     .po-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-top:9px}
@@ -165,6 +171,10 @@
     .po-line .rank{width:20px;font-weight:800;color:#a7772f;font-variant-numeric:tabular-nums;flex:none}
     .po-line .name{flex:1;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .po-line .pts{font-weight:800;font-variant-numeric:tabular-nums;color:#a7772f;flex:none}
+    .po-picker-card{flex:1;min-width:0;display:grid;gap:3px}
+    .po-picker-card .po-row{gap:4px 8px;flex-wrap:wrap}
+    .po-picker-score{display:grid;justify-items:end;line-height:1.25;gap:1px}
+    .po-picker-score small{font-size:10px;font-weight:600;color:#5c5566}
     .po-hp{height:8px;border-radius:4px;background:#221b2514;overflow:hidden;margin-top:6px}
     .po-hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3fae6a,#8fd8a8);transition:width .35s ease}
     .po-hp.foe i{background:linear-gradient(90deg,#c0392b,#f08a7a)}
@@ -305,7 +315,7 @@
     if (!top){                                     // 栈空 → 关闭，回到打开前的页面位置
       if (overlay) overlay.hidden = true;
       document.documentElement.style.overflow = '';
-      clearTimeout(battleTimer); clearTimeout(stepTimer); closeSock();
+      cancelMatch(); clearTimeout(stepTimer);
       return;
     }
     ensureOverlay();
@@ -326,6 +336,7 @@
   }
   function back(){
     const cur = stack[stack.length - 1];
+    if (cur?.title === '匹配中') cancelMatch();
     if (cur) stack.pop();
     paint();
   }
@@ -373,6 +384,10 @@
         `<b class="${cls}">${c.stats[i]}${mark}</b></span>`;
     }).join('');
   }
+  function combatStats(c){
+    const attackLabel = isPhysical(c) ? '攻击' : '特攻';
+    return `<span class="po-combat"><span>${attackLabel} <strong>${atkOf(c)}</strong></span><span>速度 <strong>${c.stats[5]}</strong></span></span>`;
+  }
   function monTile(c){
     return `<div class="po-card" style="margin-top:10px">
       <div class="po-row">
@@ -384,7 +399,7 @@
         </div>
       </div>
       <div class="po-stats">${statBars(c)}</div>
-      <div class="po-muted" style="margin-top:8px">出手取「攻 ${atkOf(c)}」，被攻击时用「防 ${c.stats[2]} / 特防 ${c.stats[4]}」抵挡；属性克制会放大或削减伤害</div>
+      <div class="po-muted" style="margin-top:8px">出手使用${isPhysical(c) ? '攻击' : '特攻'} ${atkOf(c)}，受到攻击时由防御 ${c.stats[2]} 或特防 ${c.stats[4]} 抵挡。</div>
     </div>`;
   }
 
@@ -396,7 +411,7 @@
       return `<button type="button" class="po-slot filled" data-slot="${i}">
         <span class="x" data-remove="${i}">×</span>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-        <b>${c.name}</b><small>${c.nature} · 速 ${c.stats[5]}</small></button>`;
+        <b>${c.name}</b><small>${c.nature}</small>${combatStats(c)}</button>`;
     }).join('');
     const detail = keys.map(cardOf).filter(Boolean).map(monTile).join('')
       || '<p class="po-muted" style="margin-top:12px">还没有上阵宝可梦，先去开包吧。</p>';
@@ -449,9 +464,11 @@
       const used = pvp.lineup.includes(k) && k !== cur;
       return `<button type="button" class="po-line" data-pick="${k}" ${used ? 'disabled style="opacity:.45"' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
-        <span class="name">No.${String(c.id).padStart(4, '0')} ${c.name}${k === cur ? '（当前）' : ''}</span>
-        <span class="po-muted" style="flex:none">${c.nature}</span>
-        <span class="pts">${c.bst}</span></button>`;
+        <span class="po-picker-card">
+          <span class="po-row"><span class="name">No.${String(c.id).padStart(4, '0')} ${c.name}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${c.nature}</span></span>
+          ${combatStats(c)}
+        </span>
+        <span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }).join('');
     body.innerHTML = `<div class="po-search-line">
         <input id="poPickNum" type="search" inputmode="numeric" maxlength="4" autocomplete="off"
@@ -530,10 +547,9 @@
 
   /* 打完把积分上报给服务器（没有服务器就跳过，纯本地记分） */
   function reportScore(){
-    const ep = endpoint();
-    if (!ep) return;
+    if (!MATCH_URL) return;
     try {
-      const s = new WebSocket(ep);
+      const s = new WebSocket(MATCH_URL);
       s.onopen = () => {
         try { s.send(JSON.stringify({t:'report', id: pvp.id, name: nameOf(), level: lvOf(), points: pvp.points})); } catch (e){}
         setTimeout(() => { try { s.close(); } catch (e){} }, 400);
@@ -555,30 +571,38 @@
   }
 
   /* ---- 实时匹配：WebSocket，15s 兜底 ---- */
-  const endpoint = () => { try { return (localStorage.getItem(ENDPOINT_KEY) || '').trim(); } catch (e){ return ''; } };
-  let sock = null;
-  function closeSock(){ if (sock){ try { sock.onclose = null; sock.close(); } catch (e){} sock = null; } }
+  let cancelOnlineMatch = null;
+  function cancelMatch(){
+    clearTimeout(battleTimer);
+    cancelOnlineMatch?.();
+  }
 
   function wsMatch(payload, cb){
-    const url = endpoint();
-    if (!url) return cb.fail(new Error('no-endpoint'));
+    let socket;
+    try { socket = new WebSocket(MATCH_URL); } catch (e){ return cb.fail(e); }
     let finished = false, timer = 0, tick = 0;
-    const finish = (fn, arg) => {
+    const cancel = () => {
       if (finished) return;
       finished = true;
       clearTimeout(timer); clearInterval(tick);
-      closeSock();
+      cancelOnlineMatch = null;
+      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+      socket.close();
+    };
+    cancelOnlineMatch = cancel;
+    const finish = (fn, arg) => {
+      if (finished) return;
+      cancel();
       fn(arg);
     };
-    try { sock = new WebSocket(url); } catch (e){ return cb.fail(e); }
-    const send = obj => { try { sock.send(JSON.stringify(obj)); } catch (e){} };
+    const send = obj => { try { socket.send(JSON.stringify(obj)); } catch (e){} };
 
-    sock.onopen = () => {
+    socket.onopen = () => {
       send({t: 'hello', id: pvp.id, name: nameOf(), level: payload.level, points: pvp.points});
       send({t: 'join', lineup: payload.lineup});
       cb.onStatus('已连接服务器，正在排队…');
     };
-    sock.onmessage = ev => {
+    socket.onmessage = ev => {
       let m = null;
       try { m = JSON.parse(ev.data); } catch (e){ return; }
       if (!m || !m.t) return;
@@ -599,8 +623,8 @@
         finish(cb.fail, new Error(m.msg || 'server-error'));
       }
     };
-    sock.onerror = () => finish(cb.fail, new Error('ws-error'));
-    sock.onclose = () => finish(cb.fail, new Error('ws-closed'));
+    socket.onerror = () => finish(cb.fail, new Error('ws-error'));
+    socket.onclose = () => finish(cb.fail, new Error('ws-closed'));
     timer = setTimeout(() => finish(cb.fail, new Error('timeout')), MATCH_TIMEOUT);
     let left = Math.round(MATCH_TIMEOUT / 1000);
     tick = setInterval(() => {
@@ -693,7 +717,7 @@
       body.querySelector('#poToLineup2').addEventListener('click', () => go('阵型', buildLineup));
       return;
     }
-    const lv = lvOf(), ep = endpoint();
+    const lv = lvOf();
     body.innerHTML = `
       <div class="po-card">
         <div class="po-row" style="justify-content:space-between">
@@ -709,29 +733,19 @@
         <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
         对方用「防御 / 特防」抵挡，<b>防御 ≥ 攻击则不掉血</b>，否则扣「攻击 − 防御」再乘属性克制倍率。
         <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
-        ${ep ? '' : '<br><span style="color:#a7772f">未连接匹配服务器：会安排同等级对手。</span>'}
+        ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手。'}
       </div>
       <div class="po-actions">
         <button type="button" class="po-btn ghost" id="poToLineup">调整阵型</button>
         <button type="button" class="po-btn ghost" id="poToRank">排行榜</button>
-      </div>
-      <div class="po-search-line">
-        <input id="poEndpoint" value="${ep}" placeholder="匹配服务器 wss://…（留空=本地模式）" spellcheck="false" autocomplete="off">
-        <button type="button" id="poEndpointSave">连接</button>
       </div>`;
     body.querySelector('#poMatch').addEventListener('click', startMatch);
     body.querySelector('#poToLineup').addEventListener('click', () => go('阵型', buildLineup));
     body.querySelector('#poToRank').addEventListener('click', () => go('排行榜', buildRank));
-    body.querySelector('#poEndpointSave').addEventListener('click', () => {
-      const v = body.querySelector('#poEndpoint').value.trim();
-      if (v && !/^wss?:\/\//i.test(v)){ pokeToast('地址要以 ws:// 或 wss:// 开头'); return; }
-      try { localStorage.setItem(ENDPOINT_KEY, v); } catch (e){}
-      pokeToast(v ? '已保存服务器地址' : '已切回本地模式');
-      paint();
-    });
   }
 
   function startMatch(){
+    cancelMatch();
     const mons = lineupCards();
     if (!mons.length){ back(); return; }
     const level = lvOf();
@@ -741,9 +755,9 @@
     go('匹配中', () => {
       body.innerHTML = `<div class="po-search"><div class="po-spin"></div>
         <b style="font-size:14px;letter-spacing:.12em">正在匹配对手…</b>
-        <p class="po-muted" id="poStatus">${endpoint() ? '正在连接服务器…' : '本地模式：正在安排同等级对手…'}</p>
+        <p class="po-muted" id="poStatus" role="status">${MATCH_URL ? '正在连接对战服务…' : '正在安排同等级练习对手…'}</p>
         <button type="button" class="po-btn ghost" id="poCancel" style="width:150px;height:38px;font-size:12px">取消</button></div>`;
-      body.querySelector('#poCancel').addEventListener('click', () => { clearTimeout(battleTimer); closeSock(); back(); });
+      body.querySelector('#poCancel').addEventListener('click', back);
     });
 
     const onMatched = (foe, seed) => {
@@ -756,12 +770,12 @@
       const top = stack[stack.length - 1];
       if (!top || top.title !== '匹配中') return;
       const msg = err && err.message;
-      if (msg === 'timeout') pokeToast('匹配超时，安排同等级对手');
-      else if (msg && msg !== 'no-endpoint' && msg !== 'ws-closed') pokeToast('连不上服务器，改为同级对手');
+      if (msg === 'timeout') pokeToast('暂未匹配到玩家，已安排练习对手');
+      else pokeToast('暂时连不上对战服务，已安排练习对手');
       onMatched(randomBot(level), 0);
     };
 
-    if (!endpoint()){
+    if (!MATCH_URL){
       battleTimer = setTimeout(() => onMatched(randomBot(level), 0), 1200);
       return;
     }
@@ -1050,7 +1064,6 @@
     pvp: () => pvp,
     setLineup(keys){ const n = emptyLineup(); (keys || []).slice(0, 3).forEach((k, i) => n[i] = k || ''); pvp.lineup = n; savePvp(); paint(); },
     setName(name){ const r = validateName(name); if (r.ok){ pvp.name = r.name; savePvp(); } return r; },
-    setEndpoint(u){ try { localStorage.setItem(ENDPOINT_KEY, String(u || '').trim()); } catch (e){} },
     card: cardOf,
     back
   };

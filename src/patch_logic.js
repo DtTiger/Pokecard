@@ -84,35 +84,6 @@
     heavy:   {top:'#6b7280', bottom:'#e6e8ee', accent:'#c3ccdd', deco:'stripes'},
     love:    {top:'#f08ab0', bottom:'#f4f1ea', accent:'#ffffff', deco:'heart'}
   };
-  const PACK_CONF = {
-    base:      {name:'精灵球', ball:'poke',   weights:[1000,500,100,10,1], labels:['N','R','SR','SSR','UR']},
-    poke:      {name:'精灵球', ball:'poke',   weights:[1000,500,100,10,1], labels:['N','R','SR','SSR','UR']},
-    great:     {name:'超级球', ball:'great',  weights:[0,83,15.5,1.3,0.2], labels:['R','SR']},
-    ultra:     {name:'高级球', ball:'ultra',  weights:[0,0,89,10,1], labels:['SR','SSR']},
-    beast:     {name:'究极球', ball:'beast',  weights:[0,0,0,95.5,4.5], labels:['SSR','UR']},
-    master:    {name:'大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
-    gold:      {name:'黄金大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
-    goldFamous:{name:'黄金大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
-    /* 特殊球：每个球锁定一个属性池 */
-    repeat:  {name:'重复球', ball:'repeat',  type:'normal'},
-    lure:    {name:'诱饵球', ball:'lure',    type:'fire'},
-    dive:    {name:'潜水球', ball:'dive',    type:'water'},
-    fast:    {name:'速度球', ball:'fast',    type:'electric'},
-    friend:  {name:'友友球', ball:'friend',  type:'grass'},
-    premier: {name:'纪念球', ball:'premier', type:'ice'},
-    level:   {name:'等级球', ball:'level',   type:'fighting'},
-    heal:    {name:'治愈球', ball:'heal',    type:'poison'},
-    safari:  {name:'狩猎球', ball:'safari',  type:'ground'},
-    quick:   {name:'快速球', ball:'quick',   type:'flying'},
-    dream:   {name:'梦境球', ball:'dream',   type:'psychic'},
-    nest:    {name:'巢穴球', ball:'nest',    type:'bug'},
-    timer:   {name:'计时球', ball:'timer',   type:'rock'},
-    dusk:    {name:'黑暗球', ball:'dusk',    type:'ghost'},
-    luxury:  {name:'豪华球', ball:'luxury',  type:'dragon'},
-    moon:    {name:'月亮球', ball:'moon',    type:'dark'},
-    heavy:   {name:'沉重球', ball:'heavy',   type:'steel'},
-    love:    {name:'甜蜜球', ball:'love',    type:'fairy'}
-  };
   /* 属性池：某版本里属于该属性的宝可梦 */
   const TYPE_POOL = VERS.map(v => {
     const set = ROSTER_SET[v.dex] || new Set();
@@ -213,8 +184,13 @@
 
   /* ---------- 卡图 ---------- */
   const artCache = new Map();
+  const versionArt = Object.fromEntries(
+    Object.entries(P.art || {}).map(([set, ids]) => [set, new Set(ids)])
+  );
   function artPath(mon){
-    return mon.ver.set ? `art/${mon.ver.set}/${mon.id}.webp` : `art/default/${mon.id}.webp`;
+    const set = mon.ver?.set;
+    const folder = versionArt[set]?.has(mon.id) ? set : 'default';
+    return `art/${folder}/${mon.id}.webp`;
   }
   function loadArt(mon, cb){
     const src = artPath(mon), fb = `art/default/${mon.id}.webp`;
@@ -323,15 +299,22 @@
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
   advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
 
-  /* ---------- 市场货架：只卖精灵球 ---------- */
-  rollShelf = function(){
-    const all = Object.keys(PACK_CONF).filter(k => k !== 'base' && k !== 'goldFamous');
-    const picked = [];
-    while (picked.length < 6 && all.length){
-      const k = all.splice(Math.floor(Math.random() * all.length), 1)[0];
-      picked.push(k + ':1');
-    }
-    return picked.sort(() => Math.random() - .5);
+  /* 迁移旧货架，保留同一轮已生成的奖励及领取状态。 */
+  const shelfPackSet = new Set(pokemonShelfPacks);
+  const readMarket = marketState;
+  marketState = function(now){
+    const state = readMarket(now);
+    const packType = key => String(key).split(':')[0];
+    const validOffer = key => key === MARKET_FREE || shelfPackSet.has(packType(key));
+    if (state.offers.every(validOffer)) return state;
+    const used = new Set(state.offers.map(packType));
+    const pool = pokemonShelfPacks.filter(key => !used.has(key));
+    state.offers = state.offers.map(key => validOffer(key) ? key : takeShelfPack(pool));
+    storeSave();
+    return state;
+  };
+  goldNeed = function(state){
+    return (Math.floor(readGoldClaimLevel(state) / 100) + 1) * 100;
   };
 
   /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
@@ -414,7 +397,7 @@
 
   /* 供战斗模块复用同一套性格/能力值 */
   window.__pokeMon = {
-    STAT_CN, NATURES, natureOf, natureStats, natureText, statRank,
+    STAT_CN, NATURES, natureOf, natureStats, natureText, statRank, artPath,
     info(key){
       const parts = String(key).split(':');
       const id = Number(parts[0]) || 1;
@@ -705,12 +688,11 @@
   /* 初始化后重绘一次包面与货架，让精灵球立刻生效 */
   /* ---------- 等级宝箱：只掉落精灵球 ---------- */
   chestPack = function(){
-    const r = Math.random();
+    const r = Math.random() * .97;
     if (r < .58) return 'poke:1';
     if (r < .80) return 'great:1';
     if (r < .92) return 'ultra:1';
-    if (r < .97) return 'beast:1';
-    return 'master:1';
+    return 'beast:1';
   };
 
   /* ---------- 移除成就系统 ---------- */
@@ -808,53 +790,62 @@
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
   }
-  function batchOpen(n){
-    if (opening) return;
-    const key = save.currentPack || 'base:1';
-    const kind = String(key).split(':')[0];
-    const have = (save.packs && save.packs[key]) || 0;
-    const count = Math.min(n || 5, have);
-    if (count < 2){ pokeToast(have ? '至少要 2 个卡包才能批量开' : '卡包用完了，去市场领几个再来'); return; }
-    const bundle = kind + ':' + count;
-    save.packs[key] = Math.max(0, have - count);
-    if (!save.packs[key]){ delete save.packs[key]; }
-    save.packs[bundle] = 1;
-    save.currentPack = bundle;
-    storeSave();
-    pending = null; save.pending = null;
-    try { createPending(); } catch (e){ console.error(e); return; }
+  const BATCH_MIN_PACKS = 5;
+  const pokemonPackType = key => PACK_CONF[key.split(':')[0]]?.name;
+  function batchOpen(){
+    if (opening || swapping || chestBusy || dialog.open || screen !== 'home' || !hasPack()) return false;
+    const current = save.currentPack;
+    const type = pokemonPackType(current);
+    if (!type) return false;
+    const packs = Object.entries(save.packs).filter(([key, count]) => count > 0 && pokemonPackType(key) === type);
+    const count = packs.reduce((sum, [, stock]) => sum + stock, 0);
+    if (count < BATCH_MIN_PACKS){ pokeToast('同类型至少有 5 包才能批量开'); return false; }
+    const cards = packs.reduce((sum, [key, stock]) => sum + packCards(key) * stock, 0);
+    try { createPending(); } catch (e){
+      console.error(e);
+      pokeToast('暂时无法开包，请重试');
+      return false;
+    }
+    const parked = packs.flatMap(([key]) => {
+      const pack = key === current ? null : save.parked?.[key];
+      return pack ? [{key: pack.cards[0], wishId: pack.wishId, queue: pack.queue}, ...(pack.rest || [])] : [];
+    });
     progress = 1;
     try { setTear(1); } catch (e){}
-    finishPack();
-    pokeToast('一次开 ' + count + ' 包');
+    if (!finishPack({packs, count, cards, parked})) return false;
+    pokeToast('已开启 ' + count + ' 包');
+    return true;
   }
   (function(){
     const wrap = byId('packWrap') || byId('pouch');
     if (!wrap) return;
-    let timer = 0, sx = 0, sy = 0, fired = false;
+    let timer = 0, sx = 0, sy = 0;
     const clear = () => { clearTimeout(timer); timer = 0; };
     wrap.addEventListener('pointerdown', ev => {
-      if (opening) return;
-      fired = false; sx = ev.clientX; sy = ev.clientY;
+      if (opening || swapping || chestBusy || dialog.open || screen !== 'home' || !ev.isPrimary || ev.button !== 0) return;
+      const current = save.currentPack;
+      if (!hasPack() || !pokemonPackType(current)) return;
+      sx = ev.clientX; sy = ev.clientY;
       clear();
       timer = setTimeout(() => {
-        fired = true;
-        try { recoverPackInput(); } catch (e){}
-        batchOpen(5);
-        if (navigator.vibrate) navigator.vibrate(12);
+        timer = 0;
+        if (opening || swapping || chestBusy || dialog.open || current !== save.currentPack) return;
+        recoverPackInput();
+        clickBlocked = true;
+        if (batchOpen()) navigator.vibrate?.(12);
       }, 520);
     }, true);
     wrap.addEventListener('pointermove', ev => {
       if (timer && (Math.abs(ev.clientX - sx) > 10 || Math.abs(ev.clientY - sy) > 10)) clear();
     }, true);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => wrap.addEventListener(t, () => { clear(); if (fired) setTimeout(() => fired = false, 400); }, true));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => wrap.addEventListener(t, clear, true));
     wrap.addEventListener('contextmenu', ev => ev.preventDefault());
     try {
       const home = byId('homeView'), stageBox = home && home.querySelector('.stage');
       if (stageBox && !byId('batchHint')){
         const hint = document.createElement('p');
         hint.id = 'batchHint';
-        hint.textContent = '长按卡包 · 一次开 5 包';
+        hint.textContent = '同类型满 5 包，长按全部开启';
         hint.style.cssText = 'margin:0 0 6px;text-align:center;font-size:10px;letter-spacing:.16em;color:#8d8499;opacity:.9';
         stageBox.insertAdjacentElement('afterend', hint);
       }
@@ -954,7 +945,6 @@
     }
     if (pending && !pending.__mon){ pending = null; }
     if (save && save.pending && (!pending)) save.pending = null;
-    if (save && save.market){ save.market.slot = ''; save.market.offers = []; save.market.claimed = []; }
     if (typeof prepareNext === 'function' && !opening) prepareNext();
   } catch (err){}
 
@@ -990,7 +980,7 @@
           if (typeof pack3d !== 'undefined'){ pack3d.packKey = key; if (typeof paintPackTextures === 'function') paintPackTextures(); }
         } catch (e){ console.error(e); }
       },
-      batch(n){ batchOpen(n || 5); },
+      batch: batchOpen,
       setLevel(n){ try { save.level.lv = n; save.level.charge = 0; levelShown.lv = n; storeSave(); renderLevel(); } catch (e){} },
       drawAndShow(key){ const p = drawFromPack(key || 'master:1').person; this.card(p.id, p.__mon.vi, p.__mon.nat); return p; },
       open(){ try { progress = 1; if (typeof setTear === 'function') setTear(1); finishPack(); } catch (e){ console.error(e); } }
@@ -1001,17 +991,8 @@
     try { if (typeof paintPackTextures === 'function') paintPackTextures(); } catch (err){}
     try { if (typeof renderMarket === 'function' && screen === 'market') renderMarket(); } catch (err){}
     try { if (typeof renderTray === 'function') renderTray(); } catch (err){}
+    try { updateMarketDot(); } catch (err){}
     try { if (typeof renderMarket === 'function' && typeof screen !== 'undefined' && screen === 'market') renderMarket(); } catch (err){}
   }, 60);
-  setTimeout(() => {
-    try {
-      const h = byId('gameTitle');
-      if (h) h.innerHTML = '<span class="number">宝可梦</span>全图鉴';
-      const t = byId('gameTagline');
-      if (t) t.textContent = '从 1025 种宝可梦 × 36 个版本里抽卡';
-      document.title = '宝可梦 · 全图鉴';
-      if (typeof fitTitle === 'function') fitTitle();
-    } catch (err){}
-  }, 260);
  }catch(e){ console.error('[poke patch]', e); }
 })();
