@@ -1,0 +1,17 @@
+# 下载缓存（fetch_art.py 用）
+.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# 服务器运行时产物
+server/board.json
+server/node_modules/
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

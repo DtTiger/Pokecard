@@ -1,0 +1,242 @@
+﻿宝可梦卡包 · 对战匹配服务器（华为云部署）
+=================================================
+
+〇、服务器上到底放什么（只放这两个文件）
+-------------------------------------------------
+  server.js    约 10 KB，只做「排队配对 + 积分排行」
+  deploy.sh    可选，一键装好 Node / systemd / Nginx / 证书
+
+  不放：图鉴、卡池、卡图素材（那 47 MB 全在前端网页里，跟服务器无关）、
+        数据库、Redis，一个都不需要。
+  运行后自己会生成 board.json（榜单存档，重启不丢分）。
+
+  为什么对战页面不能单独搬到服务器上：
+  玩家的收藏存在浏览器的 localStorage 里，按【域名】隔离。
+  换个域名打开，玩家看到的是一只宝可梦都没有——所以页面必须留在原域名，
+  服务器只当「配对通道 + 排行仓库」。
+
+零、先看这三条，能少踩 90% 的坑
+-------------------------------------------------
+1) 备案
+   国内节点（北京/上海/广州/贵阳…）用【域名】对外提供 80/443，必须先做 ICP 备案，
+   否则访问会被运营商拦截（浏览器打不开、证书也签不下来）。
+   · 不想备案 → 直接买【中国香港】节点（华为云香港可用区不需要备案，价格差不多）
+   · 想用国内节点 → 先在「华为云控制台 → 备案」提交，通常 7~20 个工作日
+2) 证书
+   游戏页面是 https，浏览器只允许从 https 页面连 wss://，
+   所以必须有【域名 + 可信证书】。脚本用 Let's Encrypt 免费签发，90 天自动续。
+3) 两个地方都要放行端口
+   ① 华为云控制台的【安全组】（入方向 80、443）
+   ② 服务器自己的防火墙（firewalld / ufw）
+   只开一处 = 连不上，这是最常见的报错来源。
+
+一、买/选服务器
+-------------------------------------------------
+· 产品：弹性云服务器 ECS
+· 区域：中国香港（免备案，最快）或 华北-北京四 / 华东-上海一（需备案）
+· 规格：1 核 2G 就够（单进程能扛几千个在线连接，匹配只做配对，不跑战斗）
+· 镜像：Ubuntu Server 22.04 64bit（推荐，命令最通用）
+        或 HuaweiCloud EulerOS 2.0（华为自家系统，脚本同样支持）
+· 系统盘：40G 高 IO
+· 网络：勾选「分配弹性公网 IP」，带宽按流量计费 或 按带宽 1~5 Mbit/s
+· 安全组：新建一个，入方向放行
+        22   （SSH，建议来源填你自己的公网 IP）
+        80   （证书签发 + http 跳转）
+        443  （wss 走这里）
+     8788 不要放行，它只在服务器内部用
+
+二、连上服务器、传文件
+-------------------------------------------------
+方式 A：本地终端
+   ssh root@你的公网IP
+
+方式 B：华为云控制台
+   弹性云服务器 → 选中机器 → 远程登录 → CloudShell（网页终端）
+
+传文件（本机执行，把两个文件放同一目录）：
+   scp server.js deploy.sh root@你的公网IP:/root/
+
+三、一键部署（推荐）
+-------------------------------------------------
+ssh 进去后：
+   cd /root
+   sudo bash deploy.sh pvp.你的域名.com
+
+脚本按顺序做这些事：
+   1. 识别系统（apt / dnf / yum）
+   2. 装 Node 20（已有 18+ 就跳过）
+   3. 把 server.js 放到 /opt/pvp/
+   4. 注册 systemd 服务 pvp（开机自启、崩溃 3 秒后自动重启）
+   5. 起服务并自检 http://127.0.0.1:8788/health
+   6. 装 Nginx
+   7. 用 acme.sh 申请 Let's Encrypt 证书到 /etc/pvp/cert/
+   8. 写 Nginx 配置：80 跳 443，/pvp 反代到 8788（带 Upgrade 头，超时 3600s）
+   9. firewalld 放行 http/https
+  10. 打印客户端要填的地址
+
+没有域名、只想先在本机验证：
+   sudo bash deploy.sh --no-tls
+   （只跑 ws://，https 页面里会被浏览器拦，正式用请换域名）
+
+四、手动部署（不想用脚本）
+-------------------------------------------------
+# 1) Node（Ubuntu/Debian）
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+apt install -y nodejs nginx
+# 华为云 EulerOS / CentOS / openEuler：
+# curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+# dnf install -y nodejs nginx
+
+# 2) 放程序 + 试跑
+mkdir -p /opt/pvp && cp server.js /opt/pvp/
+cd /opt/pvp && node server.js 8788
+# 另开一个终端：curl http://127.0.0.1:8788/health   → ok 0
+
+# 3) systemd
+cat > /etc/systemd/system/pvp.service <<'EOF'
+[Unit]
+Description=Pokemon PVP Match Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pvp
+ExecStart=/usr/bin/node /opt/pvp/server.js 8788
+Restart=always
+RestartSec=3
+User=root
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now pvp
+systemctl status pvp
+
+# 4) 证书（nginx 先停一下，让 acme.sh 独占 80）
+curl https://get.acme.sh | sh -s email=admin@你的域名
+systemctl stop nginx
+/root/.acme.sh/acme.sh --issue -d pvp.你的域名.com --standalone --keylength ec-256
+mkdir -p /etc/pvp/cert
+/root/.acme.sh/acme.sh --install-cert -d pvp.你的域名.com --ecc \
+  --key-file /etc/pvp/cert/privkey.pem \
+  --fullchain-file /etc/pvp/cert/fullchain.pem \
+  --reloadcmd "systemctl reload nginx"
+
+# 5) Nginx（Ubuntu: /etc/nginx/sites-available/pvp.conf；EulerOS: /etc/nginx/conf.d/pvp.conf）
+server {
+    listen 80;
+    server_name pvp.你的域名.com;
+    location / { return 301 https://$host$request_uri; }
+}
+server {
+    listen 443 ssl http2;
+    server_name pvp.你的域名.com;
+
+    ssl_certificate     /etc/pvp/cert/fullchain.pem;
+    ssl_certificate_key /etc/pvp/cert/privkey.pem;
+
+    # 关键：WebSocket 必须带这两个头，否则握手变 101 失败
+    location /pvp {
+        proxy_pass http://127.0.0.1:8788;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 3600s;     # 不设的话 60 秒就被掐断
+        proxy_send_timeout 3600s;
+    }
+    location /health { proxy_pass http://127.0.0.1:8788/health; }
+}
+
+nginx -t && systemctl reload nginx
+
+# 6) 防火墙
+firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd --reload
+# Ubuntu 用 ufw： ufw allow 80,443/tcp
+
+五、域名解析（华为云云解析 DNS）
+-------------------------------------------------
+控制台 → 云解析 DNS → 你的域名 → 添加记录：
+   主机记录 pvp
+   类型     A
+   值       你的弹性公网 IP
+   TTL      300
+解析生效后： ping pvp.你的域名.com 应返回该 IP。
+（同一台机器上既放游戏页面又放匹配服务也可以，把 /pvp 这段 location 留着即可。）
+
+六、验证
+-------------------------------------------------
+1) 服务器上
+   curl https://pvp.你的域名.com/health      → ok 0
+   curl https://pvp.你的域名.com/board       → []（还没有人对战过）
+
+2) 手机/电脑上
+   游戏 → 底部「对战」→ 页面最下方输入 wss://pvp.你的域名.com/pvp → 点「连接」
+   → 点「开始匹配」，状态显示「已连接服务器，正在排队…」就通了
+
+3) 两端同时匹配
+   两台设备（或手机 + 电脑）同时点「开始匹配」，几秒内会配对成功，
+   准备页会显示对方的昵称和阵容；对手名字如果是「训练家」，说明对方没设名字。
+
+七、排错对照表
+-------------------------------------------------
+现象：连接不上 / 状态显示「连不上服务器，改为同级对手」
+  → 90% 是 Nginx 少了 Upgrade / Connection 头
+  → 或安全组没放 443（控制台和服务器防火墙都要开）
+  → 或客户端填成了 ws:// 而不是 wss://
+
+现象：浏览器控制台报 Mixed Content
+  → https 页面只能连 wss://，检查地址前缀
+
+现象：证书申请失败
+  → 80 端口没放行；DNS 没生效；国内节点域名没备案
+  → 也可以先在本地用 --no-tls 跑通逻辑，再回来搞证书
+
+现象：502 Bad Gateway
+  → pvp 服务没起来：systemctl status pvp / journalctl -u pvp -e
+
+现象：匹配上了但一分钟左右掉线
+  → Nginx 的 proxy_read_timeout 没设，默认 60s，改成 3600s
+
+现象：排队很久配不上
+  → 正常，人少。服务器规则：4 秒内只配 ±4 级，9 秒后不限等级；
+    客户端 15 秒兜底接 AI，所以不会一直卡住
+
+八、费用与扩容
+-------------------------------------------------
+· 中国香港 1 核 2G + 1M 带宽：大约几十元/月（按流量更省）
+· 单进程足够几千人同时在线；真要扩到多台，把 server.js 里的 queue
+  换成 Redis 的 list（LPOP 抢人），否则两台机器各配各的，玩家会互相看不到
+· 想防作弊：把 simulate() 搬到服务端算，客户端只负责播放
+
+九、客户端怎么填（备查）
+-------------------------------------------------
+方式 A：游戏内
+  底部「对战」→ 最下方输入框填 wss://pvp.你的域名.com/pvp → 点「连接」
+  地址存在浏览器本地，下次自动用
+
+方式 B：控制台
+  __pokeBattle.setEndpoint('wss://pvp.你的域名.com/pvp')
+  __pokeBattle.setEndpoint('')      // 清空 = 本地模式（直接打 AI）
+
+十、协议（想自己改服务端时用）
+-------------------------------------------------
+客户端 → 服务端
+  {t:'hello', id, name, level, points}
+  {t:'join', lineup:['6:250','448:476','133:175']}   // 键 = 种类编号:版本*25+性格
+  {t:'leave'}
+  {t:'report', id, name, level, points}   // 打完一局上报积分，不在队列里也能发
+  {t:'result', points}                    // 兼容用：排队中上报并退出队列
+
+服务端 → 客户端
+  {t:'ok', id}
+  {t:'board', list:[{id,name,points,level}]}
+  {t:'waiting', count}
+  {t:'matched', room, seed, foe:{id,name,level,points,lineup}}
+  {t:'error', msg}
+
+配对参数（server.js 顶部）
+  MATCH_FAST = 4000   这段时间内只配 ±4 级
+  MATCH_WIDE = 9000   之后放宽到 ±12 级，再往后不限等级
+  客户端 15 秒兜底接 AI

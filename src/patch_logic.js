@@ -1,0 +1,1017 @@
+/* ================= 宝可梦改造层（插在原版 IIFE 末尾、init 之前） =================
+   只替换：卡池（宝可梦 × 版本）、稀有度（种族值）、卡图（版本精灵图/立绘）、卡包（五种精灵球）
+   保留：原版开包动画、卡面骨架、雷达图、图鉴、市场、奖杯、等级等全部界面与交互
+*/
+(function(){
+ try{
+  const P = window.__POKE_PATCH__ || {};
+  const MON = P.mon || [];
+  const VERS = P.vers || [];
+  const ROSTER = P.roster || {};
+  const TYPE_CN = {normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
+  const REGION = {kanto:'关都',"original-johto":'城都',hoenn:'丰缘',"original-sinnoh":'神奥',"extended-sinnoh":'神奥',"updated-johto":'城都',"original-unova":'合众',"updated-unova":'合众',kalos:'卡洛斯',"updated-hoenn":'丰缘',"original-alola":'阿罗拉',"updated-alola":'阿罗拉',galar:'伽勒尔',hisui:'洗翠',paldea:'帕底亚'};
+
+  const MON_BY_ID = new Map(MON.map(m => [m[0], m]));
+  const ROSTER_SET = {};
+  for (const k in ROSTER) ROSTER_SET[k] = new Set(ROSTER[k]);
+  const RARITY_BANDS = [300, 400, 525, 600];
+  const tierOf = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
+
+  /* ---------- 性格（25 种，规则与原作一致：一项 ×1.1、一项 ×0.9，HP 不受影响） ---------- */
+  const STAT_CN = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
+  /* [名称, 上升项, 下降项]，-1 = 无；五项“无修正”对应原作的 Hardy/Docile/Bashful/Quirky/Serious */
+  const NATURES = [
+    ['勤奋', -1, -1], ['坦率', -1, -1], ['害羞', -1, -1], ['浮躁', -1, -1], ['认真', -1, -1],
+    ['孤独', 1, 2], ['固执', 1, 3], ['顽皮', 1, 4], ['勇敢', 1, 5],
+    ['大胆', 2, 1], ['淘气', 2, 3], ['乐天', 2, 4], ['悠闲', 2, 5],
+    ['内敛', 3, 1], ['马虎', 3, 2], ['慢吞吞', 3, 4], ['冷静', 3, 5],
+    ['温和', 4, 1], ['温顺', 4, 2], ['慎重', 4, 3], ['自大', 4, 5],
+    ['胆小', 5, 1], ['急躁', 5, 2], ['开朗', 5, 3], ['天真', 5, 4]
+  ];
+  function hashStr(str){
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  const NAT_COUNT = NATURES.length;                 // 25
+  const natureAt = idx => {
+    const n = NATURES[((idx % NAT_COUNT) + NAT_COUNT) % NAT_COUNT];
+    return {name: n[0], up: n[1], down: n[2], idx: ((idx % NAT_COUNT) + NAT_COUNT) % NAT_COUNT};
+  };
+  /* 性格是卡片身份的一部分：同一只宝可梦的不同性格算不同卡 */
+  function natureOf(id, vi){ return natureAt(hashStr(id + '@' + vi) % NAT_COUNT); }
+  function natureStats(base, nat){
+    return base.map((v, i) => {
+      if (i === 0 || (nat.up !== i && nat.down !== i)) return v;   // HP 永不受性格影响
+      return nat.up === i ? Math.floor(v * 1.1) : Math.floor(v * 0.9);
+    });
+  }
+  function natureText(nat){
+    return nat.up < 0 ? '无修正' : `${STAT_CN[nat.up]} +10%　${STAT_CN[nat.down]} -10%`;
+  }
+
+  /* 每个版本、每个稀有度的真实池子 */
+  const VPOOL = VERS.map(v => {
+    const set = ROSTER_SET[v.dex] || new Set();
+    const buckets = [[], [], [], [], []];
+    for (const m of MON) if (set.has(m[0])) buckets[tierOf(m[4])].push(m[0]);
+    return buckets;
+  });
+
+  /* 卡包：只保留五种精灵球 */
+  const BALLS = {
+    poke:    {top:'#e3372e', bottom:'#f4f1ea', accent:'#ff6a55', deco:'none'},
+    great:   {top:'#2f6fc4', bottom:'#f4f1ea', accent:'#6aa8ff', deco:'waves'},
+    ultra:   {top:'#23232b', bottom:'#f4f1ea', accent:'#f2c53d', deco:'chevron'},
+    beast:   {top:'#16233f', bottom:'#f4f1ea', accent:'#dcbd84', deco:'rings'},
+    master:  {top:'#6b3fa0', bottom:'#f4f1ea', accent:'#ff8ec7', deco:'m'},
+    repeat:  {top:'#d9601f', bottom:'#f4f1ea', accent:'#ffb27a', deco:'dots'},
+    lure:    {top:'#e04b3a', bottom:'#f4f1ea', accent:'#ffd166', deco:'hooks'},
+    dive:    {top:'#2e7fc4', bottom:'#dff0ff', accent:'#8fd8ff', deco:'waves'},
+    fast:    {top:'#f0c53a', bottom:'#f4f1ea', accent:'#e04b3a', deco:'bolt'},
+    friend:  {top:'#58a94a', bottom:'#f4f1ea', accent:'#c7f08a', deco:'leaf'},
+    premier: {top:'#f2f0ea', bottom:'#f4f1ea', accent:'#e3372e', deco:'none'},
+    level:   {top:'#e0453a', bottom:'#f4f1ea', accent:'#f7d34a', deco:'chevron'},
+    heal:    {top:'#f2a8c4', bottom:'#f4f1ea', accent:'#ffffff', deco:'cross'},
+    safari:  {top:'#8a9a4a', bottom:'#f4f1ea', accent:'#d8e08a', deco:'dots'},
+    quick:   {top:'#3fa9d8', bottom:'#f4f1ea', accent:'#f7e04a', deco:'bolt'},
+    dream:   {top:'#c98ad0', bottom:'#f4f1ea', accent:'#ffe3f4', deco:'dots'},
+    nest:    {top:'#7ab648', bottom:'#f4f1ea', accent:'#f7e04a', deco:'leaf'},
+    timer:   {top:'#d8d2c4', bottom:'#f4f1ea', accent:'#33343d', deco:'clock'},
+    dusk:    {top:'#2b2b33', bottom:'#f4f1ea', accent:'#8ee06a', deco:'dots'},
+    luxury:  {top:'#1c1c22', bottom:'#f4f1ea', accent:'#dcbd84', deco:'stripes'},
+    moon:    {top:'#1b2a4a', bottom:'#f4f1ea', accent:'#f7e04a', deco:'crescent'},
+    heavy:   {top:'#6b7280', bottom:'#e6e8ee', accent:'#c3ccdd', deco:'stripes'},
+    love:    {top:'#f08ab0', bottom:'#f4f1ea', accent:'#ffffff', deco:'heart'}
+  };
+  const PACK_CONF = {
+    base:      {name:'精灵球', ball:'poke',   weights:[1000,500,100,10,1], labels:['N','R','SR','SSR','UR']},
+    poke:      {name:'精灵球', ball:'poke',   weights:[1000,500,100,10,1], labels:['N','R','SR','SSR','UR']},
+    great:     {name:'超级球', ball:'great',  weights:[0,83,15.5,1.3,0.2], labels:['R','SR']},
+    ultra:     {name:'高级球', ball:'ultra',  weights:[0,0,89,10,1], labels:['SR','SSR']},
+    beast:     {name:'究极球', ball:'beast',  weights:[0,0,0,95.5,4.5], labels:['SSR','UR']},
+    master:    {name:'大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
+    gold:      {name:'黄金大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
+    goldFamous:{name:'黄金大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
+    /* 特殊球：每个球锁定一个属性池 */
+    repeat:  {name:'重复球', ball:'repeat',  type:'normal'},
+    lure:    {name:'诱饵球', ball:'lure',    type:'fire'},
+    dive:    {name:'潜水球', ball:'dive',    type:'water'},
+    fast:    {name:'速度球', ball:'fast',    type:'electric'},
+    friend:  {name:'友友球', ball:'friend',  type:'grass'},
+    premier: {name:'纪念球', ball:'premier', type:'ice'},
+    level:   {name:'等级球', ball:'level',   type:'fighting'},
+    heal:    {name:'治愈球', ball:'heal',    type:'poison'},
+    safari:  {name:'狩猎球', ball:'safari',  type:'ground'},
+    quick:   {name:'快速球', ball:'quick',   type:'flying'},
+    dream:   {name:'梦境球', ball:'dream',   type:'psychic'},
+    nest:    {name:'巢穴球', ball:'nest',    type:'bug'},
+    timer:   {name:'计时球', ball:'timer',   type:'rock'},
+    dusk:    {name:'黑暗球', ball:'dusk',    type:'ghost'},
+    luxury:  {name:'豪华球', ball:'luxury',  type:'dragon'},
+    moon:    {name:'月亮球', ball:'moon',    type:'dark'},
+    heavy:   {name:'沉重球', ball:'heavy',   type:'steel'},
+    love:    {name:'甜蜜球', ball:'love',    type:'fairy'}
+  };
+  /* 属性池：某版本里属于该属性的宝可梦 */
+  const TYPE_POOL = VERS.map(v => {
+    const set = ROSTER_SET[v.dex] || new Set();
+    const byType = {};
+    for (const m of MON){
+      if (!set.has(m[0])) continue;
+      for (const t of m[2]) (byType[t] || (byType[t] = [])).push(m[0]);
+    }
+    return byType;
+  });
+  /* 每版本 × 属性 × 稀有度的细分池子 */
+  const TPOOL_T = VERS.map((v, vi) => {
+    const out = {};
+    for (const t in TYPE_POOL[vi]){
+      const buckets = [[], [], [], [], []];
+      for (const id of TYPE_POOL[vi][t]){
+        const m = MON_BY_ID.get(id);
+        if (m) buckets[tierOf(m[4])].push(id);
+      }
+      out[t] = buckets;
+    }
+    return out;
+  });
+  /* 属性球的稀有度构成 = 该属性池的真实分布（也直接用于包面标记） */
+  for (const key in PACK_CONF){
+    const conf = PACK_CONF[key];
+    if (!conf.type) continue;
+    const counts = [0, 0, 0, 0, 0];
+    for (const byType of TYPE_POOL){
+      const arr = byType[conf.type] || [];
+      for (const id of arr){
+        const m = MON_BY_ID.get(id);
+        if (m) counts[tierOf(m[4])]++;
+      }
+    }
+    const total = counts.reduce((a, b) => a + b, 0) || 1;
+    // 真实池子分布 × 稀有度衰减（越往上越难出）
+    const DAMP = [1, 1, .55, .30, .16];
+    const raw = counts.map((c, i) => (c / total) * DAMP[i]);
+    const sum = raw.reduce((a, b) => a + b, 0) || 1;
+    conf.weights = raw.map(w => +(w / sum * 100).toFixed(1));
+    // 硬上限：属性池再豪华也不能让 UR/SSR 泛滥，溢出量并入 SR
+    if (conf.weights[4] > 2){ conf.weights[2] += conf.weights[4] - 2; conf.weights[4] = 2; }
+    if (conf.weights[3] > 7){ conf.weights[2] += conf.weights[3] - 7; conf.weights[3] = 7; }
+    conf.weights = conf.weights.map(w => +w.toFixed(1));
+    let best = 0;
+    for (let i = 1; i < 5; i++) if (conf.weights[i] > conf.weights[best]) best = i;
+    conf.labels = counts.map((c, i) => c > 0 ? ['N','R','SR','SSR','UR'][i] : null).filter(Boolean);
+    conf.mark = `${TYPE_CN[conf.type]}属性 · ${['N','R','SR','SSR','UR'][best]} ${Math.round(conf.weights[best])}%`;
+  }
+  for (const key in PACK_CONF){
+    const conf = PACK_CONF[key];
+    const prev = PACK_KINDS[key] || {};
+    PACK_KINDS[key] = Object.assign({}, prev, {
+      name: conf.name, weights: conf.weights.slice(), groups: null,
+      filter: null, lon: null, sky: null, shelf: null, famous: false, ball: conf.ball
+    });
+  }
+
+  function pickTier(weights, vi){
+    const pool = VPOOL[vi];
+    let sum = 0;
+    for (let t = 0; t < 5; t++) if (pool[t].length) sum += weights[t] || 0;
+    if (!sum) return -1;
+    let x = Math.random() * sum, acc = 0;
+    for (let t = 0; t < 5; t++){
+      if (!pool[t].length) continue;
+      acc += weights[t] || 0;
+      if (x <= acc) return t;
+    }
+    for (let t = 4; t >= 0; t--) if (pool[t].length) return t;
+    return -1;
+  }
+
+  function monCard(id, vi, natIdx){
+    const m = MON_BY_ID.get(id) || MON[0];
+    const ver = VERS[vi] || VERS[0];
+    const nat = natIdx == null ? natureOf(m[0], vi) : natureAt(natIdx);
+    const stats = natureStats(m[3], nat);
+    const attributes = stats.map((score, i) => ({
+      name: STAT_CN[i], score, base: m[3][i],
+      rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
+      tier: score >= 120 ? 2 : score >= 90 ? 1 : 0,
+      up: nat.up === i, down: nat.down === i
+    }));
+    return {
+      id: m[0], name: m[1], female: false,
+      birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
+      age: vi * NAT_COUNT + nat.idx, life: 720, remaining: Math.max(0, 720 - m[4]), maxAge: 720, bst: m[4],
+      nation: '第' + m[5] + '世代', place: REGION[ver.dex] || '未知', era: ver.name, role: '',
+      wish: null, wishKind: null, wishId: 0,
+      attributes, tags: [], x: 0, score: m[4], tier: tierOf(m[4]),
+      art: 'modern', profile: 'pokemon', historical: null,
+      __mon: { id: m[0], name: m[1], types: m[2], base: m[3], stats, bst: m[4], gen: m[5],
+               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down }
+    };
+  }
+
+  /* ---------- 卡图 ---------- */
+  const artCache = new Map();
+  function artPath(mon){
+    return mon.ver.set ? `art/${mon.ver.set}/${mon.id}.webp` : `art/default/${mon.id}.webp`;
+  }
+  function loadArt(mon, cb){
+    const src = artPath(mon), fb = `art/default/${mon.id}.webp`;
+    if (artCache.has(src)) return cb(artCache.get(src));
+    const img = new Image();
+    img.onload = () => { artCache.set(src, img); cb(img); };
+    img.onerror = () => {
+      if (src === fb) return cb(null);
+      const alt = new Image();
+      alt.onload = () => { artCache.set(src, alt); cb(alt); };
+      alt.onerror = () => cb(null);
+      alt.src = fb;
+    };
+    img.src = src;
+  }
+  const _portrait = portrait;
+  portrait = function(canvas, p){
+    if (!p || !p.__mon) return _portrait(canvas, p);
+    const mon = p.__mon, ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    canvas.style.imageRendering = 'auto';
+    ctx.clearRect(0, 0, w, h);
+    const g = ctx.createRadialGradient(w * .5, h * .46, h * .05, w * .5, h * .5, w * .62);
+    g.addColorStop(0, hexA(mon.ver.color, .55));
+    g.addColorStop(.55, hexA(mon.ver.color, .14));
+    g.addColorStop(1, 'rgba(8,8,14,0)');
+    ctx.fillStyle = '#0c0b13'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 24){ ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    loadArt(mon, img => {
+      if (!img) return;
+      const pad = h * .08;
+      const scale = Math.min((w - pad * 2) / img.width, (h - pad * 2) / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      ctx.save();
+      ctx.imageSmoothingEnabled = img.width > 128;   // 像素精灵图用最近邻，别糊
+      ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = h * .06; ctx.shadowOffsetY = h * .02;
+      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      ctx.restore();
+    });
+  };
+  function hexA(hex, a){
+    const n = parseInt((hex || '#888888').slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+
+  /* ---------- 抽卡 ---------- */
+  const _drawFromPack = drawFromPack;
+  drawFromPack = function(key, state, lv){
+    try {
+      const k = String(key).split(':')[0];
+      const conf = PACK_CONF[k] || PACK_CONF.base;
+      if (conf.type){
+        let vi = Math.floor(Math.random() * VERS.length);
+        for (let n = 0; n < 20 && !(TYPE_POOL[vi][conf.type] || []).length; n++) vi = Math.floor(Math.random() * VERS.length);
+        if (!(TYPE_POOL[vi][conf.type] || []).length){
+          vi = TYPE_POOL.findIndex(t => (t[conf.type] || []).length);
+          if (vi < 0) vi = 0;
+        }
+        const buckets = (TPOOL_T[vi] || {})[conf.type] || [[], [], [], [], []];
+        const w = conf.weights.slice();
+        let lost = 0;
+        for (let i = 0; i < 5; i++) if (!buckets[i].length){ lost += w[i] || 0; w[i] = 0; }
+        if (lost > 0){
+          const sink = buckets[2].length ? 2 : buckets[1].length ? 1 : buckets[0].length ? 0 : 3;
+          w[sink] += lost;
+        }
+        let sum = w.reduce((a, b) => a + b, 0);
+        let tier = -1;
+        if (sum > 0){
+          let x = Math.random() * sum, acc = 0;
+          for (let i = 0; i < 5; i++){
+            if (!buckets[i].length) continue;
+            acc += w[i] || 0;
+            if (x <= acc){ tier = i; break; }
+          }
+        }
+        if (tier < 0){
+          for (let i = 4; i >= 0; i--) if (buckets[i].length){ tier = i; break; }
+        }
+        if (tier < 0) tier = 0;
+        // 再加一道压制：SSR/UR 有 30% 概率落到 SR，进一步压低头部
+        if (tier >= 3 && Math.random() < .3) tier = 2;
+        const pool = buckets[tier].length ? buckets[tier] : TYPE_POOL[vi][conf.type];
+        const id = pool[Math.floor(Math.random() * pool.length)];
+        return { person: monCard(id, vi, Math.floor(Math.random() * NAT_COUNT)), queue: [] };
+      }
+      let vi = Math.floor(Math.random() * VERS.length);
+      let t = pickTier(conf.weights, vi);
+      if (t < 0){ vi = 0; t = 0; }
+      const pool = VPOOL[vi][t];
+      const id = pool[Math.floor(Math.random() * pool.length)];
+      return { person: monCard(id, vi, Math.floor(Math.random() * NAT_COUNT)), queue: [] };
+    } catch (err){ return _drawFromPack(key, state, lv); }
+  };
+  drawPerson = function(){ return monCard(MON[Math.floor(Math.random() * MON.length)], Math.floor(Math.random() * VERS.length), Math.floor(Math.random() * NAT_COUNT)); };
+  loadPerson = function(key){
+    const parts = String(key).split(':');
+    const id = Number(parts[0]), code = Number(parts[1]);
+    if (!isFinite(id)) return monCard(MON[0][0], 0, 0);
+    const vi = Math.floor((isFinite(code) ? code : 0) / NAT_COUNT);
+    const nat = (isFinite(code) ? code : 0) % NAT_COUNT;
+    return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat);
+  };
+
+  /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
+  advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
+
+  /* ---------- 市场货架：只卖精灵球 ---------- */
+  rollShelf = function(){
+    const all = Object.keys(PACK_CONF).filter(k => k !== 'base' && k !== 'goldFamous');
+    const picked = [];
+    while (picked.length < 6 && all.length){
+      const k = all.splice(Math.floor(Math.random() * all.length), 1)[0];
+      picked.push(k + ':1');
+    }
+    return picked.sort(() => Math.random() - .5);
+  };
+
+  /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
+  const _renderPerson = renderPerson;
+  renderPerson = function(p, source, animate){
+    _renderPerson(p, source, animate);
+    try { decorateCard(p); } catch (err){}
+  };
+  function decorateCard(p){
+    if (!p || !p.__mon) return;
+    const mon = p.__mon, card = byId('personCard');
+    if (!card) return;
+    const serial = card.querySelector('.serial');
+    if (serial) serial.textContent = `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
+    const origin = card.querySelector('.origin');
+    if (origin) origin.innerHTML = `第${mon.gen}世代 · ${REGION[mon.ver.dex] || ''}图鉴<br>${mon.ver.name} · ${mon.ver.year} 年`;
+    const life = card.querySelector('dl.life');
+    if (life) life.innerHTML = `
+      <div><dt>种族值</dt><dd><strong>${mon.bst}</strong></dd></div>
+      <div><dt>属性</dt><dd>${mon.types.map(t => TYPE_CN[t] || t).join(' / ')}</dd></div>
+      <div><dt>版本</dt><dd>${mon.ver.name}</dd></div>`;
+    const line = card.querySelector('.life-line');
+    if (line){
+      // 这条进度条原来是“已度过的寿命”，现在种族值已经有两个位置显示，直接让给性格条
+      line.style.display = 'none';
+    }
+    const wish = card.querySelector('.wish');
+    if (wish) wish.remove();
+    const heading = card.querySelector('.tags-heading strong');
+    if (heading) heading.textContent = '属性';
+    const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
+    if (row){
+      const chips = mon.types.map(t => `<span class="tp-chip" style="--tc:${TYPE_COLOR[t] || '#999'}">${TYPE_CN[t] || t}</span>`).join('')
+        + (mon.flag === 'L' ? '<span class="tp-chip tp-legend">传说</span>' : mon.flag === 'M' ? '<span class="tp-chip tp-legend">幻之宝可梦</span>' : '');
+      row.outerHTML = `<div class="tag-row">${chips}</div>`;
+    }
+    const score = card.querySelector('.card-score');
+    if (score) score.textContent = mon.bst;
+    /* 性格条 + 雷达图上的增减箭头 */
+    const radar = card.querySelector('.attributes');
+    if (radar){
+      let strip = card.querySelector('.poke-nature');
+      if (!strip){
+        strip = document.createElement('div');
+        strip.className = 'poke-nature';
+        radar.insertAdjacentElement('beforebegin', strip);
+      }
+      strip.innerHTML = `<b>性格</b><span class="nn">${mon.nature}</span>` +
+        (mon.up >= 0
+          ? `<i class="up">${STAT_CN[mon.up]} ↑</i><i class="down">${STAT_CN[mon.down]} ↓</i>`
+          : '<i class="flat">无修正</i>');
+    }
+    card.querySelectorAll('.radar-label[data-attribute]').forEach(btn => {
+      const i = Number(btn.dataset.attribute);
+      const readout = btn.querySelector('.radar-readout');
+      if (!readout || readout.querySelector('.nat-arrow')) return;
+      if (mon.up === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow up">▲</span>');
+      else if (mon.down === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow down">▼</span>');
+    });
+  }
+  const TYPE_COLOR = {normal:'#a8a878',fire:'#f08030',water:'#6890f0',electric:'#f8d030',grass:'#78c850',ice:'#98d8d8',fighting:'#c03028',poison:'#a040a0',ground:'#e0c068',flying:'#a890f0',psychic:'#f85888',bug:'#a8b820',rock:'#b8a038',ghost:'#705898',dragon:'#7038f8',dark:'#705848',steel:'#b8b8d0',fairy:'#ee99ac'};
+
+  /* ---------- 点雷达图看单项：换成宝可梦口径（种族值 / 实际能力 / 全图鉴排名） ---------- */
+  const STAT_ORDER = STAT_CN.map((_, i) => MON.map(m => m[3][i]).sort((a, b) => b - a));
+  function statRank(i, base){ return 1 + STAT_ORDER[i].filter(v => v > base).length; }
+  const _attributeDetails = attributeDetails;
+  attributeDetails = function(index){
+    const p = viewed, mon = p && p.__mon;
+    if (!mon || !p.attributes || !p.attributes[index]) return _attributeDetails(index);
+    const item = p.attributes[index], base = mon.base[index], actual = item.score;
+    const why = mon.up === index ? `性格「${mon.nature}」+10%`
+      : mon.down === index ? `性格「${mon.nature}」-10%`
+      : (index === 0 ? 'HP 不受性格影响' : '性格无影响');
+    openDialog(item.name,
+      `<p><b>种族值</b>　${base}　<span style="opacity:.62">（${mon.name} · ${mon.ver.name}）</span></p>` +
+      `<p><b>实际能力</b>　${actual}　<span style="opacity:.62">${why}</span></p>` +
+      `<p><b>全图鉴排名</b>　第 ${statRank(index, base)} 名 / ${MON.length} 种</p>` +
+      `<p style="opacity:.72">性格只改能力值，不改种族值；一只宝可梦只会有一项 +10%、一项 -10%，五项性格无任何修正。</p>`);
+  };
+
+  /* 供战斗模块复用同一套性格/能力值 */
+  window.__pokeMon = {
+    STAT_CN, NATURES, natureOf, natureStats, natureText, statRank,
+    info(key){
+      const parts = String(key).split(':');
+      const id = Number(parts[0]) || 1;
+      const code = Number(parts[1]);
+      const c = isFinite(code) ? code : 0;
+      const vi = Math.floor(c / NAT_COUNT), nat = c % NAT_COUNT;
+      return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat).__mon;
+    }
+  };
+
+  /* ---------- 图鉴：按编号查找 ---------- */
+  let dexNum = '';
+  function installDexSearch(){
+    const view = byId('binderView');
+    if (!view || view.querySelector('#poDexSearch')) return;
+    const host = byId('tierFilter');
+    if (!host) return;
+    const box = document.createElement('div');
+    box.className = 'po-dex-search';
+    box.innerHTML = `<input id="poDexSearch" type="search" inputmode="numeric" autocomplete="off" placeholder="按编号查找，例如 6 / 150" maxlength="4"><button type="button" id="poDexClear">清除</button>`;
+    host.insertAdjacentElement('afterend', box);
+    const input = box.querySelector('#poDexSearch');
+    input.addEventListener('input', () => {
+      dexNum = input.value.replace(/\D/g, '').slice(0, 4);
+      try { binderPage = 0; } catch (e){}
+      renderBinder();
+    });
+    box.querySelector('#poDexClear').addEventListener('click', () => {
+      input.value = ''; dexNum = '';
+      try { binderPage = 0; } catch (e){}
+      renderBinder();
+    });
+  }
+
+  const _renderBinder = renderBinder;
+  renderBinder = function(){
+    try { installDexSearch(); } catch (e){}
+    if (!dexNum){ _renderBinder(); _renderBinderDecorate(); return; }
+    const kept = save.keys;
+    const want = String(Number(dexNum));
+    save.keys = kept.filter(k => String(k).split(':')[0] === want);
+    const wantCount = save.keys.length;
+    try { _renderBinder(); } finally { save.keys = kept; }
+    _renderBinderDecorate();
+    try { updateBinderCount(); } catch (e){}
+    const cnt = byId('binderCount');
+    if (cnt) cnt.textContent += `　筛选 No.${String(Number(dexNum)).padStart(4, '0')}：${wantCount} 张`;
+    const list = byId('binderList');
+    if (list && !list.querySelector('.binder-card')){
+      list.innerHTML = `<p class="empty">还没有 No.${String(Number(dexNum)).padStart(4, '0')} 的卡</p>`;
+    }
+  };
+  const _renderBinderDecorate = function(){
+    try {
+      document.querySelectorAll('#binderList .binder-card').forEach(cell => {
+        const btn = cell.querySelector('[data-person]');
+        const small = cell.querySelector('.binder-meta small');
+        if (!btn || !small) return;
+        const key = btn.dataset.person;
+        const p = loadPerson(key);
+        if (!p.__mon) return;
+        small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
+        cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
+        const ser = cell.querySelector('.serial');
+        if (ser) ser.textContent = `NO. ${String(p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
+      });
+    } catch (err){}
+  };
+
+  /* ---------- 包面：画精灵球 ---------- */
+  const _packLook = packLook;
+  packLook = function(key){
+    const look = _packLook(key);
+    if (PACK_CONF[look.name]) return Object.assign({}, look, {family: 'symbol', foil: null});
+    return look;
+  };
+
+  const _paintLabel = paintLabel;
+  paintLabel = function(canvas, back, flatGlobe, packKey){
+    const key = String(packKey || (pack3d && pack3d.packKey) || 'base:1').split(':')[0];
+    const conf = PACK_CONF[key];
+    if (!conf) return _paintLabel(canvas, back, flatGlobe, packKey);
+    try { paintBallLabel(canvas, back, conf); } catch (err){ _paintLabel(canvas, back, flatGlobe, packKey); }
+  };
+  const BALL_ACCENT = {poke:'#ff6a55', great:'#6aa8ff', ultra:'#f2c53d', beast:'#dcbd84', master:'#ff8ec7'};
+  function paintBallLabel(canvas, back, conf){
+    const ctx = canvas.getContext('2d'), s = canvas.width / 104;
+    const ball = BALLS[conf.ball] || BALLS.poke;
+    const accent = (BALLS[conf.ball] || {}).accent || '#ffffff';
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    // 底纹：球色渐层
+    const g = ctx.createLinearGradient(0, 0, 30, 150);
+    g.addColorStop(0, ball.top);
+    g.addColorStop(.42, mix(ball.top, '#0b0b12', .55));
+    g.addColorStop(.72, '#0a0a11');
+    g.addColorStop(1, mix(ball.top, '#0b0b12', .3));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 104, 150);
+    // 斜向光束
+    const beam = ctx.createLinearGradient(0, 150, 104, 0);
+    beam.addColorStop(.32, 'rgba(255,255,255,0)');
+    beam.addColorStop(.45, 'rgba(255,255,255,.14)');
+    beam.addColorStop(.52, 'rgba(255,255,255,0)');
+    ctx.fillStyle = beam; ctx.fillRect(0, 0, 104, 150);
+    // 细密竖纹（箔纸）
+    ctx.globalAlpha = .12;
+    for (let x = 0; x < 104; x += 2){ ctx.fillStyle = x % 4 ? '#ffffff' : '#000000'; ctx.fillRect(x, 0, 1, 150); }
+    ctx.globalAlpha = 1;
+    // 上封口
+    ctx.fillStyle = 'rgba(3,3,8,.72)'; ctx.fillRect(0, 0, 104, 13);
+    ctx.fillStyle = 'rgba(255,255,255,.30)'; ctx.fillRect(0, 13, 104, .6);
+    ctx.font = '700 4.6px Archive,system-ui,sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.textAlign = 'center';
+    ctx.fillText('POKÉMON TCG', 52, 9.2);
+    // 下封口
+    ctx.fillStyle = 'rgba(3,3,8,.72)'; ctx.fillRect(0, 138, 104, 12);
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(0, 137.4, 104, .6);
+    // 球徽
+    if (back){
+      ctx.globalAlpha = .45; drawBall(ctx, 52, 64.6, 23.9, conf.ball); ctx.globalAlpha = 1;
+    } else {
+      // 与着色器里浮雕球心的位置/半径对齐（uv 64.6 / 半径 23.9），不然立体高光会偏
+      const halo = ctx.createRadialGradient(52, 64.6, 6, 52, 64.6, 40);
+      halo.addColorStop(0, hexA(accent, .38)); halo.addColorStop(1, hexA(accent, 0));
+      ctx.fillStyle = halo; ctx.fillRect(12, 24.6, 80, 80);
+      const ring = ctx.createLinearGradient(0, 34, 0, 96);
+      ring.addColorStop(0, hexA(accent, .9)); ring.addColorStop(1, hexA(accent, .25));
+      ctx.strokeStyle = ring; ctx.lineWidth = .8;
+      ctx.beginPath(); ctx.arc(52, 64.6, 29.4, 0, Math.PI * 2); ctx.stroke();
+      drawBall(ctx, 52, 64.6, 23.9, conf.ball);
+    }
+    // 名称铭牌
+    const plateY = 92, plateH = 34;
+    roundRect(ctx, 8, plateY, 88, plateH, 7);
+    ctx.fillStyle = 'rgba(4,5,10,.88)'; ctx.fill();
+    ctx.strokeStyle = hexA(accent, .75); ctx.lineWidth = .7; ctx.stroke();
+    ctx.fillStyle = hexA(accent, .9); ctx.fillRect(20, plateY + 3.2, 64, .6);
+    // 名称
+    const title = conf.name;
+    const n = [...title].length;
+    const size = n <= 4 ? 14 : n <= 5 ? 12 : n <= 6 ? 10.6 : 9.4;
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${size}px Archive,"PingFang SC","Microsoft YaHei",sans-serif`;
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(title, 52, plateY + 16.4);
+    ctx.fillStyle = '#fff'; ctx.fillText(title, 52, plateY + 15.6);
+    // 池子标记（小尺寸缩略图不画，避免糊成一团）
+    if (canvas.width < 260){ ctx.textAlign = 'left'; return; }
+    const pool = conf.weights.map((w, i) => w ? ['N', 'R', 'SR', 'SSR', 'UR'][i] : null).filter(Boolean);
+    const label = pool.join(' · ');
+    let fs = label.length > 11 ? 5.6 : label.length > 8 ? 6.2 : 6.8;
+    ctx.font = `800 ${fs}px Archive,"PingFang SC","Microsoft YaHei",sans-serif`;
+    const lw = ctx.measureText(label).width;
+    roundRect(ctx, 52 - lw / 2 - 4, plateY + 19.4, lw + 8, 9.6, 4.8);
+    ctx.fillStyle = hexA(accent, .22); ctx.fill();
+    ctx.strokeStyle = hexA(accent, .55); ctx.lineWidth = .45; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, 52, plateY + 26.2);
+    ctx.textAlign = 'left';
+  }
+  function mix(a, b, t){
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
+    const g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t);
+    const bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
+    return `rgb(${r},${g},${bl})`;
+  }
+  function spread(text){ return text; }
+  function roundRect(ctx, x, y, w, h, r){
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function drawBall(ctx, cx, cy, r, kind){
+    const ball = BALLS[kind] || BALLS.poke;
+    const accent = ball.accent || '#ffffff';
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = ball.bottom; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, 0); ctx.fillStyle = ball.top; ctx.fill();
+    ctx.strokeStyle = accent; ctx.fillStyle = accent;
+    ctx.lineWidth = Math.max(.8, r * .1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const deco = ball.deco || 'none';
+    if (deco === 'waves'){
+      ctx.beginPath(); ctx.arc(cx, cy + r * .16, r * .78, Math.PI * 1.16, Math.PI * 1.84); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy + r * .3, r * .5, Math.PI * 1.16, Math.PI * 1.84); ctx.stroke();
+    } else if (deco === 'chevron'){
+      ctx.beginPath(); ctx.moveTo(cx - r * .5, cy - r * .56); ctx.lineTo(cx, cy - r * .22); ctx.lineTo(cx + r * .5, cy - r * .56); ctx.stroke();
+    } else if (deco === 'rings'){
+      ctx.beginPath(); ctx.arc(cx, cy - r * .34, r * .42, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy - r * .34, r * .2, 0, Math.PI * 2); ctx.stroke();
+    } else if (deco === 'm'){
+      ctx.beginPath(); ctx.moveTo(cx - r * .5, cy - r * .3); ctx.lineTo(cx - r * .27, cy - r * .62); ctx.lineTo(cx, cy - r * .28);
+      ctx.lineTo(cx + r * .27, cy - r * .62); ctx.lineTo(cx + r * .5, cy - r * .3); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx - r * .5, cy - r * .12, r * .1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + r * .5, cy - r * .12, r * .1, 0, Math.PI * 2); ctx.fill();
+    } else if (deco === 'dots'){
+      ctx.globalAlpha = .95;
+      [[-.42,-.42],[.4,-.5],[.02,-.7],[-.2,-.28],[.44,-.2]].forEach(([dx, dy]) => {
+        ctx.beginPath(); ctx.arc(cx + dx * r, cy + dy * r, r * .085, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    } else if (deco === 'bolt'){
+      ctx.beginPath();
+      ctx.moveTo(cx + r * .12, cy - r * .78); ctx.lineTo(cx - r * .26, cy - r * .18);
+      ctx.lineTo(cx + r * .02, cy - r * .18); ctx.lineTo(cx - r * .14, cy + r * .24); ctx.stroke();
+    } else if (deco === 'leaf'){
+      ctx.save(); ctx.translate(cx, cy - r * .38);
+      [-.5, .5].forEach(dir => {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(dir * r * .42, -r * .34, 0, -r * .56);
+        ctx.quadraticCurveTo(dir * r * .12, -r * .28, 0, 0);
+        ctx.fill();
+      });
+      ctx.restore();
+    } else if (deco === 'cross'){
+      ctx.fillRect(cx - r * .1, cy - r * .62, r * .2, r * .46);
+      ctx.fillRect(cx - r * .24, cy - r * .48, r * .48, r * .18);
+    } else if (deco === 'clock'){
+      ctx.beginPath(); ctx.arc(cx, cy - r * .34, r * .34, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - r * .34); ctx.lineTo(cx, cy - r * .52); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - r * .34); ctx.lineTo(cx + r * .16, cy - r * .26); ctx.stroke();
+    } else if (deco === 'stripes'){
+      ctx.globalAlpha = .9;
+      [-.52, -.18, .16, .5].forEach(dx => ctx.fillRect(cx + dx * r, cy - r, r * .1, r));
+      ctx.globalAlpha = 1;
+    } else if (deco === 'crescent'){
+      ctx.beginPath(); ctx.arc(cx, cy - r * .34, r * .34, .5, Math.PI * 2 - .5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx + r * .14, cy - r * .3, r * .26, 1.2, Math.PI * 2 - .2); ctx.stroke();
+    } else if (deco === 'heart'){
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * .18);
+      ctx.bezierCurveTo(cx - r * .42, cy - r * .5, cx - r * .5, cy - r * .12, cx, cy - r * .34 + r * .1);
+      ctx.bezierCurveTo(cx + r * .5, cy - r * .12, cx + r * .42, cy - r * .5, cx, cy - r * .18);
+      ctx.fill();
+    } else if (deco === 'hooks'){
+      ctx.beginPath(); ctx.arc(cx - r * .26, cy - r * .36, r * .16, Math.PI * .2, Math.PI * 1.5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx + r * .26, cy - r * .36, r * .16, Math.PI * 1.5, Math.PI * 2.8); ctx.stroke();
+    }
+    // 中缝
+    ctx.fillStyle = '#15151c'; ctx.fillRect(cx - r, cy - r * .1, r * 2, r * .2);
+    // 光泽
+    const gloss = ctx.createRadialGradient(cx - r * .38, cy - r * .48, r * .05, cx, cy, r * 1.25);
+    gloss.addColorStop(0, 'rgba(255,255,255,.55)');
+    gloss.addColorStop(.45, 'rgba(255,255,255,.06)');
+    gloss.addColorStop(1, 'rgba(0,0,0,.4)');
+    ctx.fillStyle = gloss; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = Math.max(1, r * .07); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r * .3, 0, Math.PI * 2); ctx.fillStyle = '#15151c'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r * .19, 0, Math.PI * 2); ctx.fillStyle = '#f8f6f1'; ctx.fill();
+    ctx.restore();
+  }
+
+  /* 卡面属性小标签样式 */
+  try {
+    const st = document.createElement('style');
+    st.textContent = `.market-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+    .market-grid .offer{min-width:0}
+    .market-grid .offer-name{white-space:normal;text-align:center;justify-content:center;line-height:1.2}
+    .market-grid .offer-pack canvas{max-width:100%}
+    .tp-chip{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 10px;border-radius:11px;font:750 11px var(--sans);color:#14111a;background:var(--tc,#999);box-shadow:inset 0 -1px 0 #00000030}
+    .tp-chip+.tp-chip{margin-left:6px}.tp-legend{background:linear-gradient(120deg,#f1c253,#fff3cf);color:#3a2500}
+    /* 卡面性格条 */
+    .poke-nature{display:flex;align-items:center;justify-content:center;gap:.7em;margin:1cqi 0 0;padding:.26em .8em;border-radius:1em;
+      background:#221b250d;border:1px solid #221b2514;font-size:clamp(9px,3.5cqi,11.5px);line-height:1.45;letter-spacing:.05em}
+    .poke-nature b{font-size:.86em;font-weight:750;letter-spacing:.16em;color:var(--muted,#7d7282)}
+    .poke-nature .nn{font-weight:850;letter-spacing:.1em}
+    .poke-nature i{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums}
+    .poke-nature i.up{color:#c0392b}.poke-nature i.down{color:#2f6fa8}.poke-nature i.flat{color:var(--muted,#7d7282);font-weight:700}
+    .card .attributes{margin-top:1cqi}
+    .radar-readout .nat-arrow{font-size:.62em;margin-left:.18em;vertical-align:.12em;line-height:1}
+    .radar-readout .nat-arrow.up{color:#c0392b}.radar-readout .nat-arrow.down{color:#2f6fa8}
+    /* 图鉴 · 按编号查找 */
+    .po-dex-search{display:flex;gap:8px;margin:10px 0 0}
+    .po-dex-search input{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
+      padding:0 12px;font:600 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box}
+    .po-dex-search input::placeholder{color:#9b95ab;font-weight:500;letter-spacing:.02em}
+    .po-dex-search button{height:38px;padding:0 14px;border-radius:10px;border:1px solid #221b2524;background:#ffffffb0;
+      font:800 11.5px var(--sans);color:#5c5566;flex:none}`;
+    document.head.appendChild(st);
+  } catch (err){}
+
+  /* 初始化后重绘一次包面与货架，让精灵球立刻生效 */
+  /* ---------- 等级宝箱：只掉落精灵球 ---------- */
+  chestPack = function(){
+    const r = Math.random();
+    if (r < .58) return 'poke:1';
+    if (r < .80) return 'great:1';
+    if (r < .92) return 'ultra:1';
+    if (r < .97) return 'beast:1';
+    return 'master:1';
+  };
+
+  /* ---------- 移除成就系统 ---------- */
+  checkTrophies = function(){};
+
+  /* ---------- 手机端省电：降低 3D 包分辨率与帧率 ---------- */
+  const _sizePack3d = sizePack3d;
+  sizePack3d = function(){
+    if (!pack3d.ok) return;
+    const c = pack3d.canvas;
+    const busy = (typeof progress !== 'undefined' && progress > 0) || grip || stage.classList.contains('opening');
+    const cap = mobileRender ? (busy ? 1 : 1.2) : 2;   // 手指在包上时降到 1x，松手回 1.2x
+    const dpr = Math.min(window.devicePixelRatio || 1, cap);
+    const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+    if (w && h && (c.width !== w || c.height !== h)){ c.width = w; c.height = h; }
+  };
+  packFrame = function(now){
+    pack3d.raf = 0;
+    if (screen !== 'home' || document.hidden) return;
+    const idle = progress <= 0 && !grip && !motes.length && !stage.classList.contains('opening') && !stage.classList.contains('swapping');
+    if (!idle || !pack3d.active) pack3d.active = now;
+    const gap = mobileRender ? 70 : 40;          // 手机闲时约 14fps
+    if (idle && now - (pack3d.drawn ?? 0) < gap){ pack3d.raf = requestAnimationFrame(packFrame); return; }
+    pack3d.drawn = now;
+    if (pack3d.ok && !stage.classList.contains('swapping')) drawPack3d(now);
+    if (progress > 0 || motes.length || pack3d.mouthDirty){ drawMouthLight(now); pack3d.mouthDirty = progress > 0 || motes.length > 0; }
+    if (!motion.matches || progress > 0 || motes.length || pack3d.face > .01 && pack3d.face < .99) pack3d.raf = requestAnimationFrame(packFrame);
+  };
+  const _emit = emit;
+  emit = function(x, y, count, opts){
+    return _emit(x, y, mobileRender ? Math.max(1, Math.ceil(count * .55)) : count, opts);
+  };
+  const _skyLoop = skyLoop;
+  let skyTick = 0;
+  skyLoop = function(now){
+    if (mobileRender && (skyTick++ % 3)) return;   // 星空降到约 10fps
+    return _skyLoop(now);
+  };
+
+  /* ---------- 动效节流：闲时暂停卡面动画 ---------- */
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+      /* 只播一次揭示动画，不再无限摇摆（整卡 transform + 大阴影每帧重合成） */
+      .card{animation-iteration-count:1!important}
+      /* 停留 2.5 秒后暂停卡面里所有持续动画（镭射/光晕/星芒/粒子） */
+      #resultView.poke-idle .card,
+      #resultView.poke-idle .card *,
+      #resultView.poke-idle .card-stage *,
+      #resultView.poke-idle #rays{animation-play-state:paused!important}
+    `;
+    document.head.appendChild(st);
+  } catch (e){}
+  let idleTimer = 0;
+  function scheduleCardIdle(){
+    const view = byId('resultView');
+    if (!view) return;
+    view.classList.remove('poke-idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (screen === 'result') view.classList.add('poke-idle'); }, 2500);
+  }
+  ['pointerdown', 'touchstart', 'wheel'].forEach(t => window.addEventListener(t, () => {
+    if (screen === 'result') scheduleCardIdle();
+  }, {passive: true}));
+  const _renderPerson2 = renderPerson;
+  renderPerson = function(p, source, animate){
+    _renderPerson2(p, source, animate);
+    scheduleCardIdle();
+  };
+
+  /* ---------- 移动端：市场/托盘小包用静态图，省掉一套 WebGL ---------- */
+  const _mountMini = mountMiniPack;
+  mountMiniPack = function(canvas, key, phase, roll){
+    if (!mobileRender) return _mountMini(canvas, key, phase, roll);
+    try {
+      const img = document.createElement('img');
+      img.src = packThumb(key);
+      img.alt = '';
+      img.style.cssText = 'width:100%;height:100%;display:block;object-fit:contain';
+      canvas.replaceWith(img);
+    } catch (e){ return _mountMini(canvas, key, phase, roll); }
+  };
+
+  /* ---------- 长按批量开包 ---------- */
+  function pokeToast(msg){
+    let t = document.getElementById('pokeToast');
+    if (!t){
+      t = document.createElement('div');
+      t.id = 'pokeToast';
+      t.style.cssText = 'position:fixed;left:50%;bottom:104px;transform:translate(-50%,8px);z-index:60;padding:9px 16px;border-radius:12px;background:#16151feb;border:1px solid #ffffff24;color:#f2eadb;font:600 12px/1.4 "PingFang SC",system-ui,sans-serif;letter-spacing:.04em;opacity:0;transition:.22s;pointer-events:none;white-space:nowrap;box-shadow:0 10px 24px -12px #000';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
+  }
+  function batchOpen(n){
+    if (opening) return;
+    const key = save.currentPack || 'base:1';
+    const kind = String(key).split(':')[0];
+    const have = (save.packs && save.packs[key]) || 0;
+    const count = Math.min(n || 5, have);
+    if (count < 2){ pokeToast(have ? '至少要 2 个卡包才能批量开' : '卡包用完了，去市场领几个再来'); return; }
+    const bundle = kind + ':' + count;
+    save.packs[key] = Math.max(0, have - count);
+    if (!save.packs[key]){ delete save.packs[key]; }
+    save.packs[bundle] = 1;
+    save.currentPack = bundle;
+    storeSave();
+    pending = null; save.pending = null;
+    try { createPending(); } catch (e){ console.error(e); return; }
+    progress = 1;
+    try { setTear(1); } catch (e){}
+    finishPack();
+    pokeToast('一次开 ' + count + ' 包');
+  }
+  (function(){
+    const wrap = byId('packWrap') || byId('pouch');
+    if (!wrap) return;
+    let timer = 0, sx = 0, sy = 0, fired = false;
+    const clear = () => { clearTimeout(timer); timer = 0; };
+    wrap.addEventListener('pointerdown', ev => {
+      if (opening) return;
+      fired = false; sx = ev.clientX; sy = ev.clientY;
+      clear();
+      timer = setTimeout(() => {
+        fired = true;
+        try { recoverPackInput(); } catch (e){}
+        batchOpen(5);
+        if (navigator.vibrate) navigator.vibrate(12);
+      }, 520);
+    }, true);
+    wrap.addEventListener('pointermove', ev => {
+      if (timer && (Math.abs(ev.clientX - sx) > 10 || Math.abs(ev.clientY - sy) > 10)) clear();
+    }, true);
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => wrap.addEventListener(t, () => { clear(); if (fired) setTimeout(() => fired = false, 400); }, true));
+    wrap.addEventListener('contextmenu', ev => ev.preventDefault());
+    try {
+      const home = byId('homeView'), stageBox = home && home.querySelector('.stage');
+      if (stageBox && !byId('batchHint')){
+        const hint = document.createElement('p');
+        hint.id = 'batchHint';
+        hint.textContent = '长按卡包 · 一次开 5 包';
+        hint.style.cssText = 'margin:0 0 6px;text-align:center;font-size:10px;letter-spacing:.16em;color:#8d8499;opacity:.9';
+        stageBox.insertAdjacentElement('afterend', hint);
+      }
+    } catch (e){}
+  })();
+
+  /* ---------- 奖杯：换成宝可梦口径，删掉不存在的人属性 ---------- */
+  const TCACHE = new Map();
+  function trophyInfo(key){
+    if (TCACHE.has(key)) return TCACHE.get(key);
+    let p = null;
+    try { p = loadPerson(key); } catch (e){ p = null; }
+    let v = null;
+    if (p && p.__mon){
+      const m = p.__mon;
+      v = {tier: p.tier, id: m.id, types: m.types, gen: m.gen, flag: m.flag, stats: m.stats, ver: m.ver.id};
+    }
+    TCACHE.set(key, v);
+    return v;
+  }
+  trophyStats = function(){
+    const s = {tiers:[0,0,0,0,0], species:new Set(), versions:new Set(), gens:new Set(), types:new Set(),
+               legend:0, myth:0, peak:0, hex:0, attr:[0,0,0,0,0,0], total:0};
+    for (const key of save.keys){
+      const m = trophyInfo(key);
+      if (!m) continue;
+      s.tiers[m.tier]++;
+      s.species.add(m.id); s.versions.add(m.ver); s.gens.add(m.gen);
+      for (const t of m.types) s.types.add(t);
+      if (m.flag === 'L') s.legend++;
+      if (m.flag === 'M') s.myth++;
+      let mx = 0, mn = 999;
+      for (let i = 0; i < 6; i++){ const v = m.stats[i]; if (v > mx) mx = v; if (v < mn) mn = v; if (v >= 100) s.attr[i]++; }
+      if (mx >= 150) s.peak++;
+      if (mn >= 80) s.hex++;
+    }
+    return s;
+  };
+  function specialKinds(){
+    const list = (save.trophy && save.trophy.kinds) || [];
+    let n = 0;
+    for (const k of list){ const c = PACK_CONF[String(k).split(':')[0]]; if (c && c.type) n++; }
+    return n;
+  }
+  (function(){
+    const drop = new Set(['places','home','eras','old','now','roles','elders','century','babies',
+      'talents','gifted','genius','peak','hex','body','mind','joy','fame','looks','luck','past','namesake','twin']);
+    for (let i = TROPHY_TRACKS.length - 1; i >= 0; i--) if (drop.has(TROPHY_TRACKS[i].id)) TROPHY_TRACKS.splice(i, 1);
+    const kinds = TROPHY_TRACKS.find(t => t.id === 'kinds');
+    if (kinds) kinds.steps = [[3,TW],[6,TB],[10,TP],[15,TO],[20,TX]];
+    const blue = TROPHY_TRACKS.find(t => t.id === 'blue');
+    if (blue){
+      blue.id = 'special'; blue.name = '属性球';
+      blue.goal = n => `开过 ${n} 种属性球`;
+      blue.steps = [[1,TW],[4,TB],[8,TP],[12,TO],[16,TX]];
+      blue.value = () => specialKinds();
+    }
+    const ATTR = ['生命','攻击','防御','特攻','特防','速度'];
+    const added = [
+      {id:'species', name:'图鉴', goal:n=>`收集 ${n} 种宝可梦`, steps:[[10,TW],[50,TB],[150,TP],[350,TO],[600,TX]], value:s=>s.species.size},
+      {id:'versions', name:'版本', goal:n=>`收集 ${n} 个版本`, steps:[[2,TW],[5,TB],[9,TP],[14,TO],[20,TX]], value:s=>s.versions.size},
+      {id:'gens', name:'世代', goal:n=>`集齐 ${n} 个世代`, steps:[[2,TW],[4,TB],[6,TP],[8,TO],[9,TX]], value:s=>s.gens.size},
+      {id:'types', name:'属性', goal:n=>`收集 ${n} 种属性`, steps:[[3,TW],[6,TB],[10,TP],[14,TO],[18,TX]], value:s=>s.types.size},
+      {id:'legend', name:'传说', goal:n=>`收集 ${n} 张传说宝可梦`, steps:[[1,TW],[3,TB],[8,TP],[15,TO],[25,TX]], value:s=>s.legend},
+      {id:'myth', name:'幻兽', goal:n=>`收集 ${n} 张幻之宝可梦`, steps:[[1,TW],[2,TB],[5,TP],[8,TO],[12,TX]], value:s=>s.myth},
+      {id:'peak', name:'尖峰', goal:n=>`拥有 ${n} 张单项种族值 ≥150 的卡`, steps:[[1,TB],[5,TP],[15,TO],[30,TX]], value:s=>s.peak},
+      {id:'hex', name:'六边形', goal:n=>`拥有 ${n} 张六项种族值都 ≥80 的卡`, steps:[[1,TB],[3,TP],[8,TO],[15,TX]], value:s=>s.hex}
+    ];
+    ATTR.forEach((name, i) => added.push({
+      id:'a' + i, name,
+      goal:n=>`拥有 ${n} 张${name} ≥100 的卡`,
+      steps:[[10,TW],[50,TB],[150,TP],[400,TO],[700,TX]],
+      value:s=>s.attr[i]
+    }));
+    const at = TROPHY_TRACKS.findIndex(t => t.id === 'total');
+    TROPHY_TRACKS.splice(at < 0 ? TROPHY_TRACKS.length : at, 0, ...added);
+  })();
+
+  /* 清理原版存档里的“人类”卡；并把老存档（键 = id:版本）迁移成 id:版本*25+性格 */
+  try {
+    if (save && Array.isArray(save.keys)){
+      let migrated = false;
+      try { migrated = localStorage.getItem('poke-key-v2') === '1'; } catch (e){}
+      if (!migrated){
+        save.keys = save.keys.map(k => {
+          const [i, a] = String(k).split(':').map(Number);
+          if (!(i >= 1 && i <= 1025) || !isFinite(a)) return k;
+          if (a < VERS.length) return i + ':' + (a * NAT_COUNT + hashStr(i + '@' + a) % NAT_COUNT);
+          return k;
+        });
+        try { localStorage.setItem('poke-key-v2', '1'); } catch (e){}
+      }
+      save.keys = save.keys.filter(k => {
+        const [i, a] = String(k).split(':').map(Number);
+        return i >= 1 && i <= 1025 && a >= 0 && Math.floor(a / NAT_COUNT) < VERS.length;
+      });
+    }
+    if (pending && !pending.__mon){ pending = null; }
+    if (save && save.pending && (!pending)) save.pending = null;
+    if (save && save.market){ save.market.slot = ''; save.market.offers = []; save.market.claimed = []; }
+    if (typeof prepareNext === 'function' && !opening) prepareNext();
+  } catch (err){}
+
+  /*__BATTLE_UI__*/
+
+  if (location.search.indexOf('pokeDebug') >= 0){
+    window.__pokeDebug = {
+      card(id, vi, nat){
+        const p = monCard(id, vi, nat);
+        renderPerson(p, 'home', false);
+        for (const k in views) views[k].hidden = (k !== 'result');
+        screen = 'result';
+        return p;
+      },
+      binder(keys){
+        (keys || []).forEach(k => { if (!save.keys.includes(k)) save.keys.push(k); });
+        showBinder(); renderBinder();
+      },
+      draw(key){ return drawFromPack(key || 'master:1').person; },
+      thumb(key){ return packThumb(key); },
+      tierCount(key, n){
+        const out = [0,0,0,0,0];
+        for (let i = 0; i < (n || 1000); i++){ const p = drawFromPack(key).person; out[p.tier]++; }
+        return out;
+      },
+      weights(key){ const c = PACK_CONF[String(key).split(':')[0]]; return c ? c.weights.slice() : null; },
+      pack(key){
+        try {
+          save.currentPack = key;
+          save.packs = save.packs || {};
+          save.packs[key] = (save.packs[key] || 1);
+          if (typeof prepareNext === 'function') prepareNext();
+          if (typeof pack3d !== 'undefined'){ pack3d.packKey = key; if (typeof paintPackTextures === 'function') paintPackTextures(); }
+        } catch (e){ console.error(e); }
+      },
+      batch(n){ batchOpen(n || 5); },
+      setLevel(n){ try { save.level.lv = n; save.level.charge = 0; levelShown.lv = n; storeSave(); renderLevel(); } catch (e){} },
+      drawAndShow(key){ const p = drawFromPack(key || 'master:1').person; this.card(p.id, p.__mon.vi, p.__mon.nat); return p; },
+      open(){ try { progress = 1; if (typeof setTear === 'function') setTear(1); finishPack(); } catch (e){ console.error(e); } }
+    };
+  }
+  setTimeout(() => {
+    try { if (typeof packThumbs !== 'undefined' && packThumbs.clear) packThumbs.clear(); } catch (err){}
+    try { if (typeof paintPackTextures === 'function') paintPackTextures(); } catch (err){}
+    try { if (typeof renderMarket === 'function' && screen === 'market') renderMarket(); } catch (err){}
+    try { if (typeof renderTray === 'function') renderTray(); } catch (err){}
+    try { if (typeof renderMarket === 'function' && typeof screen !== 'undefined' && screen === 'market') renderMarket(); } catch (err){}
+  }, 60);
+  setTimeout(() => {
+    try {
+      const h = byId('gameTitle');
+      if (h) h.innerHTML = '<span class="number">宝可梦</span>全图鉴';
+      const t = byId('gameTagline');
+      if (t) t.textContent = '从 1025 种宝可梦 × 36 个版本里抽卡';
+      document.title = '宝可梦 · 全图鉴';
+      if (typeof fitTitle === 'function') fitTitle();
+    } catch (err){}
+  }, 260);
+ }catch(e){ console.error('[poke patch]', e); }
+})();
