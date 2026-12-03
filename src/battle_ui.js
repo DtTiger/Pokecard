@@ -12,10 +12,9 @@
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 7;
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
-  /* 上阵限制：阵容里最多 2 只 UR（UR = 种族值 600+） */
-  const UR_LIMIT = 2;
-  const UR_HINT = `阵容最多只能上阵 ${UR_LIMIT} 只 UR`;
-  const isUR = c => !!c && c.bst >= 600;
+  /* 上阵限制：三只宝可梦的种族值总和不超过 1500（不再限制 UR 只数） */
+  const TEAM_BST_LIMIT = 1500;
+  const BST_HINT = `阵容种族值总和不能超过 ${TEAM_BST_LIMIT}`;
   /* 对战结算：20% 概率额外掉 1 个特殊卡包（属性球 / 究极球，不含大师球） */
   const SPECIAL_RATE = .2;
   const SPECIAL_POOL = Object.keys(PACK_CONF).filter(key => {
@@ -435,8 +434,9 @@
     return [...out];
   }
   const hasBattleTeam = () => ownedKeys(TEAM_SIZE).length === TEAM_SIZE;
-  const urInLineup = (exceptSlot = -1) => pvp.lineup.reduce((n, key, i) =>
-    (i !== exceptSlot && key && isUR(cardOf(key)) ? n + 1 : n), 0);
+  const bstOfKey = key => { const c = key ? cardOf(key) : null; return c ? c.bst : 0; };
+  const lineupBst = (keys = pvp.lineup) => keys.reduce((n, key) => n + bstOfKey(key), 0);
+  const lineupBstExcept = (exceptSlot) => pvp.lineup.reduce((n, key, i) => (i === exceptSlot ? n : n + bstOfKey(key)), 0);
 
   function ensureLineup(){
     const owned = new Set(save.keys);
@@ -455,16 +455,17 @@
         initialized = true;
       }
     }
-    // UR 上限：超出的槽位换成还没上阵的同档以下卡片，实在没有就空出来
-    let urUsed = next.filter(k => k && isUR(cardOf(k))).length;
-    if (urUsed > UR_LIMIT){
-      for (let i = next.length - 1; i >= 0 && urUsed > UR_LIMIT; i--){
-        if (!next[i] || !isUR(cardOf(next[i]))) continue;
-        const swap = save.keys.find(k => !used.has(k) && !next.includes(k) && cardOf(k) && !isUR(cardOf(k)));
-        if (swap) used.add(swap);
-        next[i] = swap || '';
-        urUsed--;
-      }
+    // 种族值总和超限：每次挑最贵的一只，换成背包里更便宜且没上阵的；换不动就空出槽位
+    let guard = 0;
+    while (lineupBst(next) > TEAM_BST_LIMIT && guard++ < 12){
+      let worst = -1, worstBst = 0;
+      next.forEach((k, i) => { const b = bstOfKey(k); if (b > worstBst){ worst = i; worstBst = b; } });
+      if (worst < 0) break;
+      const cand = save.keys
+        .filter(k => !next.includes(k) && !used.has(k) && cardOf(k) && cardOf(k).bst < worstBst)
+        .sort((a, b) => cardOf(a).bst - cardOf(b).bst)[0];
+      if (cand){ used.add(cand); next[worst] = cand; }
+      else next[worst] = '';
     }
     if (initialized !== pvp.lineupInitialized || next.some((k, i) => k !== pvp.lineup[i])){
       pvp.lineup = next;
@@ -536,7 +537,7 @@
         <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">出战阵容 · 3 个槽位</b>
           <span class="po-muted">默认上阵最初获得的 3 只</span></div>
         <div class="po-slots">${slots}</div>
-        <p class="po-hint">点槽位从已有的宝可梦里替换 · 改动自动保存 · <b>UR 上阵 ${urInLineup()} / ${UR_LIMIT}</b></p>
+        <p class="po-hint">点槽位从已有的宝可梦里替换 · 改动自动保存 · <b>种族值总和 ${lineupBst()} / ${TEAM_BST_LIMIT}</b></p>
       </div>${detail}`;
 
     body.querySelectorAll('[data-slot]').forEach(btn => btn.addEventListener('click', ev => {
@@ -593,13 +594,13 @@
     const q = (query || '').replace(/\D/g, '');
     const filtered = q ? keys.filter(k => String(k).split(':')[0] === String(Number(q))) : keys;
     const shown = sortPickerKeys(filtered, pickerSort);
-    const urUsed = urInLineup(slot);
+    const othersBst = lineupBstExcept(slot);
     const rows = shown.slice(0, 300).map(k => {
       const c = cardOf(k);
       const used = pvp.lineup.includes(k) && k !== cur;
-      const urFull = isUR(c) && urUsed >= UR_LIMIT;   // 其他槽位已经占了 UR 名额
-      const off = used || urFull;
-      const tagText = used ? '已在阵容中' : urFull ? `UR 已满 ${urUsed}/${UR_LIMIT}` : c.nature;
+      const overBst = othersBst + c.bst > TEAM_BST_LIMIT;   // 换这只就超总和
+      const off = used || overBst;
+      const tagText = used ? '已在阵容中' : overBst ? `+${othersBst + c.bst} 超总和` : c.nature;
       return `<button type="button" class="po-line" data-pick="${k}" ${off ? 'disabled style="opacity:.45"' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
@@ -619,7 +620,7 @@
       <div class="po-muted" style="margin-top:8px">${q
         ? `No.${String(Number(q)).padStart(4, '0')} 共 ${shown.length} 张（不同性格算不同卡）`
         : `已收集 ${keys.length} 张卡`}　放入第 ${slot + 1} 槽</div>
-      <div class="po-muted po-ur-note" style="margin-top:4px">其他槽位 UR ${urUsed} / ${UR_LIMIT}${urUsed >= UR_LIMIT ? '　·　名额已满，只能选非 UR' : ''}</div>
+      <div class="po-muted po-ur-note" style="margin-top:4px">另两只合计 ${othersBst} · 本槽还能选 ${Math.max(0, TEAM_BST_LIMIT - othersBst)} 以内（总和上限 ${TEAM_BST_LIMIT}）</div>
       ${shown.length ? `<div class="po-list">${rows}</div>` : '<p class="po-muted" style="margin-top:12px">没有匹配的卡。</p>'}`;
     const input = body.querySelector('#poPickNum');
     input.addEventListener('input', () => {
@@ -925,7 +926,7 @@
         <div class="po-hp"><i style="width:100%"></i></div>
         <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>${hpBonus ? ` · 强化 +${hpBonus}` : ''}</div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
-        <div class="po-muted" style="margin-top:8px">UR 上阵 ${mons.filter(isUR).length} / ${UR_LIMIT}　·　阵容最多 ${UR_LIMIT} 只 UR</div>
+        <div class="po-muted" style="margin-top:8px">种族值总和 <b style="color:${lineupBst() > TEAM_BST_LIMIT ? '#c0392b' : '#221b25'}">${lineupBst()}</b> / ${TEAM_BST_LIMIT}</div>
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
       ${entryRewardLine()}
@@ -952,13 +953,9 @@
   function startMatch(){
     cancelMatch();
     const mons = lineupCards();
-    if (mons.length < TEAM_SIZE){
-      const owned = ownedKeys(), urOwned = owned.filter(k => isUR(cardOf(k))).length;
-      pokeToast(urOwned >= TEAM_SIZE && owned.length - urOwned < TEAM_SIZE - UR_LIMIT
-        ? `UR 最多上阵 ${UR_LIMIT} 只，还需要再收集 ${TEAM_SIZE - UR_LIMIT} 只非 UR 宝可梦` : TEAM_READY_HINT);
-      return;
-    }
-    if (mons.filter(isUR).length > UR_LIMIT){ pokeToast(UR_HINT + '，去阵型换一只'); return; }
+    if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
+    const totalBst = mons.reduce((n, c) => n + c.bst, 0);
+    if (totalBst > TEAM_BST_LIMIT){ pokeToast(`${BST_HINT}（现在 ${totalBst}），去阵型换一只`); return; }
     const level = lvOf();
     const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
     const payload = {level, lineup: mons.map(c => c.key), enhancements};

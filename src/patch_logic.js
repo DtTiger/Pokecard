@@ -892,16 +892,18 @@
     scheduleCardIdle();
   };
 
-  /* ---------- 移动端：市场/托盘小包用静态图，省掉一套 WebGL ---------- */
+  /* ---------- 移动端：市场/托盘小包用静态图，省掉一套 WebGL ----------
+     注意：画布节点必须保留。底栏切包、宝箱飞包都会用 canvas 取位置，
+     早先直接 replaceWith(img) 会让运行中新增的卡包「点不动」（找不到 canvas 抛错）。 */
   const _mountMini = mountMiniPack;
   mountMiniPack = function(canvas, key, phase, roll){
     if (!mobileRender) return _mountMini(canvas, key, phase, roll);
     try {
-      const img = document.createElement('img');
-      img.src = packThumb(key);
-      img.alt = '';
-      img.style.cssText = 'width:100%;height:100%;display:block;object-fit:contain';
-      canvas.replaceWith(img);
+      const src = packThumb(key);
+      if (!src) return _mountMini(canvas, key, phase, roll);
+      canvas.classList.add('mini-sway');
+      canvas.style.setProperty('--ph', (-((phase || 0) * 1.7) % 5).toFixed(2) + 's');
+      canvas.style.background = `url("${src}") center/100% 100% no-repeat`;
     } catch (e){ return _mountMini(canvas, key, phase, roll); }
   };
 
@@ -983,21 +985,31 @@
   })();
 
   /* ---------- 批量开包：自动翻卡 ----------
-     一次开多包时自动点「下一张」；遇到 SSR / UR 停在当前卡等玩家看，
-     3 秒后（或玩家自己点一下）继续自动翻，最后一张翻完就停。 */
-  const AUTO_FLIP_GAP = 900;          // 普通卡停留
-  const AUTO_FLIP_RARE = 3000;        // SSR / UR 停留
-  let autoFlipOn = false, autoFlipDue = 0, autoFlipSeen = false;
-  function autoFlipStop(){ autoFlipOn = false; autoFlipDue = 0; autoFlipSeen = false; }
+     一次开多包时自动点「下一张」；卡面入场动画压到 0.34s，
+     普通卡停 0.4 秒、SSR / UR 停 1.4 秒（也可以自己点提前过），最后一张翻完就停。 */
+  const AUTO_FLIP_GAP = 320;          // 普通卡停留
+  const AUTO_FLIP_RARE = 1400;        // SSR / UR 停留
+  const AUTO_REVEAL_CAP = 520;        // 自动模式最多等这么久的揭示动画
+  const AUTO_REVEAL_CAP_RARE = 1300;
+  let autoFlipOn = false, autoFlipDue = 0, autoFlipSeen = false, autoCardAt = 0;
+  function autoFlipStop(){
+    autoFlipOn = false; autoFlipDue = 0; autoFlipSeen = false;
+    try { cardStage.classList.remove('auto-flip'); } catch (e){}
+  }
   const _finishPack = finishPack;
   finishPack = function(batch){
     const ok = _finishPack(batch);
     if (ok){
       autoFlipOn = !!(batch && ((batch.count ?? 0) > 1 || (batch.packs?.length ?? 0) > 1));
-      autoFlipDue = 0;
-      autoFlipSeen = false;
+      autoFlipDue = 0; autoFlipSeen = false; autoCardAt = performance.now();
+      try { cardStage.classList.toggle('auto-flip', autoFlipOn); } catch (e){}
     }
     return ok;
+  };
+  const _renderPersonAuto = renderPerson;
+  renderPerson = function(){
+    autoCardAt = performance.now();
+    return _renderPersonAuto.apply(this, arguments);
   };
   function autoFlipTick(){
     if (!autoFlipOn) return;
@@ -1012,9 +1024,15 @@
     if (dialog.open){ autoFlipStop(); return; }
     // 队列空 = 已经是最后一张，把「下一包」留给玩家自己按
     if (!revealQueue.length){ autoFlipStop(); return; }
-    if (!canAdvanceResult()){ autoFlipDue = 0; return; }
     const tier = viewed ? (viewed.tier || 0) : 0;
     const now = performance.now();
+    // 揭示动画不再按稀有度慢慢播，最多等一小会儿就允许翻下一张
+    if (ctaRow.classList.contains('waiting')){
+      const cap = tier >= 3 ? AUTO_REVEAL_CAP_RARE : AUTO_REVEAL_CAP;
+      if (now - autoCardAt < cap) return;
+      ctaRow.classList.remove('waiting');
+    }
+    if (!canAdvanceResult()){ autoFlipDue = 0; return; }
     if (!autoFlipDue){ autoFlipDue = now + (tier >= 3 ? AUTO_FLIP_RARE : AUTO_FLIP_GAP); return; }
     if (now >= autoFlipDue){ autoFlipDue = 0; advanceResult(); }
   }
@@ -1200,6 +1218,12 @@
         box-shadow:0 10px 20px -18px #00000055,inset 0 1px 0 #fff}
       .po-gift.done .pg-dot{display:none}
       .po-gift.pop{animation:pg-pop .5s ease}
+      /* 批量自动翻卡时，卡面入场动画压到 0.34s，跟着自动节奏走 */
+      #cardStage.auto-flip .card.reveal-0 .card-body,
+      #cardStage.auto-flip .card.reveal-1 .card-body,
+      #cardStage.auto-flip .card.reveal-2 .card-body,
+      #cardStage.auto-flip .card.reveal-3 .card-body,
+      #cardStage.auto-flip .card.reveal-4 .card-body{animation-duration:.34s!important}
       @keyframes pg-pop{0%{transform:scale(1)}38%{transform:scale(1.14)}100%{transform:scale(1)}}
     `;
     document.head.appendChild(st);
