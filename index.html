@@ -15027,7 +15027,11 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 5;
+  const TEAM_SIZE = 3;
   const MATCH_TIMEOUT = 15000;
+  const MATCH_START_DELAY = 2000;
+  const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
+  const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
   const T_LUNGE = 300, T_GAP = 240;
   /* 伤害随等级成长系数：0 = 严格按规则（伤害与等级无关）
      改成 1/25 就是每级 +4%，可显著减少高等级平局（详见「对战平衡测试.txt」） */
@@ -15074,13 +15078,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const effClass = m => m === 0 ? 'x0' : m >= 2 ? 'x2' : m <= .5 ? 'x05' : '';
 
   /* ---------------- 存档 ---------------- */
-  const emptyLineup = () => ['', '', ''];
+  const emptyLineup = () => Array(TEAM_SIZE).fill('');
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function loadPvp(){
     let raw = {};
     try { raw = JSON.parse(localStorage.getItem(PVP_KEY) || '{}') || {}; } catch (e){ raw = {}; }
     const lineup = emptyLineup();
-    if (Array.isArray(raw.lineup)) for (let i = 0; i < 3; i++) if (typeof raw.lineup[i] === 'string') lineup[i] = raw.lineup[i];
+    if (Array.isArray(raw.lineup)) for (let i = 0; i < TEAM_SIZE; i++) if (typeof raw.lineup[i] === 'string') lineup[i] = raw.lineup[i];
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : newId(),
       name: typeof raw.name === 'string' ? raw.name : '',
@@ -15089,6 +15093,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       draws: Number(raw.draws) || 0,
       losses: Number(raw.losses) || 0,
       lineup,
+      lineupInitialized: raw.lineupInitialized === true,
       board: Array.isArray(raw.board) ? raw.board.slice(0, 50) : [],
       history: Array.isArray(raw.history) ? raw.history.slice(-20) : []
     };
@@ -15239,7 +15244,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       background:color-mix(in srgb, currentColor 8%, transparent)}
     .po-icon-btn svg{width:16px;height:16px}
     .po-icon-btn.locked{opacity:.42}
-    .entry[data-poke-battle].locked{opacity:.45}
+    #battleButton.locked{opacity:.45}
 
     /* ---------- 竖版战场：对手在上，我方在下 ---------- */
     .mt-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:10px 11px;
@@ -15352,33 +15357,47 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   }
   function back(){
     const cur = stack[stack.length - 1];
-    if (cur?.title === '匹配中') cancelMatch();
+    if (cur?.title === '匹配中' || cur?.title === '匹配成功') cancelMatch();
+    if (cur?.title === '对战中') clearTimeout(stepTimer);
     if (cur) stack.pop();
     paint();
   }
   function popTo(n){ while (stack.length > n) stack.pop(); paint(); }
 
-  const levelOk = () => lvOf() >= 2;
-
   /* ---------------- 阵型 ---------------- */
-  function ownedKeys(){
-    const out = [];
-    for (const k of save.keys) if (cardOf(k)) out.push(k);
-    return out;
+  function ownedKeys(limit = Infinity){
+    const out = new Set();
+    for (const k of save.keys){
+      if (out.has(k) || !cardOf(k)) continue;
+      out.add(k);
+      if (out.size === limit) break;
+    }
+    return [...out];
   }
+  const hasBattleTeam = () => ownedKeys(TEAM_SIZE).length === TEAM_SIZE;
+
   function ensureLineup(){
     const owned = new Set(save.keys);
-    const next = emptyLineup();
-    for (let i = 0; i < 3; i++){
-      const k = pvp.lineup[i];
-      if (k && owned.has(k) && cardOf(k)) next[i] = k;
+    const used = new Set();
+    const next = pvp.lineup.map(k => {
+      if (!owned.has(k) || used.has(k) || !cardOf(k)) return '';
+      used.add(k);
+      return k;
+    });
+    let initialized = pvp.lineupInitialized;
+    if (!initialized){
+      const first = ownedKeys(TEAM_SIZE);
+      if (first.length === TEAM_SIZE){
+        const available = first.filter(k => !used.has(k));
+        for (let i = 0; i < next.length; i++) if (!next[i]) next[i] = available.shift();
+        initialized = true;
+      }
     }
-    if (!next.some(Boolean) && save.keys.length){
-      const first = save.keys[0];
-      if (cardOf(first)) next[0] = first;
+    if (initialized !== pvp.lineupInitialized || next.some((k, i) => k !== pvp.lineup[i])){
+      pvp.lineup = next;
+      pvp.lineupInitialized = initialized;
+      savePvp();
     }
-    pvp.lineup = next;
-    savePvp();
     return next;
   }
   const lineupCards = () => ensureLineup().map(cardOf).filter(Boolean);
@@ -15421,8 +15440,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
   function buildLineup(){
     const keys = ensureLineup();
-    const slots = [0, 1, 2].map(i => {
-      const c = cardOf(keys[i]);
+    const slots = keys.map((key, i) => {
+      const c = cardOf(key);
       if (!c) return `<button type="button" class="po-slot" data-slot="${i}"><span style="font-size:22px;color:#bcb4a6">＋</span><small>添加宝可梦</small></button>`;
       return `<button type="button" class="po-slot filled" data-slot="${i}">
         <span class="x" data-remove="${i}">×</span>
@@ -15442,7 +15461,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       </div>
       <div class="po-card" style="margin-top:10px">
         <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">出战阵容 · 3 个槽位</b>
-          <span class="po-muted">默认第一只开出的宝可梦</span></div>
+          <span class="po-muted">默认上阵最初获得的 3 只</span></div>
         <div class="po-slots">${slots}</div>
         <p class="po-hint">点槽位从已有的宝可梦里替换 · 改动自动保存</p>
       </div>${detail}`;
@@ -15559,7 +15578,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   }
 
   /* ---------------- 对战 ---------------- */
-  let battleTimer = 0, stepTimer = 0;
+  let matchTimer = 0, stepTimer = 0;
 
   /* 打完把积分上报给服务器（没有服务器就跳过，纯本地记分） */
   function reportScore(){
@@ -15578,7 +15597,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     const pool = MON.filter(m => m[4] >= 300);
     const picks = [];
     let guard = 0;
-    while (picks.length < 3 && guard++ < 400){
+    while (picks.length < TEAM_SIZE && guard++ < 400){
       const m = pool[Math.floor(Math.random() * pool.length)];
       if (!picks.some(x => x[0] === m[0])) picks.push(m);
     }
@@ -15589,7 +15608,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   /* ---- 实时匹配：WebSocket，15s 兜底 ---- */
   let cancelOnlineMatch = null;
   function cancelMatch(){
-    clearTimeout(battleTimer);
+    clearTimeout(matchTimer);
     cancelOnlineMatch?.();
   }
 
@@ -15628,11 +15647,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         const foe = m.foe || {};
         const mons = (foe.lineup || []).map(cardOf).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
-        finish(cb.ok, {
-          foe: {id: String(foe.id || ''), name: validateName(foe.name).ok ? foe.name : '训练家',
-                level: Number(foe.level) || payload.level, mons, points: Number(foe.points) || 0, bot: false},
-          seed: Number(m.seed) || 0
-        });
+        finish(cb.ok, {id: String(foe.id || ''), name: validateName(foe.name).ok ? foe.name : '训练家',
+                       level: Number(foe.level) || payload.level, mons, points: Number(foe.points) || 0, bot: false});
       } else if (m.t === 'board' && Array.isArray(m.list)){
         mergeBoard(m.list);
       } else if (m.t === 'error'){
@@ -15708,7 +15724,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i)).join('')}</div>
     </div>`;
   }
-  function topBars(){
+  function topBars(foeLevel){
     const myLv = lvOf();
     return `<div class="mt-top">
       <div>
@@ -15718,7 +15734,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       </div>
       <div class="mt-vsbadge">VS</div>
       <div>
-        <div class="mt-who r"><small>Lv.${lvOf()}</small><span data-foe-name>对手</span></div>
+        <div class="mt-who r"><small>Lv.${foeLevel}</small><span data-foe-name>对手</span></div>
         <div class="mt-hp foe" data-hp="foe"><i style="width:100%"></i></div>
         <div class="mt-num r" data-num="foe">HP — / —</div>
       </div>
@@ -15727,10 +15743,10 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
   function buildEntry(){
     const mons = lineupCards();
-    if (!mons.length){
-      body.innerHTML = `<div class="po-card"><p class="po-muted">需要至少 1 只宝可梦才能对战。先去开包，或到「阵型」里上阵。</p></div>
+    if (mons.length < TEAM_SIZE){
+      body.innerHTML = `<div class="po-card"><p class="po-muted">${TEAM_READY_HINT}</p></div>
         <div class="po-actions"><button type="button" class="po-btn" id="poToLineup2">去阵型</button></div>`;
-      body.querySelector('#poToLineup2').addEventListener('click', () => go('阵型', buildLineup));
+      body.querySelector('#poToLineup2').addEventListener('click', openLineup);
       return;
     }
     const lv = lvOf();
@@ -15756,14 +15772,14 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         <button type="button" class="po-btn ghost" id="poToRank">排行榜</button>
       </div>`;
     body.querySelector('#poMatch').addEventListener('click', startMatch);
-    body.querySelector('#poToLineup').addEventListener('click', () => go('阵型', buildLineup));
-    body.querySelector('#poToRank').addEventListener('click', () => go('排行榜', buildRank));
+    body.querySelector('#poToLineup').addEventListener('click', openLineup);
+    body.querySelector('#poToRank').addEventListener('click', openRank);
   }
 
   function startMatch(){
     cancelMatch();
     const mons = lineupCards();
-    if (!mons.length){ back(); return; }
+    if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
     const level = lvOf();
     const payload = {level, lineup: mons.map(c => c.key)};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
@@ -15775,45 +15791,40 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         <button type="button" class="po-btn ghost" id="poCancel" style="width:150px;height:38px;font-size:12px">取消</button></div>`;
       body.querySelector('#poCancel').addEventListener('click', back);
     });
+    const matching = stack.at(-1);
 
-    const onMatched = (foe, seed) => {
-      clearTimeout(battleTimer);
-      const top = stack[stack.length - 1];
-      if (!top || top.title !== '匹配中') return;
-      go('对战准备', () => buildPrep(foe, seed), {replace: true});
+    const onMatched = (foe, note = '') => {
+      if (stack.at(-1) !== matching) return;
+      go('匹配成功', () => buildMatchSuccess(mons, foe, note), {replace: true});
+      pokeToast('匹配成功', {duration: 1000, animate: false});
+      const confirmation = stack.at(-1);
+      matchTimer = setTimeout(() => {
+        if (stack.at(-1) === confirmation) go('对战中', () => buildBattle(mons, foe), {replace: true});
+      }, MATCH_START_DELAY);
     };
     const fallback = err => {
-      const top = stack[stack.length - 1];
-      if (!top || top.title !== '匹配中') return;
-      const msg = err && err.message;
-      if (msg === 'timeout') pokeToast('暂未匹配到玩家，已安排练习对手');
-      else pokeToast('暂时连不上对战服务，已安排练习对手');
-      onMatched(randomBot(level), 0);
+      const note = err?.message === 'timeout' ? '暂未匹配到玩家，已安排练习对手' : '暂时连不上对战服务，已安排练习对手';
+      onMatched(randomBot(level), note);
     };
 
     if (!MATCH_URL){
-      battleTimer = setTimeout(() => onMatched(randomBot(level), 0), 1200);
+      matchTimer = setTimeout(() => onMatched(randomBot(level)), 1200);
       return;
     }
-    wsMatch(payload, {onStatus: setStatus, ok: r => onMatched(r.foe, r.seed), fail: fallback});
+    wsMatch(payload, {onStatus: setStatus, ok: onMatched, fail: fallback});
   }
 
-  function buildPrep(foe, seed){
-    const myMons = lineupCards();
-    body.innerHTML = `${topBars()}${stageHTML(myMons, foe.mons, '准备')}
-      <div class="po-rule">出手顺序按速度排列，速度相同随机先后。属性克制会改变伤害倍率（0 ~ 4 倍）。</div>
-      <button type="button" class="po-btn" id="poFight" style="margin-top:12px">开始战斗</button>
-      <div class="po-actions"><button type="button" class="po-btn ghost" id="poReroll">重新匹配</button></div>`;
+  function buildMatchSuccess(myMons, foe, note){
+    body.innerHTML = `${topBars(foe.level)}${stageHTML(myMons, foe.mons, '')}
+      <p class="po-rule" role="status">${note ? `${note}。` : ''}2 秒后自动开始对战。</p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
     body.querySelector('[data-num="foe"]').textContent = `HP ${hpFor(foe.level)} / ${hpFor(foe.level)}`;
-    body.querySelector('#poFight').addEventListener('click', () => go('对战中', () => buildBattle(myMons, foe)));
-    body.querySelector('#poReroll').addEventListener('click', startMatch);
   }
 
   function buildBattle(myMons, foe){
     const myLv = lvOf(), myMax = hpFor(myLv), foeMax = hpFor(foe.level);
     const res = simulate(myMons, foe.mons, myLv, foe.level);
-    body.innerHTML = `${topBars()}${stageHTML(myMons, foe.mons, '')}
+    body.innerHTML = `${topBars(foe.level)}${stageHTML(myMons, foe.mons, '')}
       <div class="po-log" id="poLog"></div>
       <button type="button" class="po-btn ghost mt-skip" id="poSkip">跳过动画</button>`;
 
@@ -15827,7 +15838,9 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     const units = {me: [], foe: []};
     stage.querySelectorAll('.mt-unit').forEach(el => units[el.dataset.side].push(el));
 
+    const battle = stack.at(-1);
     let meHp = myMax, foeHp = foeMax, stopped = false;
+    const isPlaying = () => !stopped && stack.at(-1) === battle;
 
     const paintHP = () => {
       bars.me.style.width = Math.max(0, meHp / myMax * 100) + '%';
@@ -15879,6 +15892,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       stage.querySelectorAll('.ord').forEach(o => { o.classList.remove('on'); o.textContent = ''; });
       let k = 0;
       const put = () => {
+        if (!isPlaying()) return;
         const item = list[k];
         const pool = units[item.side] || [];
         const el = pool[item.i % pool.length];
@@ -15903,7 +15917,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
     let idx = 0;
     function next(){
-      if (stopped) return;
+      if (!isPlaying()) return;
       if (idx >= script.length){
         stepTimer = setTimeout(() => finish(res, myMons, foe), 420);
         return;
@@ -15924,6 +15938,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       logLine(ev);
       if (src && !REDUCE) src.classList.add(mine ? 'lunge-u' : 'lunge-d');
       setTimeout(() => {
+        if (!isPlaying()) return;
         if (src) src.classList.remove('lunge-u', 'lunge-d');
         meHp = ev.meHp; foeHp = ev.foeHp;
         paintHP();
@@ -15963,6 +15978,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     showBanner('准备', 700);
     stepTimer = setTimeout(() => {
       markOrder(res.rounds[0] ? res.rounds[0].order : [], true, () => {
+        if (!isPlaying()) return;
         showBanner('第 1 回合', 1000);
         stepTimer = setTimeout(next, 620);
       });
@@ -16003,7 +16019,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   }
 
   /* ---------------- 入口 ---------------- */
-  function pokeToast(msg){
+  function pokeToast(msg, {duration = 1700, animate = true} = {}){
     try {
       let t = document.getElementById('pokeToast2');
       if (!t){
@@ -16013,17 +16029,22 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         document.body.appendChild(t);
       }
       t.textContent = msg;
+      t.style.transition = animate ? '.2s' : 'none';
       requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
       clearTimeout(t._t);
-      t._t = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1700);
+      t._t = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, duration);
     } catch (e){}
   }
-  function guard(fn){
+  const rankUnlocked = () => lvOf() >= 2;
+  function guard(check, hint, fn){
     return () => {
-      if (!levelOk()){ pokeToast('2 级解锁该功能'); return; }
+      if (!check()){ pokeToast(hint); return; }
       fn();
     };
   }
+  const openBattle = guard(hasBattleTeam, TEAM_UNLOCK_HINT, () => go('对战', buildEntry));
+  const openLineup = guard(hasBattleTeam, TEAM_UNLOCK_HINT, () => go('阵型', buildLineup));
+  const openRank = guard(rankUnlocked, '2 级解锁排行榜', () => go('排行榜', buildRank));
 
   function installEntries(){
     if (!document.getElementById('pokeHomeIcons')){
@@ -16037,11 +16058,11 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
           b.type = 'button';
           b.className = 'po-icon-btn'; b.id = id; b.title = title; b.setAttribute('aria-label', title);
           b.innerHTML = svg;
-          b.addEventListener('click', guard(handler));
+          b.addEventListener('click', handler);
           wrap.appendChild(b);
         };
-        mk('poRankBtn', '排行榜', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M12 16v4"/><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M16 5h2.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 5H5.5a2.5 2.5 0 0 0 0 5H8"/></svg>', () => go('排行榜', buildRank));
-        mk('poLineupBtn', '阵型', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6l-7-3Z"/><circle cx="12" cy="11" r="2.4"/></svg>', () => go('阵型', buildLineup));
+        mk('poRankBtn', '排行榜', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M12 16v4"/><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M16 5h2.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 5H5.5a2.5 2.5 0 0 0 0 5H8"/></svg>', openRank);
+        mk('poLineupBtn', '阵型', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6l-7-3Z"/><circle cx="12" cy="11" r="2.4"/></svg>', openLineup);
         host.insertAdjacentElement('afterend', wrap);
       }
     }
@@ -16052,19 +16073,17 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'entry'; b.id = 'battleButton';
       b.innerHTML = '<span class="entry-icon" style="display:grid;place-items:center"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 10 14"/><path d="M14 10l6-6"/><path d="M4 4l6 6"/><path d="M14 14l6 6"/></svg></span><span>对战</span>';
-      b.addEventListener('click', guard(() => go('对战', buildEntry)));
+      b.addEventListener('click', openBattle);
       dock.appendChild(b);
     }
     refreshLocks();
   }
   function refreshLocks(){
-    const ok = levelOk();
-    ['poLineupBtn', 'poRankBtn'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.toggle('locked', !ok);
+    const locked = !hasBattleTeam();
+    ['poLineupBtn', 'battleButton'].forEach(id => {
+      document.getElementById(id)?.classList.toggle('locked', locked);
     });
-    const battle = document.getElementById('battleButton');
-    if (battle) battle.classList.toggle('locked', !ok);
+    document.getElementById('poRankBtn')?.classList.toggle('locked', !rankUnlocked());
   }
   setInterval(refreshLocks, 1500);
 
@@ -16073,12 +16092,12 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   setTimeout(installEntries, 700);
 
   window.__pokeBattle = {
-    open: () => go('对战', buildEntry),
-    openRank: () => go('排行榜', buildRank),
-    openLineup: () => go('阵型', buildLineup),
+    open: openBattle,
+    openRank,
+    openLineup,
     startMatch, simulate, ensureLineup, hpFor, effectiveness, validateName,
     pvp: () => pvp,
-    setLineup(keys){ const n = emptyLineup(); (keys || []).slice(0, 3).forEach((k, i) => n[i] = k || ''); pvp.lineup = n; savePvp(); paint(); },
+    setLineup(keys){ const n = emptyLineup(); (keys || []).slice(0, TEAM_SIZE).forEach((k, i) => n[i] = k || ''); pvp.lineup = n; savePvp(); paint(); },
     setName(name){ const r = validateName(name); if (r.ok){ pvp.name = r.name; savePvp(); } return r; },
     card: cardOf,
     back
