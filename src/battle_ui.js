@@ -11,6 +11,7 @@
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 5;
+  const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
   const TEAM_SIZE = 3;
   const MATCH_TIMEOUT = 15000;
   const MATCH_START_DELAY = 2000;
@@ -110,17 +111,19 @@
   /* ---------------- 卡 → 战斗数据 ---------------- */
   const artOf = c => S.artPath(c);
   const fb = c => `this.onerror=null;this.src='art/default/${c.id}.webp'`;
-  function cardOf(key){
+  function cardOf(key, level){
     if (!key) return null;
-    const m = S.info ? S.info(key) : null;
+    const m = S.info ? S.info(key, level) : null;
     if (!m) return null;
     return {key, id: m.id, vi: m.vi, nat: m.nat, name: m.name, types: m.types, base: m.base, stats: m.stats,
             bst: m.bst, gen: m.gen, flag: m.flag, ver: m.ver,
-            nature: m.nature, up: m.up, down: m.down};
+            nature: m.nature, up: m.up, down: m.down, enhancement: m.enhancement};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
-  const hpFor = lv => 100 + lv * 10;                     // 1× 血量
+  const teamHpBonus = mons => mons.reduce((sum, card) => sum + (card.enhancement || 0), 0);
+  const hpFor = (lv, mons = []) => 100 + lv * 10 + teamHpBonus(mons);
+  const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${name}</span>${enhancementBadge(c.enhancement)}</span>`;
   const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
@@ -384,13 +387,13 @@
     }
     return next;
   }
-  const lineupCards = () => ensureLineup().map(cardOf).filter(Boolean);
+  const lineupCards = () => ensureLineup().map(key => cardOf(key)).filter(Boolean);
 
   function monRow(c){
     const mark = i => c.up === i ? `<u>${c.stats[i]}</u>` : c.down === i ? `<s>${c.stats[i]}</s>` : `${c.stats[i]}`;
     return `<div class="po-mon">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${c.name}</b><span class="nat">${c.nature}</span></span>
+      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span></span>
       <span class="po-num">攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}　${typeCN(c)}</span>
     </div>`;
   }
@@ -412,7 +415,7 @@
       <div class="po-row">
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:62px;height:62px;object-fit:contain">
         <div style="min-width:0">
-          <div class="po-row" style="gap:6px;flex-wrap:wrap"><b style="font-size:15px">${c.name}</b>
+          <div class="po-row" style="gap:6px;flex-wrap:wrap"><b style="font-size:15px">${nameplate(c)}</b>
             <span class="po-tag">${c.ver.name}</span><span class="po-tag">${typeCN(c)}</span></div>
           <div class="po-muted" style="margin-top:4px">性格 <b style="color:#221b25">${c.nature}</b>　${natNote(c)}</div>
         </div>
@@ -430,9 +433,9 @@
       return `<button type="button" class="po-slot filled" data-slot="${i}">
         <span class="x" data-remove="${i}">×</span>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-        <b>${c.name}</b><small>${c.nature}</small>${combatStats(c)}</button>`;
+        <b>${nameplate(c)}</b><small>${c.nature}</small>${combatStats(c)}</button>`;
     }).join('');
-    const detail = keys.map(cardOf).filter(Boolean).map(monTile).join('')
+    const detail = keys.map(key => cardOf(key)).filter(Boolean).map(monTile).join('')
       || '<p class="po-muted" style="margin-top:12px">还没有上阵宝可梦，先去开包吧。</p>';
     body.innerHTML = `<div class="po-card">
         <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">训练家名称</b>
@@ -484,7 +487,7 @@
       return `<button type="button" class="po-line" data-pick="${k}" ${used ? 'disabled style="opacity:.45"' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
-          <span class="po-row"><span class="name">No.${String(c.id).padStart(4, '0')} ${c.name}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${c.nature}</span></span>
+          <span class="po-row"><span class="name">${nameplate(c, `No.${String(c.id).padStart(4, '0')} ${c.name}`)}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${c.nature}</span></span>
           ${combatStats(c)}
         </span>
         <span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
@@ -585,7 +588,7 @@
       const m = pool[Math.floor(Math.random() * pool.length)];
       if (!picks.some(x => x[0] === m[0])) picks.push(m);
     }
-    const mons = picks.map(m => cardOf(m[0] + ':' + Math.floor(Math.random() * VERS.length))).filter(Boolean);
+    const mons = picks.map(m => cardOf(m[0] + ':' + Math.floor(Math.random() * VERS.length), 0)).filter(Boolean);
     return {id: '', name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)], level, mons, points: 0, bot: true};
   }
 
@@ -618,7 +621,7 @@
 
     socket.onopen = () => {
       send({t: 'hello', id: pvp.id, name: nameOf(), level: payload.level, points: pvp.points});
-      send({t: 'join', lineup: payload.lineup});
+      send({t: 'join', lineup: payload.lineup, enhancements: payload.enhancements});
       cb.onStatus('已连接服务器，正在排队…');
     };
     socket.onmessage = ev => {
@@ -629,10 +632,13 @@
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
         const foe = m.foe || {};
-        const mons = (foe.lineup || []).map(cardOf).filter(Boolean);
+        const relaysEnhancements = foe.enhancements && typeof foe.enhancements === 'object' && !Array.isArray(foe.enhancements);
+        const lineup = Array.isArray(foe.lineup) ? foe.lineup : [];
+        const mons = lineup.map(key => cardOf(key, enhancementLevel(foe.enhancements?.[key]))).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id: String(foe.id || ''), name: validateName(foe.name).ok ? foe.name : '训练家',
-                       level: Number(foe.level) || payload.level, mons, points: Number(foe.points) || 0, bot: false});
+                       level: Number(foe.level) || payload.level, mons, points: Number(foe.points) || 0,
+                       bot: false, relaysEnhancements});
       } else if (m.t === 'board' && Array.isArray(m.list)){
         mergeBoard(m.list);
       } else if (m.t === 'error'){
@@ -655,8 +661,8 @@
     for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
   }
-  function simulate(myMons, foeMons, myLevel, foeLevel){
-    let meHp = hpFor(myLevel), foeHp = hpFor(foeLevel);
+  function simulate(myMons, foeMons, myLevel, foeLevel, firstSide = 'me'){
+    let meHp = hpFor(myLevel, myMons), foeHp = hpFor(foeLevel, foeMons);
     const start = {me: meHp, foe: foeHp};
     const rounds = [];
     let ended = false;
@@ -664,7 +670,8 @@
       const order = [];
       myMons.forEach((c, i) => order.push({side: 'me', i, c}));
       foeMons.forEach((c, i) => order.push({side: 'foe', i, c}));
-      order.sort((a, b) => b.c.stats[5] - a.c.stats[5] || hashStr(a.c.key) - hashStr(b.c.key));
+      order.sort((a, b) => b.c.stats[5] - a.c.stats[5] || hashStr(a.c.key) - hashStr(b.c.key)
+        || Number(b.side === firstSide) - Number(a.side === firstSide));
       const events = [];
       for (const act of order){
         const atkSide = act.side === 'me' ? myMons : foeMons;
@@ -696,7 +703,7 @@
     return `<div class="mt-unit ${side}" data-side="${side}" data-i="${i}">
       <span class="ord"></span>
       <div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>
-      <b>${c.name}</b>
+      <b>${nameplate(c)}</b>
       <div class="mt-sub"><span class="nat">${c.nature}</span>速${c.stats[5]}</div>
     </div>`;
   }
@@ -708,19 +715,20 @@
       <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i)).join('')}</div>
     </div>`;
   }
-  function topBars(foeLevel){
+  function topBars(myMons, foe){
     const myLv = lvOf();
+    const myHp = hpFor(myLv, myMons), foeHp = hpFor(foe.level, foe.mons);
     return `<div class="mt-top">
       <div>
         <div class="mt-who">${nameOf()}<small>Lv.${myLv}</small></div>
         <div class="mt-hp" data-hp="me"><i style="width:100%"></i></div>
-        <div class="mt-num" data-num="me">HP ${hpFor(myLv)} / ${hpFor(myLv)}</div>
+        <div class="mt-num" data-num="me">HP ${myHp} / ${myHp}</div>
       </div>
       <div class="mt-vsbadge">VS</div>
       <div>
-        <div class="mt-who r"><small>Lv.${foeLevel}</small><span data-foe-name>对手</span></div>
+        <div class="mt-who r"><small>Lv.${foe.level}</small><span data-foe-name>对手</span></div>
         <div class="mt-hp foe" data-hp="foe"><i style="width:100%"></i></div>
-        <div class="mt-num r" data-num="foe">HP — / —</div>
+        <div class="mt-num r" data-num="foe">HP ${foeHp} / ${foeHp}</div>
       </div>
     </div>`;
   }
@@ -741,7 +749,7 @@
           <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负</span>
         </div>
         <div class="po-hp"><i style="width:100%"></i></div>
-        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv)}</b>　= 100 + 等级 × 10</div>
+        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>　= 100 + 等级 × 10${teamHpBonus(mons) ? ' + 强化' : ''}</div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
@@ -749,6 +757,7 @@
         <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
         对方用「防御 / 特防」抵挡，<b>防御 ≥ 攻击则不掉血</b>，否则扣「攻击 − 防御」再乘属性克制倍率。
         <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
+        <br>对战奖励 · 胜 ${BATTLE_PACKS.win} 包、平 ${BATTLE_PACKS.draw} 包、负 ${BATTLE_PACKS.lose} 包基础包。
         ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手。'}
       </div>
       <div class="po-actions">
@@ -765,7 +774,8 @@
     const mons = lineupCards();
     if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
     const level = lvOf();
-    const payload = {level, lineup: mons.map(c => c.key)};
+    const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
+    const payload = {level, lineup: mons.map(c => c.key), enhancements};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -779,11 +789,14 @@
 
     const onMatched = (foe, note = '') => {
       if (stack.at(-1) !== matching) return;
-      go('匹配成功', () => buildMatchSuccess(mons, foe, note), {replace: true});
+      const usesEnhancements = foe.bot || foe.relaysEnhancements;
+      const myMons = usesEnhancements ? mons : mons.map(c => cardOf(c.key, 0));
+      if (!usesEnhancements && teamHpBonus(mons)) note = '本局使用未强化能力值';
+      go('匹配成功', () => buildMatchSuccess(myMons, foe, note), {replace: true});
       pokeToast('匹配成功', {duration: 1000, animate: false});
       const confirmation = stack.at(-1);
       matchTimer = setTimeout(() => {
-        if (stack.at(-1) === confirmation) go('对战中', () => buildBattle(mons, foe), {replace: true});
+        if (stack.at(-1) === confirmation) go('对战中', () => buildBattle(myMons, foe), {replace: true});
       }, MATCH_START_DELAY);
     };
     const fallback = err => {
@@ -799,16 +812,16 @@
   }
 
   function buildMatchSuccess(myMons, foe, note){
-    body.innerHTML = `${topBars(foe.level)}${stageHTML(myMons, foe.mons, '')}
+    body.innerHTML = `${topBars(myMons, foe)}${stageHTML(myMons, foe.mons, '')}
       <p class="po-rule" role="status">${note ? `${note}。` : ''}2 秒后自动开始对战。</p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
-    body.querySelector('[data-num="foe"]').textContent = `HP ${hpFor(foe.level)} / ${hpFor(foe.level)}`;
   }
 
   function buildBattle(myMons, foe){
-    const myLv = lvOf(), myMax = hpFor(myLv), foeMax = hpFor(foe.level);
-    const res = simulate(myMons, foe.mons, myLv, foe.level);
-    body.innerHTML = `${topBars(foe.level)}${stageHTML(myMons, foe.mons, '')}
+    const myLv = lvOf(), myMax = hpFor(myLv, myMons), foeMax = hpFor(foe.level, foe.mons);
+    const firstSide = foe.relaysEnhancements && foe.id < pvp.id ? 'foe' : 'me';
+    const res = simulate(myMons, foe.mons, myLv, foe.level, firstSide);
+    body.innerHTML = `${topBars(myMons, foe)}${stageHTML(myMons, foe.mons, '')}
       <div class="po-log" id="poLog"></div>
       <button type="button" class="po-btn ghost mt-skip" id="poSkip">跳过动画</button>`;
 
@@ -823,8 +836,13 @@
     stage.querySelectorAll('.mt-unit').forEach(el => units[el.dataset.side].push(el));
 
     const battle = stack.at(-1);
-    let meHp = myMax, foeHp = foeMax, stopped = false;
+    let meHp = myMax, foeHp = foeMax, stopped = false, settled = false;
     const isPlaying = () => !stopped && stack.at(-1) === battle;
+    const settle = () => {
+      if (settled || stack.at(-1) !== battle) return;
+      settled = true;
+      finish(res, myMons, foe);
+    };
 
     const paintHP = () => {
       bars.me.style.width = Math.max(0, meHp / myMax * 100) + '%';
@@ -903,7 +921,7 @@
     function next(){
       if (!isPlaying()) return;
       if (idx >= script.length){
-        stepTimer = setTimeout(() => finish(res, myMons, foe), 420);
+        stepTimer = setTimeout(settle, 420);
         return;
       }
       const step = script[idx++];
@@ -943,7 +961,7 @@
         if (meHp <= 0 || foeHp <= 0){
           stopped = true;
           (meHp <= 0 ? units.me : units.foe).forEach(u => u.classList.add('down'));
-          stepTimer = setTimeout(() => finish(res, myMons, foe), 700);
+          stepTimer = setTimeout(settle, 700);
           return;
         }
         stepTimer = setTimeout(next, T_GAP);
@@ -951,10 +969,11 @@
     }
 
     body.querySelector('#poSkip').addEventListener('click', () => {
+      if (stack.at(-1) !== battle) return;
       clearTimeout(stepTimer);
       stopped = true;
       meHp = res.meHp; foeHp = res.foeHp; paintHP();
-      finish(res, myMons, foe);
+      settle();
     });
 
     /* 开场：先按第 1 回合的速度顺序标记 1-6，再播第 1 回合 */
@@ -972,6 +991,9 @@
   function finish(res, myMons, foe){
     clearTimeout(stepTimer);
     const pts = res.result === 'win' ? WIN_PTS : res.result === 'draw' ? DRAW_PTS : 0;
+    const packs = BATTLE_PACKS[res.result];
+    save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
+    storeSave();
     pvp.points += pts;
     if (res.result === 'win') pvp.wins++;
     else if (res.result === 'draw') pvp.draws++;
@@ -981,6 +1003,9 @@
     if (foe && !foe.bot) rememberFoe(foe);
     savePvp();
     reportScore();
+    if (screen === 'home'){
+      try { syncCurrentPack(); } catch (error){ console.warn('Battle reward inventory refresh failed', error); }
+    }
 
     const label = res.result === 'win' ? '胜利' : res.result === 'draw' ? '平局' : '失败';
     go('对战结果', () => {
@@ -988,6 +1013,7 @@
         <div class="po-result ${res.result}">
           <b>${label}</b>
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
+          <p class="po-muted"><strong>获得基础包 × ${packs}</strong></p>
           <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? '　（5 回合未分胜负）' : ''}</p>
         </div>
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}

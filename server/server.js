@@ -16,6 +16,7 @@ const PORT = Number(process.argv[2] || process.env.PORT || 8788);
 const MATCH_FAST = 4000;      // 4 秒内优先同等级（±4）
 const MATCH_WIDE = 9000;      // 9 秒后放宽到 ±12
 const TICK = 500;
+const MAX_ENHANCEMENT = 100;
 
 /* ---------------- 极简 WebSocket（RFC6455 子集：文本帧） ---------------- */
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -115,7 +116,7 @@ function saveBoard(){
     catch (e){ console.log('[board] 写盘失败', e.message); }
   }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],since:number}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],enhancements:Record<string,number>|null,since:number}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -132,6 +133,13 @@ function safeName(raw){
 function safeLineup(list){
   if (!Array.isArray(list)) return [];
   return list.slice(0, 3).filter(k => typeof k === 'string' && /^\d{1,6}:\d{1,6}$/.test(k));
+}
+function safeEnhancements(levels, lineup){
+  if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return null;
+  return Object.fromEntries(lineup.flatMap(key => {
+    const level = levels[key];
+    return Number.isInteger(level) && level > 0 && level <= MAX_ENHANCEMENT ? [[key, level]] : [];
+  }));
 }
 function boardList(){
   return [...players.values()]
@@ -159,12 +167,14 @@ function tryMatch(){
       queue = queue.filter(x => x !== a && x !== b);
       const room = 'r' + (roomSeq++).toString(36);
       const seed = crypto.randomBytes(4).readUInt32BE(0);
-      const pack = (me, foe) => ({
+      const relaysEnhancements = a.enhancements !== null && b.enhancements !== null;
+      const pack = foe => ({
         t: 'matched', room, seed,
-        foe: {id: foe.id, name: foe.name, level: foe.level, points: foe.points, lineup: foe.lineup}
+        foe: {id: foe.id, name: foe.name, level: foe.level, points: foe.points, lineup: foe.lineup,
+              ...(relaysEnhancements ? {enhancements: foe.enhancements} : {})}
       });
-      a.client.send(pack(a, b));
-      b.client.send(pack(b, a));
+      a.client.send(pack(b));
+      b.client.send(pack(a));
       console.log(`[match] ${a.id}(${a.level}) vs ${b.id}(${b.level}) room=${room}`);
       return;
     }
@@ -228,7 +238,7 @@ server.on('upgrade', (req, socket) => {
       if (!lineup.length){ client.send({t: 'error', msg: '阵容为空'}); return; }
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, since: Date.now()
+        lineup, enhancements: safeEnhancements(msg.enhancements, lineup), since: Date.now()
       };
       if (joined) queue = queue.filter(x => x !== joined);
       joined = me;

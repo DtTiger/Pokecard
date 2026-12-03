@@ -158,11 +158,13 @@
     return -1;
   }
 
-  function monCard(id, vi, natIdx){
+  function monCard(id, vi, natIdx, level){
     const m = MON_BY_ID.get(id) || MON[0];
     const ver = VERS[vi] || VERS[0];
     const nat = natIdx == null ? natureOf(m[0], vi) : natureAt(natIdx);
-    const stats = natureStats(m[3], nat);
+    const code = vi * NAT_COUNT + nat.idx;
+    const enhancement = enhancementLevel(level ?? save.enhancements[m[0] + ':' + code]);
+    const stats = natureStats(m[3], nat).map(score => score + enhancement);
     const attributes = stats.map((score, i) => ({
       name: STAT_CN[i], score, base: m[3][i],
       rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
@@ -172,13 +174,13 @@
     return {
       id: m[0], name: m[1], female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
-      age: vi * NAT_COUNT + nat.idx, life: 720, remaining: Math.max(0, 720 - m[4]), maxAge: 720, bst: m[4],
+      age: code, life: 720, remaining: Math.max(0, 720 - m[4]), maxAge: 720, bst: m[4],
       nation: '第' + m[5] + '世代', place: REGION[ver.dex] || '未知', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: m[4], tier: tierOf(m[4]),
       art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: m[0], name: m[1], types: m[2], base: m[3], stats, bst: m[4], gen: m[5],
-               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down }
+               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement }
     };
   }
 
@@ -287,13 +289,27 @@
     } catch (err){ return _drawFromPack(key, state, lv); }
   };
   drawPerson = function(){ return monCard(MON[Math.floor(Math.random() * MON.length)], Math.floor(Math.random() * VERS.length), Math.floor(Math.random() * NAT_COUNT)); };
-  loadPerson = function(key){
+  function pokemonFromKey(key, level){
     const parts = String(key).split(':');
     const id = Number(parts[0]), code = Number(parts[1]);
-    if (!isFinite(id)) return monCard(MON[0][0], 0, 0);
+    if (!isFinite(id)) return monCard(MON[0][0], 0, 0, level);
     const vi = Math.floor((isFinite(code) ? code : 0) / NAT_COUNT);
     const nat = (isFinite(code) ? code : 0) % NAT_COUNT;
-    return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat);
+    return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat, level);
+  }
+  loadPerson = key => pokemonFromKey(key);
+
+  const collectOriginal = collectCard;
+  collectCard = function(who, queue, received){
+    const first = collectOriginal(who, queue);
+    if (first || !received || !who.__mon) return first;
+    const key = personKey(who);
+    const nextLevel = Math.min(MAX_ENHANCEMENT, enhancementLevel(save.enhancements[key]) + 1);
+    save.enhancements[key] = nextLevel;
+    const upgraded = pokemonFromKey(key, nextLevel);
+    who.attributes = upgraded.attributes;
+    who.__mon = upgraded.__mon;
+    return first;
   };
 
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
@@ -323,10 +339,21 @@
     _renderPerson(p, source, animate);
     try { decorateCard(p); } catch (err){}
   };
+  const enhancementBadge = level => `<span class="poke-enhancement" aria-label="强化 +${level}">+${level}</span>`;
+  function addEnhancementBadge(name, level){
+    if (!name) return;
+    const text = document.createElement('span');
+    text.className = 'poke-name';
+    text.textContent = name.textContent;
+    name.classList.add('poke-nameplate');
+    name.replaceChildren(text);
+    name.insertAdjacentHTML('beforeend', enhancementBadge(level));
+  }
   function decorateCard(p){
     if (!p || !p.__mon) return;
     const mon = p.__mon, card = byId('personCard');
     if (!card) return;
+    addEnhancementBadge(byId('personName'), mon.enhancement);
     const serial = card.querySelector('.serial');
     if (serial) serial.textContent = `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
     const origin = card.querySelector('.origin');
@@ -374,6 +401,7 @@
       if (mon.up === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow up">▲</span>');
       else if (mon.down === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow down">▼</span>');
     });
+    fitCardText();
   }
   const TYPE_COLOR = {normal:'#a8a878',fire:'#f08030',water:'#6890f0',electric:'#f8d030',grass:'#78c850',ice:'#98d8d8',fighting:'#c03028',poison:'#a040a0',ground:'#e0c068',flying:'#a890f0',psychic:'#f85888',bug:'#a8b820',rock:'#b8a038',ghost:'#705898',dragon:'#7038f8',dark:'#705848',steel:'#b8b8d0',fairy:'#ee99ac'};
 
@@ -390,7 +418,7 @@
       : (index === 0 ? 'HP 不受性格影响' : '性格无影响');
     openDialog(item.name,
       `<p><b>种族值</b>　${base}　<span style="opacity:.62">（${mon.name} · ${mon.ver.name}）</span></p>` +
-      `<p><b>实际能力</b>　${actual}　<span style="opacity:.62">${why}</span></p>` +
+      `<p><b>实际能力</b>　${actual}　<span style="opacity:.62">${why} · 强化 +${mon.enhancement}</span></p>` +
       `<p><b>全图鉴排名</b>　第 ${statRank(index, base)} 名 / ${MON.length} 种</p>` +
       `<p style="opacity:.72">性格只改能力值，不改种族值；一只宝可梦只会有一项 +10%、一项 -10%，五项性格无任何修正。</p>`);
   };
@@ -398,14 +426,7 @@
   /* 供战斗模块复用同一套性格/能力值 */
   window.__pokeMon = {
     STAT_CN, NATURES, natureOf, natureStats, natureText, statRank, artPath,
-    info(key){
-      const parts = String(key).split(':');
-      const id = Number(parts[0]) || 1;
-      const code = Number(parts[1]);
-      const c = isFinite(code) ? code : 0;
-      const vi = Math.floor(c / NAT_COUNT), nat = c % NAT_COUNT;
-      return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat).__mon;
-    }
+    info: (key, level) => pokemonFromKey(key, level).__mon
   };
 
   /* ---------- 图鉴：按编号查找 ---------- */
@@ -459,6 +480,7 @@
         const key = btn.dataset.person;
         const p = loadPerson(key);
         if (!p.__mon) return;
+        addEnhancementBadge(cell.querySelector('.binder-meta strong'), p.__mon.enhancement);
         small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
         cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
         const ser = cell.querySelector('.serial');
@@ -665,6 +687,13 @@
     .market-grid .offer-pack canvas{max-width:100%}
     .tp-chip{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 10px;border-radius:11px;font:750 11px var(--sans);color:#14111a;background:var(--tc,#999);box-shadow:inset 0 -1px 0 #00000030}
     .tp-chip+.tp-chip{margin-left:6px}.tp-legend{background:linear-gradient(120deg,#f1c253,#fff3cf);color:#3a2500}
+    .poke-nameplate,.binder-meta strong.poke-nameplate{display:inline-flex;align-items:center;gap:.3em;max-width:100%;min-width:0}
+    .poke-nameplate .poke-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #personName .poke-name{white-space:normal}
+    .poke-enhancement{display:inline-block;flex:none;padding:.12em .42em;border:1px solid #b68a3e66;border-radius:5px;
+      color:#6b451b;background:linear-gradient(145deg,#fff4d5,#eac478);font:800 .74em/1.15 var(--sans,system-ui);
+      letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:inset 0 1px #fff9}
+    #personName .poke-enhancement{font-size:.53em}
     /* 卡面性格条 */
     .poke-nature{display:flex;align-items:center;justify-content:center;gap:.7em;margin:1cqi 0 0;padding:.26em .8em;border-radius:1em;
       background:#221b250d;border:1px solid #221b2514;font-size:clamp(9px,3.5cqi,11.5px);line-height:1.45;letter-spacing:.05em}
@@ -861,7 +890,8 @@
     let v = null;
     if (p && p.__mon){
       const m = p.__mon;
-      v = {tier: p.tier, id: m.id, types: m.types, gen: m.gen, flag: m.flag, stats: m.stats, ver: m.ver.id};
+      v = {tier: p.tier, id: m.id, types: m.types, gen: m.gen, flag: m.flag,
+           stats: natureStats(m.base, m), ver: m.ver.id};
     }
     TCACHE.set(key, v);
     return v;

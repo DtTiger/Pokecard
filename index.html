@@ -9460,6 +9460,8 @@ function validPack(keys){
   return Array.isArray(keys)&&[1,5].includes(keys.length)&&keys.every(validKey);
 }
 const BASE_START=10;
+const MAX_ENHANCEMENT=100;
+const enhancementLevel=value=>Number.isInteger(value)&&value>0&&value<=MAX_ENHANCEMENT?value:0;
 // a pity that was never saved belongs to a player who started before it existed: off
 const readPity=(p,cap,keys)=>p&&typeof p==='object'&&!p.off?{off:false,boost:Math.max(0,Math.min(cap,Number(p.boost)||0))}:{off:p?true:keys.length>0,boost:0};
 function readUrPity(value,keys,gifted){
@@ -9468,12 +9470,13 @@ function readUrPity(value,keys,gifted){
   return keys.some(key=>!gifts.has(key)&&loadPerson(key).tier===4)?-1:0;
 }
 function load(){
-  const fresh={keys:[],favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],trophy:null,level:{lv:1,charge:0},parked:{}};
+  const fresh={keys:[],enhancements:{},favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],trophy:null,level:{lv:1,charge:0},parked:{}};
   try{
     const raw=JSON.parse(localStorage.getItem(STORE));
     if(!raw)return fresh;
     const keys=Array.isArray(raw.keys)?[...new Set(raw.keys.filter(validKey))]:[];
     const present=new Set(keys);
+    const enhancements=Object.fromEntries(Object.entries(raw.enhancements??{}).filter(([key,level])=>present.has(key)&&enhancementLevel(level)));
     const favorites=Array.isArray(raw.favorites)?[...new Set(raw.favorites.filter(key=>present.has(key)))]:[];
     const validWish=id=>Number.isInteger(id)&&id>=0&&id<WISH_BY_ID.length;
     const cardWishes=Object.fromEntries(Object.entries(raw.cardWishes??{}).filter(([key,id])=>present.has(key)&&validWish(id)&&id>0));
@@ -9509,7 +9512,7 @@ function load(){
         pending=null;
       }
     }
-    return {keys,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
+    return {keys,enhancements,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
   }catch{
     storageIssue=true;
     return fresh;
@@ -12201,11 +12204,13 @@ function drawFromPack(key,state=save.drama,lv=save.level.lv){
 // Bookkeeping for one collected card; finishPack replays exactly what createPending simulated.
 function collectCard(who,queue){
   const key=personKey(who);
-  if(!save.keys.includes(key))save.keys.push(key);
+  const first=!save.keys.includes(key);
+  if(first)save.keys.push(key);
   save.wishHistory=rememberWish(save.wishHistory,who.wishId);
   if(who.wishId&&who.wishId!==loadPerson(key).wishId)save.cardWishes[key]=who.wishId;
   else delete save.cardWishes[key];
   save.drama=advanceDrama(save.drama,who,queue);
+  return first;
 }
 // Every card of a multi-card pack is decided before tearing, so the tear can glow with the pack's best card.
 function drawPackRest(first,queue,packKey){
@@ -12527,7 +12532,7 @@ function finishPack(batch){
   const pityProgress=packPityProgress();
   const rest=(save.pending?.rest??[]).concat(batch?.parked??[]);
   const collect=(who,queue)=>{
-    collectCard(who,queue);
+    collectCard(who,queue,true);
     advancePackPity(pityProgress,who.tier);
   };
   if(save.pending?.name&&packKey.split(':')[0]==='past'){(save.pastLives??={})[personKey(person)]=save.pending.name;pastName='';}
@@ -12916,7 +12921,7 @@ function goldNeed(m){
 }
 const goldTaken=m=>save.level.lv<goldNeed(m);
 // five basic packs, taken again five minutes after each claim
-const BASE_GIFT='base:1',BASE_GIFT_N=5,BASE_CD=5*60*1000;
+const BASE_PACK='base:1',BASE_OFFER_COUNT=5,BASE_CD=150*1000;
 const baseLeft=m=>Math.max(0,(m.baseAt??0)+BASE_CD-Date.now());
 function updateMarketDot(){
   const m=marketState(),free=(goldTaken(m)?0:1)+(baseLeft(m)?0:1)+m.offers.length-m.claimed.length,button=byId('marketButton');
@@ -12944,8 +12949,8 @@ function renderBaseOffer(){
   const oldCanvas=box.querySelector('canvas');
   if(oldCanvas)unmountMiniPack(oldCanvas);
   box.className='offer free base'+(left?' taken':'');
-  box.innerHTML=`<div class="offer-pack"><canvas data-mini="${BASE_GIFT}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${packKind(BASE_GIFT).name}<span> ×${BASE_GIFT_N}</span></div><p class="market-timer free-timer" id="baseTimer">${left?'':'&nbsp;'}</p><button type="button" class="claim" data-base ${left?'disabled':''}>${left?'已领取':FREE_CLAIM_LABEL}</button></div>`;
-  mountMiniPack(box.querySelector('canvas'),BASE_GIFT,1.1,.05);
+  box.innerHTML=`<div class="offer-pack"><canvas data-mini="${BASE_PACK}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${packKind(BASE_PACK).name}<span> ×${BASE_OFFER_COUNT}</span></div><p class="market-timer free-timer" id="baseTimer">${left?'':'&nbsp;'}</p><button type="button" class="claim" data-base ${left?'disabled':''}>${left?'已领取':FREE_CLAIM_LABEL}</button></div>`;
+  mountMiniPack(box.querySelector('canvas'),BASE_PACK,1.1,.05);
 }
 function renderMarket(state=marketState()){
   const gold=goldTaken(state),free=byId('marketFree'),grid=byId('marketGrid');
@@ -12999,7 +13004,7 @@ byId('marketView').addEventListener('click',event=>{
   if('free' in button.dataset){claimGoldPack(button,state);return;}
   if('base' in button.dataset){
     if(baseLeft(state))return;
-    state.baseAt=Date.now();save.packs[BASE_GIFT]=(save.packs[BASE_GIFT]??0)+BASE_GIFT_N;
+    state.baseAt=Date.now();save.packs[BASE_PACK]=(save.packs[BASE_PACK]??0)+BASE_OFFER_COUNT;
     storeSave();sfx('claim');trophyBump('market');
     const offer=animateMarketClaim(button,0);
     button.disabled=true;button.textContent='已领取';
@@ -13963,11 +13968,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     return -1;
   }
 
-  function monCard(id, vi, natIdx){
+  function monCard(id, vi, natIdx, level){
     const m = MON_BY_ID.get(id) || MON[0];
     const ver = VERS[vi] || VERS[0];
     const nat = natIdx == null ? natureOf(m[0], vi) : natureAt(natIdx);
-    const stats = natureStats(m[3], nat);
+    const code = vi * NAT_COUNT + nat.idx;
+    const enhancement = enhancementLevel(level ?? save.enhancements[m[0] + ':' + code]);
+    const stats = natureStats(m[3], nat).map(score => score + enhancement);
     const attributes = stats.map((score, i) => ({
       name: STAT_CN[i], score, base: m[3][i],
       rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
@@ -13977,13 +13984,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     return {
       id: m[0], name: m[1], female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
-      age: vi * NAT_COUNT + nat.idx, life: 720, remaining: Math.max(0, 720 - m[4]), maxAge: 720, bst: m[4],
+      age: code, life: 720, remaining: Math.max(0, 720 - m[4]), maxAge: 720, bst: m[4],
       nation: '第' + m[5] + '世代', place: REGION[ver.dex] || '未知', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: m[4], tier: tierOf(m[4]),
       art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: m[0], name: m[1], types: m[2], base: m[3], stats, bst: m[4], gen: m[5],
-               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down }
+               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement }
     };
   }
 
@@ -14092,13 +14099,27 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     } catch (err){ return _drawFromPack(key, state, lv); }
   };
   drawPerson = function(){ return monCard(MON[Math.floor(Math.random() * MON.length)], Math.floor(Math.random() * VERS.length), Math.floor(Math.random() * NAT_COUNT)); };
-  loadPerson = function(key){
+  function pokemonFromKey(key, level){
     const parts = String(key).split(':');
     const id = Number(parts[0]), code = Number(parts[1]);
-    if (!isFinite(id)) return monCard(MON[0][0], 0, 0);
+    if (!isFinite(id)) return monCard(MON[0][0], 0, 0, level);
     const vi = Math.floor((isFinite(code) ? code : 0) / NAT_COUNT);
     const nat = (isFinite(code) ? code : 0) % NAT_COUNT;
-    return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat);
+    return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat, level);
+  }
+  loadPerson = key => pokemonFromKey(key);
+
+  const collectOriginal = collectCard;
+  collectCard = function(who, queue, received){
+    const first = collectOriginal(who, queue);
+    if (first || !received || !who.__mon) return first;
+    const key = personKey(who);
+    const nextLevel = Math.min(MAX_ENHANCEMENT, enhancementLevel(save.enhancements[key]) + 1);
+    save.enhancements[key] = nextLevel;
+    const upgraded = pokemonFromKey(key, nextLevel);
+    who.attributes = upgraded.attributes;
+    who.__mon = upgraded.__mon;
+    return first;
   };
 
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
@@ -14128,10 +14149,21 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     _renderPerson(p, source, animate);
     try { decorateCard(p); } catch (err){}
   };
+  const enhancementBadge = level => `<span class="poke-enhancement" aria-label="强化 +${level}">+${level}</span>`;
+  function addEnhancementBadge(name, level){
+    if (!name) return;
+    const text = document.createElement('span');
+    text.className = 'poke-name';
+    text.textContent = name.textContent;
+    name.classList.add('poke-nameplate');
+    name.replaceChildren(text);
+    name.insertAdjacentHTML('beforeend', enhancementBadge(level));
+  }
   function decorateCard(p){
     if (!p || !p.__mon) return;
     const mon = p.__mon, card = byId('personCard');
     if (!card) return;
+    addEnhancementBadge(byId('personName'), mon.enhancement);
     const serial = card.querySelector('.serial');
     if (serial) serial.textContent = `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
     const origin = card.querySelector('.origin');
@@ -14179,6 +14211,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       if (mon.up === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow up">▲</span>');
       else if (mon.down === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow down">▼</span>');
     });
+    fitCardText();
   }
   const TYPE_COLOR = {normal:'#a8a878',fire:'#f08030',water:'#6890f0',electric:'#f8d030',grass:'#78c850',ice:'#98d8d8',fighting:'#c03028',poison:'#a040a0',ground:'#e0c068',flying:'#a890f0',psychic:'#f85888',bug:'#a8b820',rock:'#b8a038',ghost:'#705898',dragon:'#7038f8',dark:'#705848',steel:'#b8b8d0',fairy:'#ee99ac'};
 
@@ -14195,7 +14228,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       : (index === 0 ? 'HP 不受性格影响' : '性格无影响');
     openDialog(item.name,
       `<p><b>种族值</b>　${base}　<span style="opacity:.62">（${mon.name} · ${mon.ver.name}）</span></p>` +
-      `<p><b>实际能力</b>　${actual}　<span style="opacity:.62">${why}</span></p>` +
+      `<p><b>实际能力</b>　${actual}　<span style="opacity:.62">${why} · 强化 +${mon.enhancement}</span></p>` +
       `<p><b>全图鉴排名</b>　第 ${statRank(index, base)} 名 / ${MON.length} 种</p>` +
       `<p style="opacity:.72">性格只改能力值，不改种族值；一只宝可梦只会有一项 +10%、一项 -10%，五项性格无任何修正。</p>`);
   };
@@ -14203,14 +14236,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   /* 供战斗模块复用同一套性格/能力值 */
   window.__pokeMon = {
     STAT_CN, NATURES, natureOf, natureStats, natureText, statRank, artPath,
-    info(key){
-      const parts = String(key).split(':');
-      const id = Number(parts[0]) || 1;
-      const code = Number(parts[1]);
-      const c = isFinite(code) ? code : 0;
-      const vi = Math.floor(c / NAT_COUNT), nat = c % NAT_COUNT;
-      return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat).__mon;
-    }
+    info: (key, level) => pokemonFromKey(key, level).__mon
   };
 
   /* ---------- 图鉴：按编号查找 ---------- */
@@ -14264,6 +14290,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         const key = btn.dataset.person;
         const p = loadPerson(key);
         if (!p.__mon) return;
+        addEnhancementBadge(cell.querySelector('.binder-meta strong'), p.__mon.enhancement);
         small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
         cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
         const ser = cell.querySelector('.serial');
@@ -14470,6 +14497,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     .market-grid .offer-pack canvas{max-width:100%}
     .tp-chip{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 10px;border-radius:11px;font:750 11px var(--sans);color:#14111a;background:var(--tc,#999);box-shadow:inset 0 -1px 0 #00000030}
     .tp-chip+.tp-chip{margin-left:6px}.tp-legend{background:linear-gradient(120deg,#f1c253,#fff3cf);color:#3a2500}
+    .poke-nameplate,.binder-meta strong.poke-nameplate{display:inline-flex;align-items:center;gap:.3em;max-width:100%;min-width:0}
+    .poke-nameplate .poke-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #personName .poke-name{white-space:normal}
+    .poke-enhancement{display:inline-block;flex:none;padding:.12em .42em;border:1px solid #b68a3e66;border-radius:5px;
+      color:#6b451b;background:linear-gradient(145deg,#fff4d5,#eac478);font:800 .74em/1.15 var(--sans,system-ui);
+      letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:inset 0 1px #fff9}
+    #personName .poke-enhancement{font-size:.53em}
     /* 卡面性格条 */
     .poke-nature{display:flex;align-items:center;justify-content:center;gap:.7em;margin:1cqi 0 0;padding:.26em .8em;border-radius:1em;
       background:#221b250d;border:1px solid #221b2514;font-size:clamp(9px,3.5cqi,11.5px);line-height:1.45;letter-spacing:.05em}
@@ -14666,7 +14700,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     let v = null;
     if (p && p.__mon){
       const m = p.__mon;
-      v = {tier: p.tier, id: m.id, types: m.types, gen: m.gen, flag: m.flag, stats: m.stats, ver: m.ver.id};
+      v = {tier: p.tier, id: m.id, types: m.types, gen: m.gen, flag: m.flag,
+           stats: natureStats(m.base, m), ver: m.ver.id};
     }
     TCACHE.set(key, v);
     return v;
@@ -14766,6 +14801,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 5;
+  const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
   const TEAM_SIZE = 3;
   const MATCH_TIMEOUT = 15000;
   const MATCH_START_DELAY = 2000;
@@ -14865,17 +14901,19 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   /* ---------------- 卡 → 战斗数据 ---------------- */
   const artOf = c => S.artPath(c);
   const fb = c => `this.onerror=null;this.src='art/default/${c.id}.webp'`;
-  function cardOf(key){
+  function cardOf(key, level){
     if (!key) return null;
-    const m = S.info ? S.info(key) : null;
+    const m = S.info ? S.info(key, level) : null;
     if (!m) return null;
     return {key, id: m.id, vi: m.vi, nat: m.nat, name: m.name, types: m.types, base: m.base, stats: m.stats,
             bst: m.bst, gen: m.gen, flag: m.flag, ver: m.ver,
-            nature: m.nature, up: m.up, down: m.down};
+            nature: m.nature, up: m.up, down: m.down, enhancement: m.enhancement};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
-  const hpFor = lv => 100 + lv * 10;                     // 1× 血量
+  const teamHpBonus = mons => mons.reduce((sum, card) => sum + (card.enhancement || 0), 0);
+  const hpFor = (lv, mons = []) => 100 + lv * 10 + teamHpBonus(mons);
+  const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${name}</span>${enhancementBadge(c.enhancement)}</span>`;
   const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
@@ -15139,13 +15177,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     }
     return next;
   }
-  const lineupCards = () => ensureLineup().map(cardOf).filter(Boolean);
+  const lineupCards = () => ensureLineup().map(key => cardOf(key)).filter(Boolean);
 
   function monRow(c){
     const mark = i => c.up === i ? `<u>${c.stats[i]}</u>` : c.down === i ? `<s>${c.stats[i]}</s>` : `${c.stats[i]}`;
     return `<div class="po-mon">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${c.name}</b><span class="nat">${c.nature}</span></span>
+      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span></span>
       <span class="po-num">攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}　${typeCN(c)}</span>
     </div>`;
   }
@@ -15167,7 +15205,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       <div class="po-row">
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:62px;height:62px;object-fit:contain">
         <div style="min-width:0">
-          <div class="po-row" style="gap:6px;flex-wrap:wrap"><b style="font-size:15px">${c.name}</b>
+          <div class="po-row" style="gap:6px;flex-wrap:wrap"><b style="font-size:15px">${nameplate(c)}</b>
             <span class="po-tag">${c.ver.name}</span><span class="po-tag">${typeCN(c)}</span></div>
           <div class="po-muted" style="margin-top:4px">性格 <b style="color:#221b25">${c.nature}</b>　${natNote(c)}</div>
         </div>
@@ -15185,9 +15223,9 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       return `<button type="button" class="po-slot filled" data-slot="${i}">
         <span class="x" data-remove="${i}">×</span>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-        <b>${c.name}</b><small>${c.nature}</small>${combatStats(c)}</button>`;
+        <b>${nameplate(c)}</b><small>${c.nature}</small>${combatStats(c)}</button>`;
     }).join('');
-    const detail = keys.map(cardOf).filter(Boolean).map(monTile).join('')
+    const detail = keys.map(key => cardOf(key)).filter(Boolean).map(monTile).join('')
       || '<p class="po-muted" style="margin-top:12px">还没有上阵宝可梦，先去开包吧。</p>';
     body.innerHTML = `<div class="po-card">
         <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">训练家名称</b>
@@ -15239,7 +15277,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       return `<button type="button" class="po-line" data-pick="${k}" ${used ? 'disabled style="opacity:.45"' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
-          <span class="po-row"><span class="name">No.${String(c.id).padStart(4, '0')} ${c.name}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${c.nature}</span></span>
+          <span class="po-row"><span class="name">${nameplate(c, `No.${String(c.id).padStart(4, '0')} ${c.name}`)}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${c.nature}</span></span>
           ${combatStats(c)}
         </span>
         <span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
@@ -15340,7 +15378,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       const m = pool[Math.floor(Math.random() * pool.length)];
       if (!picks.some(x => x[0] === m[0])) picks.push(m);
     }
-    const mons = picks.map(m => cardOf(m[0] + ':' + Math.floor(Math.random() * VERS.length))).filter(Boolean);
+    const mons = picks.map(m => cardOf(m[0] + ':' + Math.floor(Math.random() * VERS.length), 0)).filter(Boolean);
     return {id: '', name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)], level, mons, points: 0, bot: true};
   }
 
@@ -15373,7 +15411,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
     socket.onopen = () => {
       send({t: 'hello', id: pvp.id, name: nameOf(), level: payload.level, points: pvp.points});
-      send({t: 'join', lineup: payload.lineup});
+      send({t: 'join', lineup: payload.lineup, enhancements: payload.enhancements});
       cb.onStatus('已连接服务器，正在排队…');
     };
     socket.onmessage = ev => {
@@ -15384,10 +15422,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
         const foe = m.foe || {};
-        const mons = (foe.lineup || []).map(cardOf).filter(Boolean);
+        const relaysEnhancements = foe.enhancements && typeof foe.enhancements === 'object' && !Array.isArray(foe.enhancements);
+        const lineup = Array.isArray(foe.lineup) ? foe.lineup : [];
+        const mons = lineup.map(key => cardOf(key, enhancementLevel(foe.enhancements?.[key]))).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id: String(foe.id || ''), name: validateName(foe.name).ok ? foe.name : '训练家',
-                       level: Number(foe.level) || payload.level, mons, points: Number(foe.points) || 0, bot: false});
+                       level: Number(foe.level) || payload.level, mons, points: Number(foe.points) || 0,
+                       bot: false, relaysEnhancements});
       } else if (m.t === 'board' && Array.isArray(m.list)){
         mergeBoard(m.list);
       } else if (m.t === 'error'){
@@ -15410,8 +15451,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
   }
-  function simulate(myMons, foeMons, myLevel, foeLevel){
-    let meHp = hpFor(myLevel), foeHp = hpFor(foeLevel);
+  function simulate(myMons, foeMons, myLevel, foeLevel, firstSide = 'me'){
+    let meHp = hpFor(myLevel, myMons), foeHp = hpFor(foeLevel, foeMons);
     const start = {me: meHp, foe: foeHp};
     const rounds = [];
     let ended = false;
@@ -15419,7 +15460,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       const order = [];
       myMons.forEach((c, i) => order.push({side: 'me', i, c}));
       foeMons.forEach((c, i) => order.push({side: 'foe', i, c}));
-      order.sort((a, b) => b.c.stats[5] - a.c.stats[5] || hashStr(a.c.key) - hashStr(b.c.key));
+      order.sort((a, b) => b.c.stats[5] - a.c.stats[5] || hashStr(a.c.key) - hashStr(b.c.key)
+        || Number(b.side === firstSide) - Number(a.side === firstSide));
       const events = [];
       for (const act of order){
         const atkSide = act.side === 'me' ? myMons : foeMons;
@@ -15451,7 +15493,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     return `<div class="mt-unit ${side}" data-side="${side}" data-i="${i}">
       <span class="ord"></span>
       <div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>
-      <b>${c.name}</b>
+      <b>${nameplate(c)}</b>
       <div class="mt-sub"><span class="nat">${c.nature}</span>速${c.stats[5]}</div>
     </div>`;
   }
@@ -15463,19 +15505,20 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i)).join('')}</div>
     </div>`;
   }
-  function topBars(foeLevel){
+  function topBars(myMons, foe){
     const myLv = lvOf();
+    const myHp = hpFor(myLv, myMons), foeHp = hpFor(foe.level, foe.mons);
     return `<div class="mt-top">
       <div>
         <div class="mt-who">${nameOf()}<small>Lv.${myLv}</small></div>
         <div class="mt-hp" data-hp="me"><i style="width:100%"></i></div>
-        <div class="mt-num" data-num="me">HP ${hpFor(myLv)} / ${hpFor(myLv)}</div>
+        <div class="mt-num" data-num="me">HP ${myHp} / ${myHp}</div>
       </div>
       <div class="mt-vsbadge">VS</div>
       <div>
-        <div class="mt-who r"><small>Lv.${foeLevel}</small><span data-foe-name>对手</span></div>
+        <div class="mt-who r"><small>Lv.${foe.level}</small><span data-foe-name>对手</span></div>
         <div class="mt-hp foe" data-hp="foe"><i style="width:100%"></i></div>
-        <div class="mt-num r" data-num="foe">HP — / —</div>
+        <div class="mt-num r" data-num="foe">HP ${foeHp} / ${foeHp}</div>
       </div>
     </div>`;
   }
@@ -15496,7 +15539,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
           <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负</span>
         </div>
         <div class="po-hp"><i style="width:100%"></i></div>
-        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv)}</b>　= 100 + 等级 × 10</div>
+        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>　= 100 + 等级 × 10${teamHpBonus(mons) ? ' + 强化' : ''}</div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
@@ -15504,6 +15547,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
         对方用「防御 / 特防」抵挡，<b>防御 ≥ 攻击则不掉血</b>，否则扣「攻击 − 防御」再乘属性克制倍率。
         <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
+        <br>对战奖励 · 胜 ${BATTLE_PACKS.win} 包、平 ${BATTLE_PACKS.draw} 包、负 ${BATTLE_PACKS.lose} 包基础包。
         ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手。'}
       </div>
       <div class="po-actions">
@@ -15520,7 +15564,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     const mons = lineupCards();
     if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
     const level = lvOf();
-    const payload = {level, lineup: mons.map(c => c.key)};
+    const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
+    const payload = {level, lineup: mons.map(c => c.key), enhancements};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -15534,11 +15579,14 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
     const onMatched = (foe, note = '') => {
       if (stack.at(-1) !== matching) return;
-      go('匹配成功', () => buildMatchSuccess(mons, foe, note), {replace: true});
+      const usesEnhancements = foe.bot || foe.relaysEnhancements;
+      const myMons = usesEnhancements ? mons : mons.map(c => cardOf(c.key, 0));
+      if (!usesEnhancements && teamHpBonus(mons)) note = '本局使用未强化能力值';
+      go('匹配成功', () => buildMatchSuccess(myMons, foe, note), {replace: true});
       pokeToast('匹配成功', {duration: 1000, animate: false});
       const confirmation = stack.at(-1);
       matchTimer = setTimeout(() => {
-        if (stack.at(-1) === confirmation) go('对战中', () => buildBattle(mons, foe), {replace: true});
+        if (stack.at(-1) === confirmation) go('对战中', () => buildBattle(myMons, foe), {replace: true});
       }, MATCH_START_DELAY);
     };
     const fallback = err => {
@@ -15554,16 +15602,16 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   }
 
   function buildMatchSuccess(myMons, foe, note){
-    body.innerHTML = `${topBars(foe.level)}${stageHTML(myMons, foe.mons, '')}
+    body.innerHTML = `${topBars(myMons, foe)}${stageHTML(myMons, foe.mons, '')}
       <p class="po-rule" role="status">${note ? `${note}。` : ''}2 秒后自动开始对战。</p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
-    body.querySelector('[data-num="foe"]').textContent = `HP ${hpFor(foe.level)} / ${hpFor(foe.level)}`;
   }
 
   function buildBattle(myMons, foe){
-    const myLv = lvOf(), myMax = hpFor(myLv), foeMax = hpFor(foe.level);
-    const res = simulate(myMons, foe.mons, myLv, foe.level);
-    body.innerHTML = `${topBars(foe.level)}${stageHTML(myMons, foe.mons, '')}
+    const myLv = lvOf(), myMax = hpFor(myLv, myMons), foeMax = hpFor(foe.level, foe.mons);
+    const firstSide = foe.relaysEnhancements && foe.id < pvp.id ? 'foe' : 'me';
+    const res = simulate(myMons, foe.mons, myLv, foe.level, firstSide);
+    body.innerHTML = `${topBars(myMons, foe)}${stageHTML(myMons, foe.mons, '')}
       <div class="po-log" id="poLog"></div>
       <button type="button" class="po-btn ghost mt-skip" id="poSkip">跳过动画</button>`;
 
@@ -15578,8 +15626,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     stage.querySelectorAll('.mt-unit').forEach(el => units[el.dataset.side].push(el));
 
     const battle = stack.at(-1);
-    let meHp = myMax, foeHp = foeMax, stopped = false;
+    let meHp = myMax, foeHp = foeMax, stopped = false, settled = false;
     const isPlaying = () => !stopped && stack.at(-1) === battle;
+    const settle = () => {
+      if (settled || stack.at(-1) !== battle) return;
+      settled = true;
+      finish(res, myMons, foe);
+    };
 
     const paintHP = () => {
       bars.me.style.width = Math.max(0, meHp / myMax * 100) + '%';
@@ -15658,7 +15711,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     function next(){
       if (!isPlaying()) return;
       if (idx >= script.length){
-        stepTimer = setTimeout(() => finish(res, myMons, foe), 420);
+        stepTimer = setTimeout(settle, 420);
         return;
       }
       const step = script[idx++];
@@ -15698,7 +15751,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         if (meHp <= 0 || foeHp <= 0){
           stopped = true;
           (meHp <= 0 ? units.me : units.foe).forEach(u => u.classList.add('down'));
-          stepTimer = setTimeout(() => finish(res, myMons, foe), 700);
+          stepTimer = setTimeout(settle, 700);
           return;
         }
         stepTimer = setTimeout(next, T_GAP);
@@ -15706,10 +15759,11 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     }
 
     body.querySelector('#poSkip').addEventListener('click', () => {
+      if (stack.at(-1) !== battle) return;
       clearTimeout(stepTimer);
       stopped = true;
       meHp = res.meHp; foeHp = res.foeHp; paintHP();
-      finish(res, myMons, foe);
+      settle();
     });
 
     /* 开场：先按第 1 回合的速度顺序标记 1-6，再播第 1 回合 */
@@ -15727,6 +15781,9 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   function finish(res, myMons, foe){
     clearTimeout(stepTimer);
     const pts = res.result === 'win' ? WIN_PTS : res.result === 'draw' ? DRAW_PTS : 0;
+    const packs = BATTLE_PACKS[res.result];
+    save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
+    storeSave();
     pvp.points += pts;
     if (res.result === 'win') pvp.wins++;
     else if (res.result === 'draw') pvp.draws++;
@@ -15736,6 +15793,9 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     if (foe && !foe.bot) rememberFoe(foe);
     savePvp();
     reportScore();
+    if (screen === 'home'){
+      try { syncCurrentPack(); } catch (error){ console.warn('Battle reward inventory refresh failed', error); }
+    }
 
     const label = res.result === 'win' ? '胜利' : res.result === 'draw' ? '平局' : '失败';
     go('对战结果', () => {
@@ -15743,6 +15803,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         <div class="po-result ${res.result}">
           <b>${label}</b>
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
+          <p class="po-muted"><strong>获得基础包 × ${packs}</strong></p>
           <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? '　（5 回合未分胜负）' : ''}</p>
         </div>
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
