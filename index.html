@@ -14808,9 +14808,14 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
   const T_LUNGE = 300, T_GAP = 240;
-  /* 伤害随等级成长系数：0 = 严格按规则（伤害与等级无关）
-     改成 1/25 就是每级 +4%，可显著减少高等级平局（详见「对战平衡测试.txt」） */
-  const DAMAGE_LV_GROWTH = 1 / 25;   // 每级 +4% 伤害：高等级不再大量打平
+  const DAMAGE_LV_GROWTH = 1 / 25;
+  const DEFENSE_LIMIT = 200;
+  const DEFENSE_CURVE = 200;
+  function defenseMultiplier(defense){
+    const points = Math.max(0, Math.min(defense, DEFENSE_LIMIT));
+    return DEFENSE_CURVE / (DEFENSE_CURVE + points);
+  }
+  const defensePercent = defense => `${Math.round((1 - defenseMultiplier(defense)) * 1000) / 10}%`;
   const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e){ return false; } })();
   const BOT_NAMES = ['小林', '阿彻', '红莲', '青岚', '沙罗', '白露', '苍真', '小满', '游星', '千夜', '疾风', '月见', '铁心', '远野', '霜见', '长风'];
 
@@ -15211,7 +15216,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         </div>
       </div>
       <div class="po-stats">${statBars(c)}</div>
-      <div class="po-muted" style="margin-top:8px">出手使用${isPhysical(c) ? '攻击' : '特攻'} ${atkOf(c)}，受到攻击时由防御 ${c.stats[2]} 或特防 ${c.stats[4]} 抵挡。</div>
+      <div class="po-muted" style="margin-top:8px">出手使用${isPhysical(c) ? '攻击' : '特攻'} ${atkOf(c)}。物理减伤 ${defensePercent(c.stats[2])} · 特殊减伤 ${defensePercent(c.stats[4])}。</div>
     </div>`;
   }
 
@@ -15474,7 +15479,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         const def = physical ? d.stats[2] : d.stats[4];
         const mult = effectiveness(a.types, d.types);
         const lvGrow = 1 + (DAMAGE_LV_GROWTH ? (act.side === 'me' ? myLevel : foeLevel) * DAMAGE_LV_GROWTH : 0);
-        const dmg = Math.max(0, Math.floor(Math.max(0, atk - def) * mult * lvGrow));
+        const dmg = mult > 0 && atk > 0 ? Math.max(1, Math.floor(atk * mult * lvGrow * defenseMultiplier(def))) : 0;
         if (act.side === 'me') foeHp = Math.max(0, foeHp - dmg);
         else meHp = Math.max(0, meHp - dmg);
         events.push({round, side: act.side, i: act.i, di, atkName: a.name, defName: d.name,
@@ -15545,7 +15550,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
       <div class="po-rule">
         <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
-        对方用「防御 / 特防」抵挡，<b>防御 ≥ 攻击则不掉血</b>，否则扣「攻击 − 防御」再乘属性克制倍率。
+        防御降低物理伤害，特防降低特殊伤害。减伤收益递减，<b>${DEFENSE_LIMIT} 点达到 ${defensePercent(DEFENSE_LIMIT)} 减伤上限</b>。
+        伤害还会乘属性克制和等级倍率。属性免疫时无效，其余命中至少造成 1 点伤害。
         <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
         <br>对战奖励 · 胜 ${BATTLE_PACKS.win} 包、平 ${BATTLE_PACKS.draw} 包、负 ${BATTLE_PACKS.lose} 包基础包。
         ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手。'}
@@ -15672,6 +15678,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       line.className = mine ? 'me' : 'foe';
       const eff = effLabel(ev.mult);
       line.innerHTML = `<span class="rd">R${ev.round}</span><b>${ev.atkName}</b> 用${ev.physical ? '攻击' : '特攻'} ${ev.atk} 打 <b>${ev.defName}</b> 的${ev.physical ? '防御' : '特防'} ${ev.def}` +
+        (ev.mult > 0 ? `<span class="po-muted"> · 减伤 ${defensePercent(ev.def)}</span>` : '') +
         (eff ? `<span class="eff ${effClass(ev.mult)}">${eff} ×${ev.mult}</span>` : '') +
         (ev.dmg > 0 ? `　<span style="color:${mine ? '#2f9e63' : '#c0392b'};font-weight:800">-${ev.dmg}</span>`
                     : '　<span class="po-muted">无伤害</span>');
@@ -15744,7 +15751,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
             hpBox[mine ? 'foe' : 'me'].classList.add('shake');
             setTimeout(() => hpBox[mine ? 'foe' : 'me'].classList.remove('shake'), 320);
           } else {
-            floatText(dst, ev.mult === 0 ? '无效' : '格挡', '#7d7282');
+            floatText(dst, ev.mult === 0 ? '无效' : '无伤害', '#7d7282');
           }
         }
         if (src) src.classList.remove('turn');
