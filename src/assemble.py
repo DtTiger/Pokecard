@@ -108,6 +108,53 @@ html = html.replace(i18n_skip_old, i18n_skip_new, 1)
 i18n_attr_old = 'function trAttrs(el){\n  for(const a of I18N_ATTRS){'
 assert html.count(i18n_attr_old) == 1, 'i18n attrs anchor not unique'
 html = html.replace(i18n_attr_old, "function trAttrs(el){\n  if(el.closest?.('.notr'))return;\n  for(const a of I18N_ATTRS){", 1)
+# 字体：不再内嵌两套 woff（各约 800KB base64），直接用系统字，省掉 1.2MB 压缩体积
+SYSTEM_STACK = 'system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif'
+font_faces = re.findall(r'@font-face\{font-family:Archive;[^}]*\}', html)
+assert len(font_faces) == 2, f'expected 2 embedded fonts, got {len(font_faces)}'
+for face in font_faces:
+    html = html.replace(face, '', 1)
+html = re.sub(r'Archive(?!s)', SYSTEM_STACK, html)
+html = html.replace(',sans-serif,sans-serif', ',sans-serif')
+# 语言：只保留 简体中文 / 繁體中文 / English，其余 14 种词典连同愿望文案整段删掉
+dropped = []
+lines = html.split('\n')
+kept = []
+i = 0
+while i < len(lines):
+    body = lines[i].rstrip('\r')
+    m = re.match(r"^I18N\['([\w-]+)'\]=\{ready:true,", body)
+    if m and m.group(1) not in ('en', 'zh-Hant'):
+        code = m.group(1)
+        i += 1
+        while i < len(lines) and not lines[i].rstrip('\r').endswith('}};'):
+            i += 1
+        if i < len(lines):
+            i += 1
+        if i < len(lines) and re.match(r"^i18nWishes\('%s'," % re.escape(code), lines[i].rstrip('\r')):
+            i += 1
+        dropped.append(code)
+        continue
+    kept.append(lines[i])
+    i += 1
+html = '\n'.join(kept)
+# 有些循环会给所有语言写文案（I18N[lang].words[...]），被删掉的语言用一个惰性空词典兜住
+i18n_decl = 'const I18N={}; // lang -> {words:{zh:text}, pats:{id:template}}'
+assert html.count(i18n_decl) == 1, 'I18N decl anchor not unique'
+html = html.replace(i18n_decl,
+    'const I18N=new Proxy({}, {get(t, k){ if (k in t) return t[k]; '
+    'const stub = {ready:false, words:{}, pats:{}}; t[k] = stub; return stub; }});', 1)
+# 已删掉的语言还会有 if(I18N["xx"])Object.assign(...) 这类补丁块，一并清掉
+stale = [ln for ln in html.split('\n')
+         if re.match(r'if\(I18N\["([\w-]+)"\]\)Object\.assign', ln)
+         and re.match(r'if\(I18N\["([\w-]+)"\]', ln).group(1) not in ('en', 'zh', 'zh-Hant')]
+for ln in stale:
+    html = html.replace(ln, '', 1)
+print('stale i18n patches removed:', len(stale))
+lan_lines = [ln for ln in html.split('\n') if ln.startswith('const LANGS=[')]
+assert len(lan_lines) == 1, 'LANGS anchor not unique'
+html = html.replace(lan_lines[0], "const LANGS=[['en','English'],['zh','简体中文'],['zh-Hant','繁體中文']];", 1)
+print('dropped langs:', ', '.join(dropped))
 pack_anchor = 'const PACK_KINDS={'
 assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
 html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)
@@ -117,5 +164,61 @@ html = html.replace(anchor, data_js + logic + '\n' + anchor)
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, 'w', encoding='utf-8').write(html)
+
+# Service Worker：把首页与卡图缓存到本地，第二次打开秒开（版本号取内容指纹，构建一变就换缓存）
+import hashlib
+build_id = hashlib.sha1(html.encode('utf-8')).hexdigest()[:8]
+sw = """/* Pokecard 离线缓存 —— 由 assemble.py 生成，请勿手改 */
+const CACHE = 'pokecard-%s';
+const CORE = ['./', './index.html'];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {})
+    .then(() => self.skipWaiting()));
+});
+self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  if (req.mode === 'navigate') {
+    // 页面：直接给本地副本；半小时内不重复拉整页，过期了再在后台悄悄更新
+    e.respondWith((async () => {
+      const cached = await caches.match('./index.html');
+      if (!cached) {
+        const res = await fetch(req);
+        if (res && res.ok) caches.open(CACHE).then(c => c.put('./index.html', res.clone()));
+        return res;
+      }
+      const stamp = await caches.match('./__stamp');
+      const last = stamp ? Number(await stamp.text()) : 0;
+      if (Date.now() - last > 30 * 60 * 1000) {
+        caches.open(CACHE).then(async c => {
+          await c.put('./__stamp', new Response(String(Date.now())));
+          const res = await fetch(req).catch(() => null);
+          if (res && res.ok) await c.put('./index.html', res.clone());
+        });
+      }
+      return cached;
+    })());
+    return;
+  }
+  // 卡图 / 脚本：缓存优先，拿到的新的就存下来
+  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+    if (res && res.ok && (res.type === 'basic' || res.type === 'default')) {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(req, copy));
+    }
+    return res;
+  })));
+});
+""" % build_id
+open(os.path.join(REPO, 'sw.js'), 'w', encoding='utf-8').write(sw)
+print('service worker:', 'sw.js', 'cache', 'pokecard-' + build_id)
 print('written', OUT, round(os.path.getsize(OUT) / 1048576, 2), 'MB')
 print('mon', len(mon), 'vers', len(vers), 'rosters', len(rosters))

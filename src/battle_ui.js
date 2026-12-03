@@ -15,8 +15,12 @@
   /* 上阵限制：三只宝可梦的种族值总和不超过 1500（不再限制 UR 只数） */
   const TEAM_BST_LIMIT = 1500;
   const BST_HINT = `阵容种族值总和不能超过 ${TEAM_BST_LIMIT}`;
-  /* 对战结算：20% 概率额外掉 1 个特殊卡包（属性球 / 究极球，不含大师球） */
-  const SPECIAL_RATE = .2;
+  /* 对战结算：50% 概率额外掉 1 个特殊卡包（属性球 / 究极球，不含大师球） */
+  const SPECIAL_RATE = .5;
+  /* 每日前 5 场：每场结算额外送 1 包，高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张 */
+  const DAILY_BATTLES = 5;
+  const DAILY_MASTER_CAP = 1;
+  const DAILY_ODDS = [[90, 'ultra:1'], [9, 'beast:1'], [1, 'master:1']];
   const SPECIAL_POOL = Object.keys(PACK_CONF).filter(key => {
     const conf = PACK_CONF[key];
     return conf && conf.weights && conf.ball !== 'master' && !['base', 'poke', 'great', 'ultra'].includes(key);
@@ -107,11 +111,35 @@
       lineup,
       lineupInitialized: raw.lineupInitialized === true,
       board: Array.isArray(raw.board) ? raw.board.slice(0, 50) : [],
-      history: Array.isArray(raw.history) ? raw.history.slice(-20) : []
+      history: Array.isArray(raw.history) ? raw.history.slice(-20) : [],
+      daily: raw.daily && typeof raw.daily === 'object'
+        ? {day: String(raw.daily.day || ''), battles: Number(raw.daily.battles) || 0, masters: Number(raw.daily.masters) || 0}
+        : {day: '', battles: 0, masters: 0}
     };
   }
   let pvp = loadPvp();
   const savePvp = () => { try { localStorage.setItem(PVP_KEY, JSON.stringify(pvp)); } catch (e){} };
+
+  /* ---------------- 每日对战奖励 ---------------- */
+  const dailyKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  function dailyState(){
+    const today = dailyKey();
+    if (!pvp.daily || pvp.daily.day !== today){
+      pvp.daily = {day: today, battles: 0, masters: 0};
+    }
+    return pvp.daily;
+  }
+  function rollDailyPack(){
+    const st = dailyState();
+    if (st.battles >= DAILY_BATTLES) return null;
+    let roll = Math.random() * 100, key = DAILY_ODDS[DAILY_ODDS.length - 1][1];
+    for (const [w, k] of DAILY_ODDS){ if ((roll -= w) < 0){ key = k; break; } }
+    // 大师球每天只有 1 张，撞上限就降级成究极球
+    if (key === 'master:1' && st.masters >= DAILY_MASTER_CAP) key = 'beast:1';
+    if (key === 'master:1') st.masters += 1;
+    st.battles += 1;
+    return key;
+  }
 
   /* ---------------- 名称校验 ---------------- */
   const NAME_BLOCK = [
@@ -335,8 +363,8 @@
     .mt-skip{margin-top:10px}
 
     /* ---------- 对战奖励（一条显示） ---------- */
-    .po-reward{position:relative;display:flex;align-items:center;gap:6px;margin-top:12px;
-      padding:9px 11px;border-radius:13px;overflow:hidden;border:1px solid #e0b35e;
+    .po-reward{position:relative;display:flex;align-items:center;gap:5px;margin-top:12px;
+      padding:9px 10px;border-radius:13px;overflow:hidden;border:1px solid #e0b35e;
       background:linear-gradient(120deg,#fffaf0,#fdf0d2 46%,#f8e3b6);
       box-shadow:0 14px 26px -22px #a7772f,inset 0 1px 0 #fff}
     .po-reward:before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
@@ -349,9 +377,9 @@
     .po-reward .rw-title{position:relative;flex:none;font-size:11.5px;font-weight:900;letter-spacing:.02em;color:#8a5a12}
     .po-reward .rw-tag{position:relative;flex:none;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:7px;
       background:#8a5a12;color:#ffeec2}
-    .po-reward .rw-line{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:4px;
-      font-size:10.5px;font-weight:800;color:#5c4525}
-    .po-reward .rw-cell{padding:1px 5px;border-radius:7px;background:#ffffffb0;border:1px solid #e0b35e40;color:#6b5124;white-space:nowrap}
+    .po-reward .rw-line{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:3px;
+      font-size:10px;font-weight:800;color:#5c4525}
+    .po-reward .rw-cell{padding:1px 4px;border-radius:7px;background:#ffffffb0;border:1px solid #e0b35e40;color:#6b5124;white-space:nowrap}
     .po-reward .rw-cell.hit{background:#ffeec4;border-color:#d8a03a;color:#8a3f00}
     .po-reward .rw-cell.miss{color:#a3957c;background:#ffffff70;border-style:dashed}
     .po-reward .rw-sep{font-style:normal;color:#c9a86c;flex:none}
@@ -887,24 +915,24 @@
     return rewardLine({
       title:'对战奖励',
       items:[
-        {text:`胜 ${BATTLE_PACKS.win} 包`, hit:true},
-        {text:`平 ${BATTLE_PACKS.draw} 包`},
-        {text:`负 ${BATTLE_PACKS.lose} 包`},
-        {text:`${specialRateText} 特殊卡包`, hit:true}
+        {text:`胜${BATTLE_PACKS.win}包`, hit:true},
+        {text:`平${BATTLE_PACKS.draw}包`},
+        {text:`负${BATTLE_PACKS.lose}包`},
+        {text:`${specialRateText}特殊包`, hit:true},
+        {text:`每日+1包`, hit:true}
       ],
-      note:`胜 ${WIN_PTS} / 平 ${DRAW_PTS} / 负 0 分；不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。`
+      note:`胜 ${WIN_PTS} / 平 ${DRAW_PTS} / 负 0 分；不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。每天前 ${DAILY_BATTLES} 场对战，每场再额外送 1 包：高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张。`
     });
   }
-  function resultRewardLine(result, pts, packs, special){
-    return rewardLine({
-      title:'本场奖励',
-      items:[
-        {text:`基础包 ×${packs}`, hit:true},
-        {text:`积分 +${pts}`, hit: pts > 0},
-        special ? {text:`✦ ${packNameOf(special)} ×1`, hit:true} : {text:'特殊卡包未掉落', miss:true}
-      ],
-      luck: !!special
-    });
+  function resultRewardLine(result, pts, packs, special, dailyPack){
+    const items = [
+      {text:`基础包×${packs}`, hit:true},
+      {text:`积分+${pts}`, hit: pts > 0}
+    ];
+    if (special) items.push({text:`✦${packNameOf(special)}`, hit:true});
+    if (dailyPack) items.push({text:`每日+${packNameOf(dailyPack)}`, hit:true});
+    else if (dailyState().battles >= DAILY_BATTLES) items.push({text:`今日场次已领完`, miss:true});
+    return rewardLine({ title:'本场奖励', items, luck: !!special || !!dailyPack });
   }
 
   function buildEntry(){
@@ -921,7 +949,7 @@
       <div class="po-card">
         <div class="po-row" style="justify-content:space-between">
           <b style="font-size:13px">${nameOf()} · Lv.${lv}</b>
-          <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负</span>
+          <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负｜今日奖励 ${Math.max(0, DAILY_BATTLES - dailyState().battles)}/${DAILY_BATTLES}</span>
         </div>
         <div class="po-hp"><i style="width:100%"></i></div>
         <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>${hpBonus ? ` · 强化 +${hpBonus}` : ''}</div>
@@ -938,6 +966,7 @@
           受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
           属性免疫时无效，其余命中至少造成 1 点伤害。
           <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
+          每天前 ${DAILY_BATTLES} 场对战每场额外送 1 包（高级球 90% / 究极球 9% / 大师球 1%），大师球每天最多 1 张。
           ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手，奖励照常结算。'}
         </div>
       </details>
@@ -1183,12 +1212,14 @@
     save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
     const special = rollSpecialPack();
     if (special) save.packs[special] = (save.packs[special] ?? 0) + 1;
+    const dailyPack = rollDailyPack();                       // 每日前 5 场：额外 1 包
+    if (dailyPack) save.packs[dailyPack] = (save.packs[dailyPack] ?? 0) + 1;
     storeSave();
     pvp.points += pts;
     if (res.result === 'win') pvp.wins++;
     else if (res.result === 'draw') pvp.draws++;
     else pvp.losses++;
-    pvp.history.push({r: res.result, pts, at: Date.now(), special: special || undefined});
+    pvp.history.push({r: res.result, pts, at: Date.now(), special: special || undefined, daily: dailyPack || undefined});
     pvp.history = pvp.history.slice(-20);
     if (foe && !foe.bot) rememberFoe(foe);
     savePvp();
@@ -1203,7 +1234,7 @@
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
           <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? `　（${MAX_ROUND} 回合未分胜负）` : ''}</p>
         </div>
-        ${resultRewardLine(res.result, pts, packs, special)}
+        ${resultRewardLine(res.result, pts, packs, special, dailyPack)}
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
         <div class="po-actions">
           <button type="button" class="po-btn" id="poAgain">再来一局</button>

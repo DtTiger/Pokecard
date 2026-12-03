@@ -803,6 +803,13 @@
     return 'beast:1';
   };
 
+  /* ---------- 语言：只保留 简体 / 繁体 / English，检测到其它语言一律回落中文 ---------- */
+  const PK_LANGS = new Set(['zh', 'zh-Hant', 'en']);
+  const _setLang = setLang;
+  setLang = function(code, save){
+    return _setLang(PK_LANGS.has(code) ? code : 'zh', save);
+  };
+
   /* ---------- 成就系统：彻底移除（含横幅 / 入口 / 页面 / 经验气泡） ---------- */
   function killAchievements(){
     checkTrophies = function(){ return null; };
@@ -988,13 +995,12 @@
      一次开多包时自动点「下一张」；卡面入场动画压到 0.34s，
      普通卡停 0.4 秒、SSR / UR 停 1.4 秒（也可以自己点提前过），最后一张翻完就停。 */
   const AUTO_FLIP_GAP = 320;          // 普通卡停留
-  const AUTO_FLIP_RARE = 1400;        // SSR / UR 停留
-  const AUTO_REVEAL_CAP = 520;        // 自动模式最多等这么久的揭示动画
-  const AUTO_REVEAL_CAP_RARE = 1300;
+  const AUTO_FLIP_RARE_PAUSE = 3000;  // 下一张是 SSR / UR 时，先停这么久留出手动点击的机会
+  const AUTO_REVEAL_CAP = 520;        // 普通卡最多等这么久的揭示动画（SSR / UR 原速播完，不截断）
   let autoFlipOn = false, autoFlipDue = 0, autoFlipSeen = false, autoCardAt = 0;
   function autoFlipStop(){
     autoFlipOn = false; autoFlipDue = 0; autoFlipSeen = false;
-    try { cardStage.classList.remove('auto-flip'); } catch (e){}
+    try { document.body.classList.remove('auto-flip'); } catch (e){}
   }
   const _finishPack = finishPack;
   finishPack = function(batch){
@@ -1002,7 +1008,7 @@
     if (ok){
       autoFlipOn = !!(batch && ((batch.count ?? 0) > 1 || (batch.packs?.length ?? 0) > 1));
       autoFlipDue = 0; autoFlipSeen = false; autoCardAt = performance.now();
-      try { cardStage.classList.toggle('auto-flip', autoFlipOn); } catch (e){}
+      try { document.body.classList.toggle('auto-flip', autoFlipOn); } catch (e){}
     }
     return ok;
   };
@@ -1025,15 +1031,21 @@
     // 队列空 = 已经是最后一张，把「下一包」留给玩家自己按
     if (!revealQueue.length){ autoFlipStop(); return; }
     const tier = viewed ? (viewed.tier || 0) : 0;
+    const nextTier = revealQueue.length ? (revealQueue[0].tier || 0) : -1;
     const now = performance.now();
-    // 揭示动画不再按稀有度慢慢播，最多等一小会儿就允许翻下一张
+    // 当前是 SSR / UR：原版动画一秒不剪，等它自己播完（按钮恢复可点）再继续
     if (ctaRow.classList.contains('waiting')){
-      const cap = tier >= 3 ? AUTO_REVEAL_CAP_RARE : AUTO_REVEAL_CAP;
-      if (now - autoCardAt < cap) return;
+      if (tier >= 3) return;
+      // 普通卡：最多等 0.52 秒就放行，保持快速连翻
+      if (now - autoCardAt < AUTO_REVEAL_CAP) return;
       ctaRow.classList.remove('waiting');
     }
     if (!canAdvanceResult()){ autoFlipDue = 0; return; }
-    if (!autoFlipDue){ autoFlipDue = now + (tier >= 3 ? AUTO_FLIP_RARE : AUTO_FLIP_GAP); return; }
+    if (!autoFlipDue){
+      // 下一张是 SSR / UR：先停 3 秒，这段时间随时可以自己点；没点就继续自动翻
+      autoFlipDue = now + (nextTier >= 3 ? AUTO_FLIP_RARE_PAUSE : AUTO_FLIP_GAP);
+      return;
+    }
     if (now >= autoFlipDue){ autoFlipDue = 0; advanceResult(); }
   }
   try { setInterval(autoFlipTick, 160); } catch (e){}
@@ -1219,11 +1231,10 @@
       .po-gift.done .pg-dot{display:none}
       .po-gift.pop{animation:pg-pop .5s ease}
       /* 批量自动翻卡时，卡面入场动画压到 0.34s，跟着自动节奏走 */
-      #cardStage.auto-flip .card.reveal-0 .card-body,
-      #cardStage.auto-flip .card.reveal-1 .card-body,
-      #cardStage.auto-flip .card.reveal-2 .card-body,
-      #cardStage.auto-flip .card.reveal-3 .card-body,
-      #cardStage.auto-flip .card.reveal-4 .card-body{animation-duration:.34s!important}
+      body.auto-flip .card.reveal-0 .card-body,
+      body.auto-flip .card.reveal-1 .card-body,
+      body.auto-flip .card.reveal-2 .card-body{animation-duration:.34s!important}
+      /* SSR / UR 的入场与庆祝动画保持原速，不做加速 */
       @keyframes pg-pop{0%{transform:scale(1)}38%{transform:scale(1.14)}100%{transform:scale(1)}}
     `;
     document.head.appendChild(st);
@@ -1269,6 +1280,23 @@
       .po-dc .po-dc-src a{color:#8a5a1c;font-weight:800;text-decoration:none;border-bottom:1px dashed #c08a2a}
     `;
     document.head.appendChild(st);
+  } catch (e){}
+
+  /* ---------- 离线缓存：首页 + 卡图存本地，第二次打开秒开 ---------- */
+  try {
+    if (location.protocol.indexOf('http') === 0 && 'serviceWorker' in navigator){
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        // 新版本装好后，如果已有旧页面在跑，静默刷新一次拿新内容（只刷一次，避免循环）
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          try {
+            if (sessionStorage.getItem('pk-sw-reloaded') === '1') return;
+            sessionStorage.setItem('pk-sw-reloaded', '1');
+            location.reload();
+          } catch (e){}
+        });
+        if (reg.waiting) reg.waiting.postMessage('skip');
+      }).catch(() => {});
+    }
   } catch (e){}
 
   /*__BATTLE_UI__*/
