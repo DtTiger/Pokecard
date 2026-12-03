@@ -161,6 +161,32 @@ lan_lines = [ln for ln in html.split('\n') if ln.startswith('const LANGS=[')]
 assert len(lan_lines) == 1, 'LANGS anchor not unique'
 html = html.replace(lan_lines[0], "const LANGS=[['en','English'],['zh','简体中文'],['zh-Hant','繁體中文']];", 1)
 print('dropped langs:', ', '.join(dropped))
+# 等级存档多存两个字段：累计经验 expTotal、已发宝箱计数 chestsGiven（等级压缩要用）
+lvl_old = "{lv:raw.level.lv,charge:raw.level.charge,tints:"
+assert html.count(lvl_old) == 1, 'level save anchor not unique'
+html = html.replace(lvl_old,
+    "{lv:raw.level.lv,charge:raw.level.charge,"
+    "expTotal:Number.isFinite(raw.level.expTotal)&&raw.level.expTotal>=0?raw.level.expTotal:undefined,"
+    "chestsGiven:Number.isFinite(raw.level.chestsGiven)&&raw.level.chestsGiven>=0?raw.level.chestsGiven:undefined,tints:", 1)
+# 免费货架（究极卡包）改经验制：给 goldTaken 留一个可替换的钩子，进度文案交给补丁层渲染
+gold_taken_old = 'const goldTaken=m=>save.level.lv<goldNeed(m);'
+assert html.count(gold_taken_old) == 1, 'goldTaken anchor not unique'
+html = html.replace(gold_taken_old,
+    'const goldTaken=m=>(window.__pkGoldTaken?window.__pkGoldTaken(m):save.level.lv<goldNeed(m));', 1)
+timer_old = '${goldNeed(state)}级可免费领取'
+assert html.count(timer_old) == 1, 'free timer anchor not unique'
+html = html.replace(timer_old,
+    '${window.__pkExpNeed?window.__pkExpNeed(state):goldNeed(state)+\'级可免费领取\'}', 1)
+timer_old2 = "byId('freeTimer').textContent=goldNeed(state)+'级可免费领取';"
+assert html.count(timer_old2) == 1, 'free timer anchor2 not unique'
+html = html.replace(timer_old2,
+    "byId('freeTimer').textContent=window.__pkExpNeed?window.__pkExpNeed(state):goldNeed(state)+'级可免费领取';", 1)
+# 存档里加上经验进度字段
+html = html.replace("goldClaimLevel:0,baseAt:0}", "goldClaimLevel:0,goldClaimExp:0,baseAt:0}", 1)
+old_market_field = "goldClaimLevel:readGoldClaimLevel(rm),baseAt:"
+assert html.count(old_market_field) == 1, 'market load anchor not unique'
+html = html.replace(old_market_field,
+    "goldClaimLevel:readGoldClaimLevel(rm),goldClaimExp:Number.isFinite(rm.goldClaimExp)&&rm.goldClaimExp>=0?rm.goldClaimExp:0,baseAt:", 1)
 pack_anchor = 'const PACK_KINDS={'
 assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
 html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)
@@ -185,6 +211,13 @@ bundle_path = Path('assets') / f'game.{build_id}.js'
 bundle = Path(REPO) / bundle_path
 bundle.parent.mkdir(exist_ok=True)
 bundle.write_bytes(game)
+# 清掉旧版本的包（只保留本次构建产物，避免仓库里堆满 3MB 的旧游戏脚本）
+for old in bundle.parent.glob('game.*.js'):
+    if old.name != bundle.name:
+        try:
+            old.unlink()
+        except OSError:
+            pass
 integrity = 'sha384-' + base64.b64encode(hashlib.sha384(game).digest()).decode('ascii')
 boot = boot.replace('__POKECARD_ASSETS__', json.dumps({
     'path': bundle_path.as_posix(), 'mirror': cdn_url, 'integrity': integrity,

@@ -15,3 +15,6 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# 本地临时测试目录
+.tmp/

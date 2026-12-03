@@ -8196,10 +8196,10 @@ function load(){
     if(raw.baseLimited!==true)packs['base:1']=BASE_START; // the basic pack used to be endless: every player starts the limited version with ten
     const currentPack=validPackKey(raw.currentPack)&&packs[raw.currentPack]?raw.currentPack:(Object.keys(packs)[0]??'base:1');
     const rm=raw.market,str=v=>typeof v==='string'?v.slice(0,24):'';
-    const market=rm&&Array.isArray(rm.offers)&&rm.offers.length===6&&rm.offers.every(validPackKey)?{slot:str(rm.slot),offers:rm.offers.slice(),claimed:Array.isArray(rm.claimed)?rm.claimed.filter(i=>Number.isInteger(i)&&i>=0&&i<6):[],goldClaimLevel:readGoldClaimLevel(rm),baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0}:null;
+    const market=rm&&Array.isArray(rm.offers)&&rm.offers.length===6&&rm.offers.every(validPackKey)?{slot:str(rm.slot),offers:rm.offers.slice(),claimed:Array.isArray(rm.claimed)?rm.claimed.filter(i=>Number.isInteger(i)&&i>=0&&i<6):[],goldClaimLevel:readGoldClaimLevel(rm),goldClaimExp:Number.isFinite(rm.goldClaimExp)&&rm.goldClaimExp>=0?rm.goldClaimExp:0,baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0}:null;
     const rt=raw.trophy,cnt=v=>Number.isSafeInteger(v)&&v>=0?v:0,cmap=(o,max)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>k.length<12&&Number.isSafeInteger(v)&&v>=0&&v<max).slice(0,80));
     const trophy=rt&&typeof rt==='object'?{seen:cmap(rt.seen,20),n:rt.n&&typeof rt.n==='object'?cmap(rt.n,1e9):null,legacy:rt.n?undefined:{market:cnt(rt.market),gifts:cnt(rt.gifts),ads:cnt(rt.ads),streak:cnt(rt.streak)},kinds:Array.isArray(rt.kinds)?rt.kinds.filter(k=>typeof k==='string'&&!!PACK_KINDS[k]).slice(0,200):[],day:typeof rt.day==='string'?rt.day.slice(0,12):''}:null;
-    const level=raw.level&&Number.isSafeInteger(raw.level.lv)&&raw.level.lv>=1&&Number.isInteger(raw.level.charge)&&raw.level.charge>=0&&raw.level.charge<10?{lv:raw.level.lv,charge:raw.level.charge,tints:Array.isArray(raw.level.tints)?raw.level.tints.slice(0,raw.level.charge).map(t=>Math.max(0,Math.min(4,t|0))):[]}:{lv:1,charge:0,tints:[]};
+    const level=raw.level&&Number.isSafeInteger(raw.level.lv)&&raw.level.lv>=1&&Number.isInteger(raw.level.charge)&&raw.level.charge>=0&&raw.level.charge<10?{lv:raw.level.lv,charge:raw.level.charge,expTotal:Number.isFinite(raw.level.expTotal)&&raw.level.expTotal>=0?raw.level.expTotal:undefined,chestsGiven:Number.isFinite(raw.level.chestsGiven)&&raw.level.chestsGiven>=0?raw.level.chestsGiven:undefined,tints:Array.isArray(raw.level.tints)?raw.level.tints.slice(0,raw.level.charge).map(t=>Math.max(0,Math.min(4,t|0))):[]}:{lv:1,charge:0,tints:[]};
     const freeUsed=Array.isArray(raw.freeUsed)?raw.freeUsed.filter(k=>typeof k==='string'&&k.length<20).slice(0,20):[];
     const pastLives=Object.fromEntries(Object.entries(raw.pastLives??{}).filter(([key,name])=>present.has(key)&&typeof name==='string').map(([key,name])=>[key,name.slice(0,20)]));
     const nameOverrides=Object.fromEntries(Object.entries(raw.nameOverrides??{}).filter(([key,name])=>present.has(key)&&typeof name==='string').map(([key,name])=>[key,name.slice(0,20)]));
@@ -11382,7 +11382,7 @@ function restock(market){
 }
 function marketState(now=Date.now()){
   const slot=slotKey(now);
-  const m=save.market??={slot:'',offers:[],claimed:[],goldClaimLevel:0,baseAt:0};
+  const m=save.market??={slot:'',offers:[],claimed:[],goldClaimLevel:0,goldClaimExp:0,baseAt:0};
   if(m.slot!==slot||m.offers.length!==6){m.slot=slot;restock(m);storeSave();}
   return m;
 }
@@ -11400,7 +11400,7 @@ function goldNeed(m){
   if(last<500)return Math.min(500,250+50*(Math.floor((last-250)/50)+1));
   return 500+100*(Math.floor((last-500)/100)+1);
 }
-const goldTaken=m=>save.level.lv<goldNeed(m);
+const goldTaken=m=>(window.__pkGoldTaken?window.__pkGoldTaken(m):save.level.lv<goldNeed(m));
 // Five basic packs become available one minute after each claim.
 const BASE_PACK='base:1',BASE_OFFER_COUNT=5,BASE_CD=60*1000;
 const baseLeft=m=>Math.max(0,(m.baseAt??0)+BASE_CD-Date.now());
@@ -11437,7 +11437,7 @@ function renderMarket(state=marketState()){
   const gold=goldTaken(state),free=byId('marketFree'),grid=byId('marketGrid');
   free.querySelectorAll('canvas').forEach(unmountMiniPack);
   grid.querySelectorAll('canvas').forEach(unmountMiniPack);
-  free.innerHTML=`<div class="offer free famous-offer${gold?' locked':''}"><div class="offer-pack"><canvas data-mini="${MARKET_FREE}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${packKind(MARKET_FREE).name}</div><p class="market-timer free-timer" id="freeTimer">${goldNeed(state)}级可免费领取</p><button type="button" class="claim" data-free ${gold?'disabled':''}>${FREE_CLAIM_LABEL}</button></div></div>`;
+  free.innerHTML=`<div class="offer free famous-offer${gold?' locked':''}"><div class="offer-pack"><canvas data-mini="${MARKET_FREE}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${packKind(MARKET_FREE).name}</div><p class="market-timer free-timer" id="freeTimer">${window.__pkExpNeed?window.__pkExpNeed(state):goldNeed(state)+'级可免费领取'}</p><button type="button" class="claim" data-free ${gold?'disabled':''}>${FREE_CLAIM_LABEL}</button></div></div>`;
   mountMiniPack(free.querySelector('canvas'),MARKET_FREE,.4,-.05);
   renderBaseOffer();
   grid.dataset.slot=state.slot;
@@ -11463,7 +11463,7 @@ function claimGoldPack(button,state){
   storeSave();sfx('claim');trophyBump('market');
   const offer=animateMarketClaim(button,SHELF_TIER.gold);
   button.disabled=true;
-  byId('freeTimer').textContent=goldNeed(state)+'级可免费领取';
+  byId('freeTimer').textContent=window.__pkExpNeed?window.__pkExpNeed(state):goldNeed(state)+'级可免费领取';
   setTimeout(()=>{
     offer.classList.remove('claiming');
     const locked=goldTaken(state);
@@ -12299,7 +12299,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 (function(){
  try{
   const P = window.__POKE_PATCH__ || {};
-  const APP_BUILD = '2fb4e3eeb6d4c8c9';
+  const APP_BUILD = '83f6a06ffac27e34';
   const MON = P.mon || [];
   const VERS = P.vers || [];
   const ROSTER = P.roster || {};
@@ -12594,16 +12594,36 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   }
   loadPerson = key => pokemonFromKey(key);
 
+  /* 强化规则：抽到「同版本 + 同一种宝可梦」的重复卡时，从已有的同款里随机挑一张 +1
+     （性格不同也算同款；例如已有 5 只「红版超梦」，再抽到红版超梦就随机强化其中一只） */
+  const splitKey = key => {
+    const [id, code] = String(key).split(':').map(Number);
+    return {id: id || 0, vi: Math.floor((code || 0) / NAT_COUNT)};
+  };
   const collectOriginal = collectCard;
   collectCard = function(who, queue, received){
-    const first = collectOriginal(who, queue);
-    if (first || !received || !who.__mon) return first;
     const key = personKey(who);
-    const nextLevel = Math.min(MAX_ENHANCEMENT, enhancementLevel(save.enhancements[key]) + 1);
-    save.enhancements[key] = nextLevel;
-    const upgraded = pokemonFromKey(key, nextLevel);
-    who.attributes = upgraded.attributes;
-    who.__mon = upgraded.__mon;
+    const mine = splitKey(key);
+    // 抽之前就持有的「同版本 + 同一种宝可梦」（性格不同也算同款）
+    const pool = save.keys.filter(k => {
+      const p = splitKey(k);
+      return p.id === mine.id && p.vi === mine.vi;
+    });
+    const first = collectOriginal(who, queue);
+    if (!received || !who.__mon || !pool.length) return first;
+    const target = pool[Math.floor(Math.random() * pool.length)];
+    const nextLevel = Math.min(MAX_ENHANCEMENT, enhancementLevel(save.enhancements[target]) + 1);
+    save.enhancements[target] = nextLevel;
+    if (target === key){
+      const upgraded = pokemonFromKey(key, nextLevel);
+      who.attributes = upgraded.attributes;
+      who.__mon = upgraded.__mon;
+    } else {
+      try {
+        const p = loadPerson(target);
+        pokeToast(`强化 +${nextLevel}：${p.name}（${p.__mon.nature}）`);
+      } catch (e){}
+    }
     return first;
   };
 
@@ -12624,8 +12644,58 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     storeSave();
     return state;
   };
-  goldNeed = function(state){
-    return (Math.floor(readGoldClaimLevel(state) / 100) + 1) * 100;
+  /* 市场免费货架改成经验制：奖励就是 MARKET_FREE（黄金大师球 / goldFamous:1），
+     每 1000 点经验领 1 个，进度从 0 开始累积
+     expTotal 优先读存档里的累计经验，没有就按 等级×10 + 当前格 推出来 */
+  const CLAIM_EXP = 1000;
+  const expTotal = () => {
+    const L = (save && save.level) || {};
+    if (Number.isFinite(L.expTotal)) return Math.max(0, L.expTotal);
+    return Math.max(0, ((L.lv || 1) - 1) * 10 + (L.charge || 0));
+  };
+  const claimExp = state => (state && Number.isFinite(state.goldClaimExp) && state.goldClaimExp >= 0 ? state.goldClaimExp : 0);
+  goldNeed = function(state){ return claimExp(state) + CLAIM_EXP; };
+  window.__pkGoldTaken = state => expTotal() < goldNeed(state);
+  window.__pkExpNeed = state => {
+    const need = goldNeed(state), cur = expTotal();
+    return cur >= need ? '已达成 · 可免费领取' : `经验 ${cur} / ${need}`;
+  };
+  /* 进度条：文字 + 一条细条，跟着 renderMarket / 领取后刷新 */
+  function paintClaimBar(state){
+    const timer = byId('freeTimer');
+    if (!timer) return;
+    state = state || marketState();
+    const base = claimExp(state), need = goldNeed(state), cur = expTotal();
+    const span = Math.max(1, need - base);
+    const p = Math.max(0, Math.min(1, (cur - base) / span));
+    timer.innerHTML = `<span>${cur >= need ? '已达成 · 可免费领取' : `经验 ${cur} / ${need}`}</span>`
+      + `<i class="pk-claim-bar" style="--p:${p.toFixed(3)}" aria-hidden="true"></i>`;
+  }
+  const _renderMarket = renderMarket;
+  renderMarket = function(){
+    const out = _renderMarket.apply(this, arguments);
+    try { paintClaimBar(); } catch (e){}
+    return out;
+  };
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+      #freeTimer{display:flex;flex-direction:column;gap:4px}
+      #freeTimer .pk-claim-bar{display:block;height:4px;border-radius:3px;background:#ffffff26;position:relative;overflow:hidden}
+      #freeTimer .pk-claim-bar:after{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0) * 100%);
+        border-radius:3px;background:linear-gradient(90deg,#f0b83c,#ffe9a6);transition:width .3s}
+    `;
+    document.head.appendChild(st);
+  } catch (e){}
+  // 原版把「等级门槛」写回 goldClaimLevel，这里换成经验进度字段
+  const _claimGoldPack = claimGoldPack;
+  claimGoldPack = function(button, state){
+    const keep = state.goldClaimLevel;
+    _claimGoldPack(button, state);
+    state.goldClaimExp = Number.isFinite(state.goldClaimLevel) ? state.goldClaimLevel : claimExp(state) + CLAIM_EXP;
+    state.goldClaimLevel = keep;
+    storeSave();
+    try { paintClaimBar(state); } catch (e){}   // 原版用的是等级文案，这里改成经验进度
   };
 
   /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
@@ -13104,6 +13174,95 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   setLang = function(code, save){
     return _setLang(PK_LANGS.has(code) ? code : 'zh', save);
   };
+
+  /* ---------- 等级：累计经验制 + 压缩到 150 级 + 长条进度 ---------- */
+  const LV_MAX = 150;              // 压缩后的等级上限
+  const EX_CAP = 10780;            // 满级所需累计经验（旧 999 级约 9980，留 8% 余量）
+  const EX_POW = 0.6;              // 压缩指数：越大越"保低段"
+  const LEVEL_STEP_EXP = 10;       // 每 10 点经验 1 个宝箱（与改造前频率一致）
+  // 第 L 级从「round 结果正好等于 L」的第一点经验开始（用 L-0.5 对齐，避免四舍五入错位）
+  const expForLv = L => L <= 1 ? 0
+    : Math.ceil(EX_CAP * Math.pow(Math.min(LV_MAX, L - 0.5) / LV_MAX, 1 / EX_POW));
+  const lvForExp = E => Math.max(1, Math.min(LV_MAX, Math.round(LV_MAX * Math.pow(Math.max(0, E) / EX_CAP, EX_POW))));
+
+  function levelState(){
+    if (!save.level) save.level = {lv: 1, charge: 0, tints: []};
+    const L = save.level;
+    if (!Number.isFinite(L.expTotal)) L.expTotal = Math.max(0, ((L.lv || 1) - 1) * 10 + (L.charge || 0));
+    if (!Number.isFinite(L.chestsGiven)) L.chestsGiven = Math.floor(L.expTotal / LEVEL_STEP_EXP);
+    return L;
+  }
+  function levelProgress(){
+    const L = levelState();
+    const lv = Math.max(1, Math.min(LV_MAX, L.lv || 1));
+    const lo = expForLv(lv), hi = expForLv(Math.min(LV_MAX, lv + 1));
+    const need = Math.max(1, hi - lo);
+    const cur = Math.max(0, Math.min(need, L.expTotal - lo));
+    return {lv, lo, hi, need, cur, ratio: lv >= LV_MAX ? 1 : Math.max(0, Math.min(1, cur / need)), capped: lv >= LV_MAX};
+  }
+  function shareBar(){
+    let el = levelBar.querySelector('.pk-share');
+    if (!el){
+      el = document.createElement('i');
+      el.className = 'pk-share';
+      levelBar.appendChild(el);
+    }
+    return el;
+  }
+  function paintLevelLabel(){
+    const p = levelProgress();
+    const tail = p.capped ? '已满级' : `${p.cur} / ${p.need}`;
+    levelNum.innerHTML = `${p.lv} 级<small class="pk-exp-num">${tail}</small>`;
+    try { shareBar().style.setProperty('--p', (p.ratio * 100).toFixed(2) + '%'); } catch (e){}
+    levelBar.title = p.capped ? '已满级' : `经验 ${p.cur} / ${p.need}（下一级）`;
+  }
+  function syncLevel(tier){
+    const L = levelState();
+    const before = L.lv || 1;
+    L.lv = lvForExp(L.expTotal);                       // 压缩后的等级
+    const p = levelProgress();
+    L.charge = Math.min(9, Math.round(p.ratio * 10));
+    L.tints = Array(L.charge).fill(tier == null ? 0 : tier);
+    // 宝箱按经验发（每 10 点 1 个），保证压缩后产出节奏不变
+    const due = Math.floor(L.expTotal / LEVEL_STEP_EXP) - (L.chestsGiven || 0);
+    if (due > 0){ save.chests = (save.chests || 0) + due; L.chestsGiven = (L.chestsGiven || 0) + due; }
+    // 长条与存档同步（不再逐格播放，直接按比例填充）
+    levelShown.lv = L.lv;
+    levelShown.charge = L.charge;
+    levelShown.tints = L.tints.slice();
+    try { renderLevel(); } catch (e){}
+    if (L.lv > before){ try { levelUpFx(); } catch (e){} }
+  }
+  gainExp = function(tier){
+    const L = levelState();
+    L.expTotal += LEVEL_CHARGE[tier] ?? 0;
+    syncLevel(tier);
+    try { applyLevel(); } catch (e){}
+  };
+  addCharge = function(tiers){                    // 关掉原有的逐格气泡动画，直接结算 + 刷新长条
+    for (const tier of tiers) gainExp(tier);
+  };
+  const _renderLevel = renderLevel;
+  renderLevel = function(){
+    _renderLevel.apply(this, arguments);
+    try { paintLevelLabel(); } catch (e){}
+  };
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+      /* 十格隐掉，换成一条能丝滑推进的连续长条 */
+      .level-bar{position:relative!important;display:block!important;height:12px;border-radius:6px;
+        background:#221b2516;overflow:hidden;box-shadow:inset 0 0 0 1px #221b2514}
+      .level-bar>i{position:absolute;inset:0;opacity:0!important;transition:none!important}
+      .level-bar>.pk-share{opacity:1!important;width:var(--p,0%);background:linear-gradient(90deg,#3fa86a,#8fe07a 60%,#ffe9a6);
+        border-radius:6px;transition:width .45s cubic-bezier(.3,.9,.3,1);box-shadow:0 0 8px #8fe07a55}
+      .level-num{line-height:1.05}
+      .level-num .pk-exp-num{display:block;font-size:9px;font-weight:650;letter-spacing:.02em;opacity:.62;
+        font-variant-numeric:tabular-nums;transform:translateY(1px)}
+    `;
+    document.head.appendChild(st);
+  } catch (e){}
+  try { syncLevel(); storeSave(); } catch (e){}   // 旧档迁移（999 级 → 压缩后的等级）并立刻重绘
 
   /* ---------- 成就系统：彻底移除（含横幅 / 入口 / 页面 / 经验气泡） ---------- */
   function killAchievements(){
@@ -13631,9 +13790,6 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
   const T_LUNGE = 300, T_GAP = 240;
-  const LEVEL_ONE_HP = 165;
-  const HP_LOG_GAIN = 350;
-  const HP_LEVEL_SCALE = 25;
   const PROTECTION_LEVEL_CUTOFF = 50;
   const LEVEL_GAP_LIMIT = 50;
   const PROTECTION_SCALE = 1000;
@@ -13777,8 +13933,19 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
   const teamHpBonus = mons => mons.reduce((sum, card) => sum + (card.enhancement || 0), 0);
-  const baseHpFor = lv => Math.round(LEVEL_ONE_HP + HP_LOG_GAIN * Math.log1p(Math.max(0, lv - 1) / HP_LEVEL_SCALE));
-  const hpFor = (lv, mons = []) => baseHpFor(lv) + teamHpBonus(mons);
+  /* 血量 = 系数 × 上阵三只 HP 属性之和（HP 属性已含性格与强化）
+     · 1 ~ 200 级：系数 = 1 + 等级 × 2 / 150
+     · 200 级以上：系数 = 1 + 400 / 150 + (等级 - 200) / 1000
+       （200 级处连续，之后每级只 +0.001，避免高等级打不完） */
+  const HP_LEVEL_RATE = 2, HP_LEVEL_DIV = 150;
+  const HP_KNEE = 200;
+  const teamHpStat = mons => mons.reduce((sum, card) => sum + (card.stats ? card.stats[0] : 0), 0);
+  const hpScale = lv => {
+    const L = Math.max(1, lv);
+    if (L <= HP_KNEE) return 1 + L * HP_LEVEL_RATE / HP_LEVEL_DIV;
+    return 1 + (HP_KNEE * HP_LEVEL_RATE) / HP_LEVEL_DIV + (L - HP_KNEE) / 1000;
+  };
+  const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${name}</span>${enhancementBadge(c.enhancement)}</span>`;
   const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
@@ -14558,7 +14725,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
           <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负｜今日奖励 ${Math.max(0, DAILY_BATTLES - dailyState().battles)}/${DAILY_BATTLES}</span>
         </div>
         <div class="po-hp"><i style="width:100%"></i></div>
-        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>${hpBonus ? ` · 强化 +${hpBonus}` : ''}</div>
+        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>
+          <span style="opacity:.7">（三只 HP ${teamHpStat(mons)} × ${hpScale(lv).toFixed(2)}（等级 ${lv} 加成）${hpBonus ? ` · 含强化 +${hpBonus}` : ''}）</span></div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
         <div class="po-muted" style="margin-top:8px">种族值总和 <b style="color:${lineupBst() > TEAM_BST_LIMIT ? '#c0392b' : '#221b25'}">${lineupBst()}</b> / ${TEAM_BST_LIMIT}</div>
       </div>
@@ -14965,6 +15133,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         showBinder(); renderBinder();
       },
       draw(key){ return drawFromPack(key || 'master:1').person; },
+      collect(key){ const who = loadPerson(key); collectCard(who, [], true); return {key, enh: save.enhancements}; },
       thumb(key){ return packThumb(key); },
       tierCount(key, n){
         const out = [0,0,0,0,0];

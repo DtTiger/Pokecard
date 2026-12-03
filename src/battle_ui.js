@@ -31,9 +31,6 @@
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
   const T_LUNGE = 300, T_GAP = 240;
-  const LEVEL_ONE_HP = 165;
-  const HP_LOG_GAIN = 350;
-  const HP_LEVEL_SCALE = 25;
   const PROTECTION_LEVEL_CUTOFF = 50;
   const LEVEL_GAP_LIMIT = 50;
   const PROTECTION_SCALE = 1000;
@@ -177,8 +174,19 @@
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
   const teamHpBonus = mons => mons.reduce((sum, card) => sum + (card.enhancement || 0), 0);
-  const baseHpFor = lv => Math.round(LEVEL_ONE_HP + HP_LOG_GAIN * Math.log1p(Math.max(0, lv - 1) / HP_LEVEL_SCALE));
-  const hpFor = (lv, mons = []) => baseHpFor(lv) + teamHpBonus(mons);
+  /* 血量 = 系数 × 上阵三只 HP 属性之和（HP 属性已含性格与强化）
+     · 1 ~ 200 级：系数 = 1 + 等级 × 2 / 150
+     · 200 级以上：系数 = 1 + 400 / 150 + (等级 - 200) / 1000
+       （200 级处连续，之后每级只 +0.001，避免高等级打不完） */
+  const HP_LEVEL_RATE = 2, HP_LEVEL_DIV = 150;
+  const HP_KNEE = 200;
+  const teamHpStat = mons => mons.reduce((sum, card) => sum + (card.stats ? card.stats[0] : 0), 0);
+  const hpScale = lv => {
+    const L = Math.max(1, lv);
+    if (L <= HP_KNEE) return 1 + L * HP_LEVEL_RATE / HP_LEVEL_DIV;
+    return 1 + (HP_KNEE * HP_LEVEL_RATE) / HP_LEVEL_DIV + (L - HP_KNEE) / 1000;
+  };
+  const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${name}</span>${enhancementBadge(c.enhancement)}</span>`;
   const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
@@ -958,7 +966,8 @@
           <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负｜今日奖励 ${Math.max(0, DAILY_BATTLES - dailyState().battles)}/${DAILY_BATTLES}</span>
         </div>
         <div class="po-hp"><i style="width:100%"></i></div>
-        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>${hpBonus ? ` · 强化 +${hpBonus}` : ''}</div>
+        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>
+          <span style="opacity:.7">（三只 HP ${teamHpStat(mons)} × ${hpScale(lv).toFixed(2)}（等级 ${lv} 加成）${hpBonus ? ` · 含强化 +${hpBonus}` : ''}）</span></div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
         <div class="po-muted" style="margin-top:8px">种族值总和 <b style="color:${lineupBst() > TEAM_BST_LIMIT ? '#c0392b' : '#221b25'}">${lineupBst()}</b> / ${TEAM_BST_LIMIT}</div>
       </div>

@@ -1,5 +1,5 @@
 /* Pokecard 离线缓存 —— 由 assemble.py 生成，请勿手改 */
-const BUILD = '2fb4e3eeb6d4c8c9';
+const BUILD = '83f6a06ffac27e34';
 const PAGE_PREFIX = 'pokecard-page-';
 const PAGE_CACHE = PAGE_PREFIX + BUILD;
 const ART_CACHE = 'pokecard-assets-v2';
@@ -8,9 +8,9 @@ const INDEX = new URL('index.html', PAGE);
 const ART = new URL('art/', PAGE);
 const MIRROR = new URL("https://dttiger-pokecard-assets.pages.dev/");
 const SCRIPTS = 'pokecard-scripts-v1';
-const BUNDLE = "assets/game.2fb4e3eeb6d4c8c9.js";
+const BUNDLE = "assets/game.83f6a06ffac27e34.js";
 const BUNDLE_URL = new URL(BUNDLE, PAGE);
-const INTEGRITY = "sha384-jOYBirQvoJNMVL2eJS37Srwb1OsowO35Qvxw4MTreoiCcKOfP2a6sHrYBEg+Z3H9";
+const INTEGRITY = "sha384-sSmunmbwYwP/1AkGK1csLNItoCP7GyLsS4HL4OcKHH3BsCbu2FAi0sePHRJMZfsM";
 let retryMirrorAfter = 0;
 const isLegacy = name => /^pokecard-[a-f0-9]{8}$/.test(name);
 const isHome = url => url.origin === PAGE.origin &&
