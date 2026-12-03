@@ -12,6 +12,16 @@
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 7;
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
+  /* 上阵限制：阵容里最多 2 只 UR（UR = 种族值 600+） */
+  const UR_LIMIT = 2;
+  const UR_HINT = `阵容最多只能上阵 ${UR_LIMIT} 只 UR`;
+  const isUR = c => !!c && c.bst >= 600;
+  /* 对战结算：20% 概率额外掉 1 个特殊卡包（属性球 / 究极球，不含大师球） */
+  const SPECIAL_RATE = .2;
+  const SPECIAL_POOL = Object.keys(PACK_CONF).filter(key => {
+    const conf = PACK_CONF[key];
+    return conf && conf.weights && conf.ball !== 'master' && !['base', 'poke', 'great', 'ultra'].includes(key);
+  });
   const TEAM_SIZE = 3;
   const MATCH_TIMEOUT = 15000;
   const MATCH_START_DELAY = 2000;
@@ -317,6 +327,41 @@
     .mt-unit.hit-static{box-shadow:0 0 0 2px #c0392b70,0 6px 14px -12px #000}
     .mt-dmg.static{animation:none!important;opacity:1!important;transform:translate(-50%,0)!important}
     .mt-skip{margin-top:10px}
+
+    /* ---------- 对战奖励（高亮） ---------- */
+    .po-reward{position:relative;margin-top:12px;padding:11px 12px 12px;border-radius:14px;overflow:hidden;
+      border:1px solid #e0b35e;background:linear-gradient(150deg,#fffaf0,#fdf0d2 46%,#f8e3b6);
+      box-shadow:0 16px 28px -24px #a7772f,inset 0 1px 0 #fff}
+    .po-reward:before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+      background:linear-gradient(112deg,#fff0 34%,#ffffffb0 48%,#fff0 62%) -140% 0/260% 100% no-repeat;
+      animation:rw-sheen 4.8s ease-in-out infinite}
+    @keyframes rw-sheen{0%,55%{background-position:-140% 0}100%{background-position:170% 0}}
+    @media(prefers-reduced-motion:reduce){.po-reward:before{animation:none}}
+    .po-rw-head{position:relative;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:900;
+      letter-spacing:.1em;color:#8a5a12}
+    .po-rw-head .rw-mark{width:9px;height:9px;flex:none;transform:rotate(45deg);border-radius:2px;
+      background:linear-gradient(140deg,#f6d97a,#c08a2a)}
+    .po-rw-head .rw-tag{margin-left:auto;font-size:9.5px;font-weight:800;letter-spacing:.04em;padding:2px 8px;
+      border-radius:8px;background:#8a5a12;color:#ffeec2}
+    .po-rw-grid{position:relative;display:grid;gap:6px;margin-top:9px}
+    .po-rw-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:10px;
+      background:#ffffffc4;border:1px solid #e0b35e4d}
+    .po-rw-row .rw-art{width:24px;height:34px;object-fit:contain;flex:none;filter:drop-shadow(0 3px 3px #a7772f55)}
+    .po-rw-row .rw-dot{width:24px;height:8px;flex:none;border-radius:4px;background:linear-gradient(90deg,#c08a2a55,#c08a2a1a)}
+    .po-rw-row .rw-name{flex:1;min-width:0;font-size:11.5px;font-weight:800;color:#3c2d1a;
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .po-rw-row .rw-val{font-size:11.5px;font-weight:900;color:#8a5a12;font-variant-numeric:tabular-nums;
+      white-space:nowrap;flex:none}
+    .po-rw-row.hit{background:linear-gradient(100deg,#fff3cf,#ffe8ae);border-color:#d8a03a;
+      box-shadow:0 0 0 1px #d8a03a44,0 8px 16px -14px #a7772f}
+    .po-rw-row.hit .rw-val{color:#8a3f00}
+    .po-rw-row.miss{opacity:.7}
+    .po-rw-note{position:relative;margin:8px 0 0;font-size:10px;line-height:1.65;color:#8a7452;letter-spacing:.02em}
+    .po-luck{position:relative;margin:9px 0 0;padding:7px 10px;border-radius:10px;text-align:center;
+      font-size:11px;font-weight:900;letter-spacing:.08em;color:#3a2500;
+      background:linear-gradient(120deg,#f3d489,#fff3cf 40%,#f0cf8b 62%,#d8a95a);
+      box-shadow:0 10px 20px -16px #a7772f;animation:rw-pop .5s cubic-bezier(.2,.9,.3,1) 1 both}
+    @keyframes rw-pop{0%{opacity:0;transform:scale(.92)}60%{opacity:1;transform:scale(1.03)}100%{transform:scale(1)}}
     `;
     document.head.appendChild(st);
   } catch (e){}
@@ -329,6 +374,7 @@
     if (overlay) return overlay;
     overlay = document.createElement('div');
     overlay.id = 'pokeOverlay';
+    overlay.className = 'notr';
     overlay.hidden = true;
     overlay.innerHTML = '<div class="po-bar"><button type="button" data-close>返回</button><h2></h2><span style="width:46px"></span></div><div class="po-body"></div>';
     document.body.appendChild(overlay);
@@ -381,6 +427,8 @@
     return [...out];
   }
   const hasBattleTeam = () => ownedKeys(TEAM_SIZE).length === TEAM_SIZE;
+  const urInLineup = (exceptSlot = -1) => pvp.lineup.reduce((n, key, i) =>
+    (i !== exceptSlot && key && isUR(cardOf(key)) ? n + 1 : n), 0);
 
   function ensureLineup(){
     const owned = new Set(save.keys);
@@ -397,6 +445,17 @@
         const available = first.filter(k => !used.has(k));
         for (let i = 0; i < next.length; i++) if (!next[i]) next[i] = available.shift();
         initialized = true;
+      }
+    }
+    // UR 上限：超出的槽位换成还没上阵的同档以下卡片，实在没有就空出来
+    let urUsed = next.filter(k => k && isUR(cardOf(k))).length;
+    if (urUsed > UR_LIMIT){
+      for (let i = next.length - 1; i >= 0 && urUsed > UR_LIMIT; i--){
+        if (!next[i] || !isUR(cardOf(next[i]))) continue;
+        const swap = save.keys.find(k => !used.has(k) && !next.includes(k) && cardOf(k) && !isUR(cardOf(k)));
+        if (swap) used.add(swap);
+        next[i] = swap || '';
+        urUsed--;
       }
     }
     if (initialized !== pvp.lineupInitialized || next.some((k, i) => k !== pvp.lineup[i])){
@@ -469,7 +528,7 @@
         <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">出战阵容 · 3 个槽位</b>
           <span class="po-muted">默认上阵最初获得的 3 只</span></div>
         <div class="po-slots">${slots}</div>
-        <p class="po-hint">点槽位从已有的宝可梦里替换 · 改动自动保存</p>
+        <p class="po-hint">点槽位从已有的宝可梦里替换 · 改动自动保存 · <b>UR 上阵 ${urInLineup()} / ${UR_LIMIT}</b></p>
       </div>${detail}`;
 
     body.querySelectorAll('[data-slot]').forEach(btn => btn.addEventListener('click', ev => {
@@ -500,13 +559,17 @@
     const cur = pvp.lineup[slot];
     const q = (query || '').replace(/\D/g, '');
     const shown = q ? keys.filter(k => String(k).split(':')[0] === String(Number(q))) : keys;
+    const urUsed = urInLineup(slot);
     const rows = shown.slice(0, 300).map(k => {
       const c = cardOf(k);
       const used = pvp.lineup.includes(k) && k !== cur;
-      return `<button type="button" class="po-line" data-pick="${k}" ${used ? 'disabled style="opacity:.45"' : ''}>
+      const urFull = isUR(c) && urUsed >= UR_LIMIT;   // 其他槽位已经占了 UR 名额
+      const off = used || urFull;
+      const tagText = used ? '已在阵容中' : urFull ? `UR 已满 ${urUsed}/${UR_LIMIT}` : c.nature;
+      return `<button type="button" class="po-line" data-pick="${k}" ${off ? 'disabled style="opacity:.45"' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
-          <span class="po-row"><span class="name">${nameplate(c, `No.${String(c.id).padStart(4, '0')} ${c.name}`)}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${c.nature}</span></span>
+          <span class="po-row"><span class="name">${nameplate(c, `No.${String(c.id).padStart(4, '0')} ${c.name}`)}${k === cur ? '（当前）' : ''}</span><span class="po-muted">${tagText}</span></span>
           ${combatStats(c)}
         </span>
         <span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
@@ -519,6 +582,7 @@
       <div class="po-muted" style="margin-top:8px">${q
         ? `No.${String(Number(q)).padStart(4, '0')} 共 ${shown.length} 张（不同性格算不同卡）`
         : `已收集 ${keys.length} 张卡 · 按开包顺序倒序`}　放入第 ${slot + 1} 槽</div>
+      <div class="po-muted po-ur-note" style="margin-top:4px">其他槽位 UR ${urUsed} / ${UR_LIMIT}${urUsed >= UR_LIMIT ? '　·　名额已满，只能选非 UR' : ''}</div>
       ${shown.length ? `<div class="po-list">${rows}</div>` : '<p class="po-muted" style="margin-top:12px">没有匹配的卡。</p>'}`;
     const input = body.querySelector('#poPickNum');
     input.addEventListener('input', () => {
@@ -755,6 +819,55 @@
     </div>`;
   }
 
+  /* ---------------- 对战奖励面板 ---------------- */
+  const packNameOf = key => (PACK_CONF[String(key).split(':')[0]] || {}).name || '卡包';
+  function rollSpecialPack(){
+    if (!SPECIAL_POOL.length) return null;
+    return SPECIAL_POOL[Math.floor(Math.random() * SPECIAL_POOL.length)] + ':1';
+  }
+  function rewardRow(row){
+    return `<div class="po-rw-row${row.hit ? ' hit' : ''}${row.miss ? ' miss' : ''}">
+      ${row.key ? `<img class="rw-art" src="${packThumb(row.key)}" alt="">` : '<span class="rw-dot"></span>'}
+      <span class="rw-name">${row.name}</span><span class="rw-val">${row.value}</span></div>`;
+  }
+  function rewardCard(opt){
+    return `<div class="po-reward">
+      <div class="po-rw-head"><span class="rw-mark" aria-hidden="true"></span><b>${opt.title}</b>${opt.tag ? `<span class="rw-tag">${opt.tag}</span>` : ''}</div>
+      <div class="po-rw-grid">${opt.rows.map(rewardRow).join('')}</div>
+      ${opt.note ? `<p class="po-rw-note">${opt.note}</p>` : ''}
+      ${opt.luck ? `<p class="po-luck">${opt.luck}</p>` : ''}
+    </div>`;
+  }
+  const specialRateText = `${Math.round(SPECIAL_RATE * 100)}%`;
+  function entryRewardCard(){
+    const specialKey = SPECIAL_POOL[0] ? SPECIAL_POOL[0] + ':1' : null;
+    return rewardCard({
+      title:'对战奖励', tag:'每场结算',
+      rows:[
+        {key: BASE_PACK, name:'胜利', value:`基础包 ×${BATTLE_PACKS.win} · 积分 +${WIN_PTS}`, hit:true},
+        {key: BASE_PACK, name:'平局', value:`基础包 ×${BATTLE_PACKS.draw} · 积分 +${DRAW_PTS}`},
+        {key: BASE_PACK, name:'失败', value:`基础包 ×${BATTLE_PACKS.lose} · 积分 +0`},
+        {key: specialKey, name:'特殊卡包', value:`${specialRateText} 概率`, hit:true}
+      ],
+      note:`不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。`
+    });
+  }
+  function resultRewardCard(result, pts, packs, special){
+    const rows = [
+      {key: BASE_PACK, name:'基础包', value:`× ${packs}`, hit:true},
+      {name:'赛季积分', value:`+${pts}`, hit: pts > 0}
+    ];
+    if (special) rows.push({key: special, name:`特殊卡包 · ${packNameOf(special)}`, value:'× 1', hit:true});
+    else rows.push({name:'特殊卡包', value:'本场未掉落', miss:true});
+    return rewardCard({
+      title:'本场奖励',
+      tag: result === 'win' ? '胜利' : result === 'draw' ? '平局' : '失败',
+      rows,
+      note: special ? '' : `特殊卡包每场 ${specialRateText} 概率，这一场没有触发。`,
+      luck: special ? `${packNameOf(special)} 已放入我的卡包` : ''
+    });
+  }
+
   function buildEntry(){
     const mons = lineupCards();
     if (mons.length < TEAM_SIZE){
@@ -774,16 +887,17 @@
         <div class="po-hp"><i style="width:100%"></i></div>
         <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>${hpBonus ? ` · 强化 +${hpBonus}` : ''}</div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
+        <div class="po-muted" style="margin-top:8px">UR 上阵 ${mons.filter(isUR).length} / ${UR_LIMIT}　·　阵容最多 ${UR_LIMIT} 只 UR</div>
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
+      ${entryRewardCard()}
       <div class="po-rule">
         <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
         防御降低物理伤害，特防降低特殊伤害。减伤收益递减，<b>${DEFENSE_LIMIT} 点达到 ${defensePercent(DEFENSE_LIMIT)} 减伤上限</b>。
         受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
         属性免疫时无效，其余命中至少造成 1 点伤害。
         <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
-        <br>对战奖励 · 胜 ${BATTLE_PACKS.win} 包、平 ${BATTLE_PACKS.draw} 包、负 ${BATTLE_PACKS.lose} 包基础包。
-        ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手。'}
+        ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手，奖励照常结算。'}
       </div>
       <div class="po-actions">
         <button type="button" class="po-btn ghost" id="poToLineup">调整阵型</button>
@@ -797,7 +911,13 @@
   function startMatch(){
     cancelMatch();
     const mons = lineupCards();
-    if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
+    if (mons.length < TEAM_SIZE){
+      const owned = ownedKeys(), urOwned = owned.filter(k => isUR(cardOf(k))).length;
+      pokeToast(urOwned >= TEAM_SIZE && owned.length - urOwned < TEAM_SIZE - UR_LIMIT
+        ? `UR 最多上阵 ${UR_LIMIT} 只，还需要再收集 ${TEAM_SIZE - UR_LIMIT} 只非 UR 宝可梦` : TEAM_READY_HINT);
+      return;
+    }
+    if (mons.filter(isUR).length > UR_LIMIT){ pokeToast(UR_HINT + '，去阵型换一只'); return; }
     const level = lvOf();
     const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
     const payload = {level, lineup: mons.map(c => c.key), enhancements};
@@ -1023,19 +1143,19 @@
     const pts = res.result === 'win' ? WIN_PTS : res.result === 'draw' ? DRAW_PTS : 0;
     const packs = BATTLE_PACKS[res.result];
     save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
+    const special = rollSpecialPack();
+    if (special) save.packs[special] = (save.packs[special] ?? 0) + 1;
     storeSave();
     pvp.points += pts;
     if (res.result === 'win') pvp.wins++;
     else if (res.result === 'draw') pvp.draws++;
     else pvp.losses++;
-    pvp.history.push({r: res.result, pts, at: Date.now()});
+    pvp.history.push({r: res.result, pts, at: Date.now(), special: special || undefined});
     pvp.history = pvp.history.slice(-20);
     if (foe && !foe.bot) rememberFoe(foe);
     savePvp();
     reportScore();
-    if (screen === 'home'){
-      try { syncCurrentPack(); } catch (error){ console.warn('Battle reward inventory refresh failed', error); }
-    }
+    try { syncCurrentPack(); } catch (error){ console.warn('Battle reward inventory refresh failed', error); }
 
     const label = res.result === 'win' ? '胜利' : res.result === 'draw' ? '平局' : '失败';
     go('对战结果', () => {
@@ -1043,9 +1163,9 @@
         <div class="po-result ${res.result}">
           <b>${label}</b>
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
-          <p class="po-muted"><strong>获得基础包 × ${packs}</strong></p>
           <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? `　（${MAX_ROUND} 回合未分胜负）` : ''}</p>
         </div>
+        ${resultRewardCard(res.result, pts, packs, special)}
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
         <div class="po-actions">
           <button type="button" class="po-btn" id="poAgain">再来一局</button>
@@ -1053,6 +1173,7 @@
         </div>`;
       if (res.result === 'lose') body.querySelectorAll('.mt-unit.me').forEach(u => u.classList.add('down'));
       if (res.result === 'win') body.querySelectorAll('.mt-unit.foe').forEach(u => u.classList.add('down'));
+      if (special) pokeToast(`获得特殊卡包：${packNameOf(special)} ×1`, {duration: 2200});
       body.querySelector('#poAgain').addEventListener('click', startMatch);
       body.querySelector('#poBackEntry').addEventListener('click', () => popTo(1));
     }, {replace: true});
@@ -1065,6 +1186,7 @@
       if (!t){
         t = document.createElement('div');
         t.id = 'pokeToast2';
+        t.className = 'notr';
         t.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translate(-50%,8px);z-index:90;padding:9px 16px;border-radius:12px;background:#221b25f2;border:1px solid #ffffff22;color:#fff;font:600 12px/1.4 "PingFang SC",system-ui;opacity:0;transition:.2s;pointer-events:none;white-space:nowrap';
         document.body.appendChild(t);
       }

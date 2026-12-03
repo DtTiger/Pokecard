@@ -95,6 +95,19 @@ html = html.replace("heading.lastChild.nodeValue=tr('分之一');", "heading.las
 html = html.replace("byId('gameTagline').textContent=tr('从地球历史上的所有人类中抽一个！');",
                     f"byId('gameTagline').textContent='{tagline}';", 1)
 html = html.replace("document.title=tr('1000亿分之一');", f"document.title='{title}';", 1)
+# 成就（奖杯）系统在补丁层已关闭；原版这里还会先跑一次 checkTrophies，
+# 会在补丁生效前弹横幅、补发经验，所以直接去掉这次调用。
+trophy_boot = 'trophyReady=true;\ncheckTrophies(trophyFirstRun);'
+assert html.count(trophy_boot) == 1, 'trophy boot anchor not unique'
+html = html.replace(trophy_boot, 'trophyReady=true;', 1)
+# 补丁层新增的中文界面不参与自动翻译（否则会被词典切碎成「特殊卡 Pack」这种半英半中）
+i18n_skip_old = "const I18N_SKIP={acceptNode:n=>n.nodeName==='SCRIPT'||n.nodeName==='STYLE'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT};"
+i18n_skip_new = "const I18N_SKIP={acceptNode:n=>n.nodeName==='SCRIPT'||n.nodeName==='STYLE'||(n.nodeType===1?n:n.parentElement)?.closest?.('.notr')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT};"
+assert html.count(i18n_skip_old) == 1, 'i18n skip anchor not unique'
+html = html.replace(i18n_skip_old, i18n_skip_new, 1)
+i18n_attr_old = 'function trAttrs(el){\n  for(const a of I18N_ATTRS){'
+assert html.count(i18n_attr_old) == 1, 'i18n attrs anchor not unique'
+html = html.replace(i18n_attr_old, "function trAttrs(el){\n  if(el.closest?.('.notr'))return;\n  for(const a of I18N_ATTRS){", 1)
 pack_anchor = 'const PACK_KINDS={'
 assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
 html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)

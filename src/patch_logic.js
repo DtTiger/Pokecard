@@ -429,17 +429,69 @@
     info: (key, level) => pokemonFromKey(key, level).__mon
   };
 
-  /* ---------- 图鉴：按编号查找 ---------- */
+  /* ---------- 图鉴：按编号查找 + 排序 ---------- */
   let dexNum = '';
+  const BINDER_SORTS = [
+    ['dex', '编号（默认）'],
+    ['tier-desc', '等级 高→低'],
+    ['tier-asc', '等级 低→高'],
+    ['bst-desc', '种族值 高→低'],
+    ['bst-asc', '种族值 低→高']
+  ];
+  const SORT_TIP = {
+    dex: '',
+    'tier-desc': '按等级：UR → N，同档按编号',
+    'tier-asc': '按等级：N → UR，同档按编号',
+    'bst-desc': '按种族值：从高到低',
+    'bst-asc': '按种族值：从低到高'
+  };
+  let binderSort = 'dex';
+  try {
+    const savedSort = localStorage.getItem('poke-binder-sort');
+    if (BINDER_SORTS.some(([id]) => id === savedSort)) binderSort = savedSort;
+  } catch (e){}
+
+  /* 卡键 → 排序元数据（不经过 loadPerson，一千张也不会卡） */
+  const SORT_META = new Map();
+  function sortMeta(key){
+    let m = SORT_META.get(key);
+    if (m) return m;
+    const [id, code] = String(key).split(':').map(Number);
+    const mon = MON_BY_ID.get(id);
+    const bst = mon ? mon[4] : 0;
+    m = {id: id || 0, code: code || 0, bst, tier: mon ? tierOf(bst) : 0};
+    SORT_META.set(key, m);
+    return m;
+  }
+  function sortBinderKeys(keys, mode){
+    const asc = mode.endsWith('asc');
+    const byTier = mode.startsWith('tier');
+    return keys.slice().sort((a, b) => {
+      const ma = sortMeta(a), mb = sortMeta(b);
+      if (byTier){
+        const t = (ma.tier - mb.tier) * (asc ? 1 : -1);
+        if (t) return t;
+        return ma.id - mb.id || ma.code - mb.code;     // 同档按编号
+      }
+      const d = (ma.bst - mb.bst) * (asc ? 1 : -1);
+      return d || ma.id - mb.id || ma.code - mb.code;
+    });
+  }
   function installDexSearch(){
     const view = byId('binderView');
     if (!view || view.querySelector('#poDexSearch')) return;
     const host = byId('tierFilter');
     if (!host) return;
     const box = document.createElement('div');
-    box.className = 'po-dex-search';
+    box.className = 'po-dex-search notr';
     box.innerHTML = `<input id="poDexSearch" type="search" inputmode="numeric" autocomplete="off" placeholder="按编号查找，例如 6 / 150" maxlength="4"><button type="button" id="poDexClear">清除</button>`;
+    const tools = document.createElement('label');
+    tools.className = 'po-dex-sort notr';
+    tools.innerHTML = `<span>排序</span><select id="poDexSort" aria-label="图鉴排序方式">${
+      BINDER_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')
+    }</select>`;
     host.insertAdjacentElement('afterend', box);
+    box.insertAdjacentElement('afterend', tools);
     const input = box.querySelector('#poDexSearch');
     input.addEventListener('input', () => {
       dexNum = input.value.replace(/\D/g, '').slice(0, 4);
@@ -451,24 +503,44 @@
       try { binderPage = 0; } catch (e){}
       renderBinder();
     });
+    const select = tools.querySelector('#poDexSort');
+    select.value = binderSort;
+    select.addEventListener('change', () => {
+      binderSort = BINDER_SORTS.some(([id]) => id === select.value) ? select.value : 'dex';
+      try { localStorage.setItem('poke-binder-sort', binderSort); } catch (e){}
+      try { binderPage = 0; } catch (e){}
+      renderBinder();
+      const vp = document.querySelector('#frame>main');
+      if (vp) vp.scrollTop = 0;
+    });
   }
 
   const _renderBinder = renderBinder;
   renderBinder = function(){
     try { installDexSearch(); } catch (e){}
-    if (!dexNum){ _renderBinder(); _renderBinderDecorate(); return; }
     const kept = save.keys;
-    const want = String(Number(dexNum));
-    save.keys = kept.filter(k => String(k).split(':')[0] === want);
-    const wantCount = save.keys.length;
+    let keys = kept;
+    if (dexNum) keys = keys.filter(k => String(k).split(':')[0] === String(Number(dexNum)));
+    // 原版是「取最后一页再倒序」，所以排序结果整体倒过来放，第 1 页才是排序后的第一格
+    if (binderSort !== 'dex') keys = sortBinderKeys(keys, binderSort).reverse();
+    if (keys === kept){ _renderBinder(); _renderBinderDecorate(); return; }
+    const shownCount = keys.length;
+    save.keys = keys;
     try { _renderBinder(); } finally { save.keys = kept; }
     _renderBinderDecorate();
     try { updateBinderCount(); } catch (e){}
     const cnt = byId('binderCount');
-    if (cnt) cnt.textContent += `　筛选 No.${String(Number(dexNum)).padStart(4, '0')}：${wantCount} 张`;
+    if (cnt){
+      const bits = [];
+      if (dexNum) bits.push(`筛选 No.${String(Number(dexNum)).padStart(4, '0')}：${shownCount} 张`);
+      if (SORT_TIP[binderSort]) bits.push(SORT_TIP[binderSort]);
+      if (bits.length) cnt.textContent += '　' + bits.join('　');
+    }
     const list = byId('binderList');
     if (list && !list.querySelector('.binder-card')){
-      list.innerHTML = `<p class="empty">还没有 No.${String(Number(dexNum)).padStart(4, '0')} 的卡</p>`;
+      list.innerHTML = `<p class="empty">${dexNum
+        ? `还没有 No.${String(Number(dexNum)).padStart(4, '0')} 的卡`
+        : '这里还没有卡'}</p>`;
     }
   };
   const _renderBinderDecorate = function(){
@@ -704,13 +776,20 @@
     .card .attributes{margin-top:1cqi}
     .radar-readout .nat-arrow{font-size:.62em;margin-left:.18em;vertical-align:.12em;line-height:1}
     .radar-readout .nat-arrow.up{color:#c0392b}.radar-readout .nat-arrow.down{color:#2f6fa8}
-    /* 图鉴 · 按编号查找 */
+    /* 图鉴 · 按编号查找 + 排序 */
     .po-dex-search{display:flex;gap:8px;margin:10px 0 0}
     .po-dex-search input{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
       padding:0 12px;font:600 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box}
     .po-dex-search input::placeholder{color:#9b95ab;font-weight:500;letter-spacing:.02em}
     .po-dex-search button{height:38px;padding:0 14px;border-radius:10px;border:1px solid #221b2524;background:#ffffffb0;
-      font:800 11.5px var(--sans);color:#5c5566;flex:none}`;
+      font:800 11.5px var(--sans);color:#5c5566;flex:none}
+    .po-dex-sort{display:flex;align-items:center;gap:8px;margin:8px 0 0}
+    .po-dex-sort span{font:800 11px var(--sans);letter-spacing:.16em;color:#8d8499;flex:none}
+    .po-dex-sort select{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
+      padding:0 10px;font:700 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box;
+      -webkit-appearance:none;appearance:none;
+      background-image:linear-gradient(45deg,transparent 50%,#6b6376 50%),linear-gradient(135deg,#6b6376 50%,transparent 50%);
+      background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}`;
     document.head.appendChild(st);
   } catch (err){}
 
@@ -724,8 +803,29 @@
     return 'beast:1';
   };
 
-  /* ---------- 移除成就系统 ---------- */
-  checkTrophies = function(){};
+  /* ---------- 成就系统：彻底移除（含横幅 / 入口 / 页面 / 经验气泡） ---------- */
+  function killAchievements(){
+    checkTrophies = function(){ return null; };
+    try {
+      bannerQueue.length = 0;
+      bannerBusy = false;
+      nextBanner = function(){ bannerQueue.length = 0; };
+      trophyBanner.classList.remove('in');
+      trophyBanner.hidden = true;
+      trophyBanner.remove();          // 节点直接摘掉，任何路径都不可能再弹出来
+    } catch (err){}
+    try {
+      showTrophies = function(){};
+      renderTrophies = function(){};
+      const view = byId('trophyView');
+      if (view) view.remove();
+    } catch (err){}
+    const st = document.createElement('style');
+    st.textContent = `#trophyBanner,#trophyView,.trophy-banner,.cup{display:none!important}
+      .trophy-exp-tag,.exp-tag.trophy-exp-tag{display:none!important}`;
+    document.head.appendChild(st);
+  }
+  killAchievements();
 
   /* ---------- 手机端省电：降低 3D 包分辨率与帧率 ---------- */
   const _sizePack3d = sizePack3d;
@@ -811,6 +911,7 @@
     if (!t){
       t = document.createElement('div');
       t.id = 'pokeToast';
+      t.className = 'notr';
       t.style.cssText = 'position:fixed;left:50%;bottom:104px;transform:translate(-50%,8px);z-index:60;padding:9px 16px;border-radius:12px;background:#16151feb;border:1px solid #ffffff24;color:#f2eadb;font:600 12px/1.4 "PingFang SC",system-ui,sans-serif;letter-spacing:.04em;opacity:0;transition:.22s;pointer-events:none;white-space:nowrap;box-shadow:0 10px 24px -12px #000';
       document.body.appendChild(t);
     }
@@ -880,6 +981,47 @@
       }
     } catch (e){}
   })();
+
+  /* ---------- 批量开包：自动翻卡 ----------
+     一次开多包时自动点「下一张」；遇到 SSR / UR 停在当前卡等玩家看，
+     3 秒后（或玩家自己点一下）继续自动翻，最后一张翻完就停。 */
+  const AUTO_FLIP_GAP = 900;          // 普通卡停留
+  const AUTO_FLIP_RARE = 3000;        // SSR / UR 停留
+  let autoFlipOn = false, autoFlipDue = 0, autoFlipSeen = false;
+  function autoFlipStop(){ autoFlipOn = false; autoFlipDue = 0; autoFlipSeen = false; }
+  const _finishPack = finishPack;
+  finishPack = function(batch){
+    const ok = _finishPack(batch);
+    if (ok){
+      autoFlipOn = !!(batch && ((batch.count ?? 0) > 1 || (batch.packs?.length ?? 0) > 1));
+      autoFlipDue = 0;
+      autoFlipSeen = false;
+    }
+    return ok;
+  };
+  function autoFlipTick(){
+    if (!autoFlipOn) return;
+    // 开包后卡面有几百毫秒才切到结果页，这段时间只等不退出
+    if (screen !== 'result' || resultSource !== 'home'){
+      autoFlipDue = 0;
+      if (autoFlipSeen) autoFlipStop();     // 已经翻到结果页又离开 → 结束
+      return;
+    }
+    autoFlipSeen = true;
+    // 玩家点开卡面详情 = 想细看，交还给手动
+    if (dialog.open){ autoFlipStop(); return; }
+    // 队列空 = 已经是最后一张，把「下一包」留给玩家自己按
+    if (!revealQueue.length){ autoFlipStop(); return; }
+    if (!canAdvanceResult()){ autoFlipDue = 0; return; }
+    const tier = viewed ? (viewed.tier || 0) : 0;
+    const now = performance.now();
+    if (!autoFlipDue){ autoFlipDue = now + (tier >= 3 ? AUTO_FLIP_RARE : AUTO_FLIP_GAP); return; }
+    if (now >= autoFlipDue){ autoFlipDue = 0; advanceResult(); }
+  }
+  try { setInterval(autoFlipTick, 160); } catch (e){}
+  ['pointerdown', 'keydown'].forEach(type => window.addEventListener(type, () => {
+    if (autoFlipOn) autoFlipDue = 0;   // 玩家自己动手了，就把自动倒计时推后
+  }, {passive: true}));
 
   /* ---------- 奖杯：换成宝可梦口径，删掉不存在的人属性 ---------- */
   const TCACHE = new Map();
@@ -978,6 +1120,98 @@
     if (typeof prepareNext === 'function' && !opening) prepareNext();
   } catch (err){}
 
+  /* ---------- 每日礼物：右下角，2 级后每天可领 1 次（3 个高级球卡包） ---------- */
+  const GIFT_KEY = 'poke-daily-gift-v1';
+  const GIFT_PACK = 'ultra:1', GIFT_NUM = 3, GIFT_MIN_LEVEL = 2;
+  function giftToday(){
+    try { return dayKey(); } catch (e){ return new Date().toDateString(); }
+  }
+  function giftClaimed(){
+    try { return localStorage.getItem(GIFT_KEY) === giftToday(); } catch (e){ return false; }
+  }
+  function giftLevel(){
+    return (save && save.level && save.level.lv) || 1;
+  }
+  function giftRefresh(){
+    const btn = byId('poDailyGift');
+    if (!btn) return;
+    const done = giftClaimed(), unlocked = giftLevel() >= GIFT_MIN_LEVEL;
+    btn.classList.toggle('done', done);
+    // 2 级前不出现；领过之后当天直接消失
+    btn.classList.toggle('off', done || !unlocked);
+    btn.setAttribute('aria-label', done ? '今日礼物已领取，明天再来'
+      : unlocked ? '领取每日礼物：高级球卡包 ×3' : `${GIFT_MIN_LEVEL} 级解锁每日礼物`);
+    const main = btn.querySelector('.pg-main'), sub = btn.querySelector('.pg-sub');
+    if (main) main.textContent = done ? '明日再来' : '每日礼物';
+    if (sub) sub.textContent = done ? '今天已领' : '高级球 ×3';
+  }
+  function claimGift(){
+    if (chestBusy || opening || dialog.open) return;
+    if (giftLevel() < GIFT_MIN_LEVEL){ pokeToast(`${GIFT_MIN_LEVEL} 级才能领取每日礼物`); return; }
+    if (giftClaimed()){ pokeToast('今天的礼物已经领过了，明天再来'); return; }
+    try { localStorage.setItem(GIFT_KEY, giftToday()); } catch (e){}
+    save.packs[GIFT_PACK] = (save.packs[GIFT_PACK] ?? 0) + GIFT_NUM;
+    if (!save.packs[save.currentPack]) save.currentPack = GIFT_PACK;
+    storeSave();
+    try { syncCurrentPack(); } catch (e){}
+    try { counters(); } catch (e){}
+    giftRefresh();
+    const btn = byId('poDailyGift');
+    if (btn){ btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
+    pokeToast('每日礼物：高级球卡包 ×3');
+    navigator.vibrate?.(14);
+  }
+  function installGift(){
+    let btn = byId('poDailyGift');
+    if (!btn){
+      btn = document.createElement('button');
+      btn.id = 'poDailyGift';
+      btn.type = 'button';
+      btn.className = 'po-gift notr';
+      btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2h16V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 7.6h18v3.6H3z"/><path d="M12 7.6V21"/><path d="M12 7.6S10.7 3 8.4 3a2.3 2.3 0 0 0 0 4.6z"/><path d="M12 7.6S13.3 3 15.6 3a2.3 2.3 0 0 1 0 4.6z"/></svg><span class="pg-txt"><b class="pg-main">每日礼物</b><i class="pg-sub">高级球 ×3</i></span><span class="pg-dot" aria-hidden="true"></span>`;
+      btn.addEventListener('click', claimGift);
+      document.body.appendChild(btn);
+    }
+    giftRefresh();
+  }
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+      .po-gift{position:fixed;z-index:55;right:max(12px,calc((100vw - 520px)/2 + 12px));
+        bottom:calc(104px + env(safe-area-inset-bottom,0px));display:none;align-items:center;gap:8px;
+        padding:8px 15px 8px 10px;border:1px solid #d8a95a;border-radius:24px;
+        background:linear-gradient(120deg,#d8a95a,#f9ebc8 46%,#e3c184 74%,#b8873f);color:#3a2500;
+        font:800 12px/1.15 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+        letter-spacing:.06em;box-shadow:0 14px 24px -16px #a7772f,inset 0 1px 0 #fff9;
+        transition:transform .18s,filter .2s;-webkit-tap-highlight-color:transparent}
+      body[data-screen="home"] .po-gift{display:inline-flex}
+      .po-gift.off{display:none!important}
+      .po-gift:active{transform:scale(.95)}
+      .po-gift svg{width:21px;height:21px;flex:none;opacity:.9}
+      .po-gift .pg-txt{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+      .po-gift .pg-main{font-style:normal;font-weight:900;letter-spacing:.08em}
+      .po-gift .pg-sub{font-style:normal;font-size:9px;font-weight:700;opacity:.7;letter-spacing:.04em}
+      .po-gift .pg-dot{position:absolute;top:3px;right:5px;width:9px;height:9px;border-radius:50%;
+        background:#e3372e;box-shadow:0 0 0 2px #fff8e6}
+      .po-gift.done{filter:none;border-color:#cdbfa6;color:#6b6376;
+        background:linear-gradient(120deg,#f1e9da,#fbf6ec 55%,#efe4d2);
+        box-shadow:0 10px 20px -18px #00000055,inset 0 1px 0 #fff}
+      .po-gift.done .pg-dot{display:none}
+      .po-gift.pop{animation:pg-pop .5s ease}
+      @keyframes pg-pop{0%{transform:scale(1)}38%{transform:scale(1.14)}100%{transform:scale(1)}}
+    `;
+    document.head.appendChild(st);
+  } catch (e){}
+  try { installGift(); } catch (e){}
+  try {
+    const _show = show;
+    show = function(target){ _show(target); try { giftRefresh(); } catch (e){} };
+  } catch (e){}
+  try {  // 升级时（2 级解锁）立刻重新判断要不要显示礼物按钮
+    const _renderLevel = renderLevel;
+    renderLevel = function(){ const out = _renderLevel.apply(this, arguments); try { giftRefresh(); } catch (e){} return out; };
+  } catch (e){}
+
   /*__BATTLE_UI__*/
 
   if (location.search.indexOf('pokeDebug') >= 0){
@@ -1011,6 +1245,7 @@
         } catch (e){ console.error(e); }
       },
       batch: batchOpen,
+      autoFlip(){ return {on: autoFlipOn, due: Math.round(autoFlipDue), queue: revealQueue.length, can: canAdvanceResult(), tier: viewed ? viewed.tier : -1}; },
       setLevel(n){ try { save.level.lv = n; save.level.charge = 0; levelShown.lv = n; storeSave(); renderLevel(); } catch (e){} },
       drawAndShow(key){ const p = drawFromPack(key || 'master:1').person; this.card(p.id, p.__mon.vi, p.__mon.nat); return p; },
       open(){ try { progress = 1; if (typeof setTear === 'function') setTear(1); finishPack(); } catch (e){ console.error(e); } }
