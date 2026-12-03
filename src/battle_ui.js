@@ -10,7 +10,7 @@
     : null;
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
-  const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 5;
+  const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 7;
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
   const TEAM_SIZE = 3;
   const MATCH_TIMEOUT = 15000;
@@ -18,14 +18,27 @@
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
   const T_LUNGE = 300, T_GAP = 240;
-  const DAMAGE_LV_GROWTH = 1 / 25;
+  const LEVEL_ONE_HP = 165;
+  const HP_LOG_GAIN = 350;
+  const HP_LEVEL_SCALE = 25;
+  const PROTECTION_LEVEL_CUTOFF = 50;
+  const LEVEL_GAP_LIMIT = 50;
+  const PROTECTION_SCALE = 1000;
+  const PROTECTION_PER_LEVEL = 4;
+  function levelProtection(attackerLevel, defenderLevel){
+    if (defenderLevel >= PROTECTION_LEVEL_CUTOFF) return 0;
+    const gap = Math.max(0, Math.min(LEVEL_GAP_LIMIT, attackerLevel - defenderLevel));
+    return gap * PROTECTION_PER_LEVEL;
+  }
   const DEFENSE_LIMIT = 200;
   const DEFENSE_CURVE = 200;
-  function defenseMultiplier(defense){
-    const points = Math.max(0, Math.min(defense, DEFENSE_LIMIT));
-    return DEFENSE_CURVE / (DEFENSE_CURVE + points);
+  const effectiveDefense = defense => Math.max(0, Math.min(defense, DEFENSE_LIMIT));
+  const percent = ratio => `${Math.round(ratio * 1000) / 10}%`;
+  function defensePercent(defense){
+    const points = effectiveDefense(defense);
+    return percent(points / (DEFENSE_CURVE + points));
   }
-  const defensePercent = defense => `${Math.round((1 - defenseMultiplier(defense)) * 1000) / 10}%`;
+  const protectionPercent = protection => percent(protection / PROTECTION_SCALE);
   const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e){ return false; } })();
   const BOT_NAMES = ['小林', '阿彻', '红莲', '青岚', '沙罗', '白露', '苍真', '小满', '游星', '千夜', '疾风', '月见', '铁心', '远野', '霜见', '长风'];
 
@@ -127,7 +140,8 @@
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
   const teamHpBonus = mons => mons.reduce((sum, card) => sum + (card.enhancement || 0), 0);
-  const hpFor = (lv, mons = []) => 100 + lv * 10 + teamHpBonus(mons);
+  const baseHpFor = lv => Math.round(LEVEL_ONE_HP + HP_LOG_GAIN * Math.log1p(Math.max(0, lv - 1) / HP_LEVEL_SCALE));
+  const hpFor = (lv, mons = []) => baseHpFor(lv) + teamHpBonus(mons);
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${name}</span>${enhancementBadge(c.enhancement)}</span>`;
   const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
@@ -669,6 +683,7 @@
   function simulate(myMons, foeMons, myLevel, foeLevel, firstSide = 'me'){
     let meHp = hpFor(myLevel, myMons), foeHp = hpFor(foeLevel, foeMons);
     const start = {me: meHp, foe: foeHp};
+    const myProtection = levelProtection(foeLevel, myLevel), foeProtection = levelProtection(myLevel, foeLevel);
     const rounds = [];
     let ended = false;
     for (let round = 1; round <= MAX_ROUND && !ended; round++){
@@ -688,12 +703,14 @@
         const atk = physical ? a.stats[1] : a.stats[3];
         const def = physical ? d.stats[2] : d.stats[4];
         const mult = effectiveness(a.types, d.types);
-        const lvGrow = 1 + (DAMAGE_LV_GROWTH ? (act.side === 'me' ? myLevel : foeLevel) * DAMAGE_LV_GROWTH : 0);
-        const dmg = mult > 0 && atk > 0 ? Math.max(1, Math.floor(atk * mult * lvGrow * defenseMultiplier(def))) : 0;
+        const protection = act.side === 'me' ? foeProtection : myProtection;
+        const damage = atk * mult * DEFENSE_CURVE * (PROTECTION_SCALE - protection)
+          / ((DEFENSE_CURVE + effectiveDefense(def)) * PROTECTION_SCALE);
+        const dmg = damage > 0 ? Math.max(1, Math.floor(damage)) : 0;
         if (act.side === 'me') foeHp = Math.max(0, foeHp - dmg);
         else meHp = Math.max(0, meHp - dmg);
         events.push({round, side: act.side, i: act.i, di, atkName: a.name, defName: d.name,
-                     physical, atk, def, mult, dmg, meHp, foeHp});
+                     physical, atk, def, mult, protection, dmg, meHp, foeHp});
         if (meHp <= 0 || foeHp <= 0){ ended = true; break; }
       }
       rounds.push({n: round, events, order: order.map(o => ({side: o.side, i: o.i})), last: round === MAX_ROUND});
@@ -747,6 +764,7 @@
       return;
     }
     const lv = lvOf();
+    const hpBonus = teamHpBonus(mons);
     body.innerHTML = `
       <div class="po-card">
         <div class="po-row" style="justify-content:space-between">
@@ -754,14 +772,15 @@
           <span class="po-muted">积分 ${pvp.points}｜${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负</span>
         </div>
         <div class="po-hp"><i style="width:100%"></i></div>
-        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>　= 100 + 等级 × 10${teamHpBonus(mons) ? ' + 强化' : ''}</div>
+        <div class="po-muted" style="margin-top:6px">生命值 <b style="color:#221b25">${hpFor(lv, mons)}</b>${hpBonus ? ` · 强化 +${hpBonus}` : ''}</div>
         <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
       <div class="po-rule">
         <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
         防御降低物理伤害，特防降低特殊伤害。减伤收益递减，<b>${DEFENSE_LIMIT} 点达到 ${defensePercent(DEFENSE_LIMIT)} 减伤上限</b>。
-        伤害还会乘属性克制和等级倍率。属性免疫时无效，其余命中至少造成 1 点伤害。
+        受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
+        属性免疫时无效，其余命中至少造成 1 点伤害。
         <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
         <br>对战奖励 · 胜 ${BATTLE_PACKS.win} 包、平 ${BATTLE_PACKS.draw} 包、负 ${BATTLE_PACKS.lose} 包基础包。
         ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手。'}
@@ -818,8 +837,11 @@
   }
 
   function buildMatchSuccess(myMons, foe, note){
+    const myLevel = lvOf();
+    const protection = levelProtection(Math.max(myLevel, foe.level), Math.min(myLevel, foe.level));
+    const levelNote = protection ? `${myLevel < foe.level ? '我方' : '对手'}获得 ${protectionPercent(protection)} 等级免伤。` : '';
     body.innerHTML = `${topBars(myMons, foe)}${stageHTML(myMons, foe.mons, '')}
-      <p class="po-rule" role="status">${note ? `${note}。` : ''}2 秒后自动开始对战。</p>`;
+      <p class="po-rule" role="status">${note ? `${note}。` : ''}${levelNote}2 秒后自动开始对战。</p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
   }
 
@@ -889,6 +911,7 @@
       const eff = effLabel(ev.mult);
       line.innerHTML = `<span class="rd">R${ev.round}</span><b>${ev.atkName}</b> 用${ev.physical ? '攻击' : '特攻'} ${ev.atk} 打 <b>${ev.defName}</b> 的${ev.physical ? '防御' : '特防'} ${ev.def}` +
         (ev.mult > 0 ? `<span class="po-muted"> · 减伤 ${defensePercent(ev.def)}</span>` : '') +
+        (ev.mult > 0 && ev.protection ? `<span class="po-muted"> · 等级免伤 ${protectionPercent(ev.protection)}</span>` : '') +
         (eff ? `<span class="eff ${effClass(ev.mult)}">${eff} ×${ev.mult}</span>` : '') +
         (ev.dmg > 0 ? `　<span style="color:${mine ? '#2f9e63' : '#c0392b'};font-weight:800">-${ev.dmg}</span>`
                     : '　<span class="po-muted">无伤害</span>');
@@ -1021,7 +1044,7 @@
           <b>${label}</b>
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
           <p class="po-muted"><strong>获得基础包 × ${packs}</strong></p>
-          <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? '　（5 回合未分胜负）' : ''}</p>
+          <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? `　（${MAX_ROUND} 回合未分胜负）` : ''}</p>
         </div>
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
         <div class="po-actions">
