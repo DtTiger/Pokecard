@@ -1170,29 +1170,31 @@
       btn.className = 'po-gift notr';
       btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2h16V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 7.6h18v3.6H3z"/><path d="M12 7.6V21"/><path d="M12 7.6S10.7 3 8.4 3a2.3 2.3 0 0 0 0 4.6z"/><path d="M12 7.6S13.3 3 15.6 3a2.3 2.3 0 0 1 0 4.6z"/></svg><span class="pg-txt"><b class="pg-main">每日礼物</b><i class="pg-sub">高级球 ×3</i></span><span class="pg-dot" aria-hidden="true"></span>`;
       btn.addEventListener('click', claimGift);
-      document.body.appendChild(btn);
+      // 底栏右下角那一格（.home-foot 的第 3 列本来就是空的），不会压到卡包栏
+      const foot = document.querySelector('#sharedDock .home-foot');
+      (foot || document.body).appendChild(btn);
     }
     giftRefresh();
   }
   try {
     const st = document.createElement('style');
     st.textContent = `
-      .po-gift{position:fixed;z-index:55;right:max(12px,calc((100vw - 520px)/2 + 12px));
-        bottom:calc(104px + env(safe-area-inset-bottom,0px));display:none;align-items:center;gap:8px;
-        padding:8px 15px 8px 10px;border:1px solid #d8a95a;border-radius:24px;
-        background:linear-gradient(120deg,#d8a95a,#f9ebc8 46%,#e3c184 74%,#b8873f);color:#3a2500;
-        font:800 12px/1.15 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
-        letter-spacing:.06em;box-shadow:0 14px 24px -16px #a7772f,inset 0 1px 0 #fff9;
-        transition:transform .18s,filter .2s;-webkit-tap-highlight-color:transparent}
+      .po-gift{grid-column:3;grid-row:1;justify-self:end;position:relative;
+        display:none;align-items:center;gap:6px;height:30px;padding:0 11px 0 7px;box-sizing:border-box;
+        border:1px solid #d8a95a;border-radius:99px;
+        background:linear-gradient(120deg,#e0b878,#fbeecd 46%,#e8cb95 74%,#c99a4e);color:#4a2e00;
+        font:800 11px/1.05 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+        letter-spacing:.05em;box-shadow:0 6px 14px -12px #a7772f,inset 0 1px 0 #fff9;
+        transition:transform .18s;-webkit-tap-highlight-color:transparent}
       body[data-screen="home"] .po-gift{display:inline-flex}
       .po-gift.off{display:none!important}
       .po-gift:active{transform:scale(.95)}
-      .po-gift svg{width:21px;height:21px;flex:none;opacity:.9}
-      .po-gift .pg-txt{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
-      .po-gift .pg-main{font-style:normal;font-weight:900;letter-spacing:.08em}
-      .po-gift .pg-sub{font-style:normal;font-size:9px;font-weight:700;opacity:.7;letter-spacing:.04em}
-      .po-gift .pg-dot{position:absolute;top:3px;right:5px;width:9px;height:9px;border-radius:50%;
-        background:#e3372e;box-shadow:0 0 0 2px #fff8e6}
+      .po-gift svg{width:15px;height:15px;flex:none;opacity:.9}
+      .po-gift .pg-txt{display:flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.05}
+      .po-gift .pg-main{font-style:normal;font-weight:900;letter-spacing:.06em;font-size:11px}
+      .po-gift .pg-sub{font-style:normal;font-size:8px;font-weight:700;opacity:.72;letter-spacing:.02em}
+      .po-gift .pg-dot{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;
+        background:#e3372e;box-shadow:0 0 0 2px #f6f1e6}
       .po-gift.done{filter:none;border-color:#cdbfa6;color:#6b6376;
         background:linear-gradient(120deg,#f1e9da,#fbf6ec 55%,#efe4d2);
         box-shadow:0 10px 20px -18px #00000055,inset 0 1px 0 #fff}
@@ -1210,6 +1212,39 @@
   try {  // 升级时（2 级解锁）立刻重新判断要不要显示礼物按钮
     const _renderLevel = renderLevel;
     renderLevel = function(){ const out = _renderLevel.apply(this, arguments); try { giftRefresh(); } catch (e){} return out; };
+  } catch (e){}
+
+  /* ---------- 左下角「关于」：换成固定的开源 / 免责声明 ---------- */
+  const REPO_URL = 'https://github.com/DtTiger/Pokecard';
+  const DISCLAIMER_HTML = `<div class="po-dc notr">
+    <p>本游戏是<b>开源的、非官方</b>的宝可梦主题卡牌收集网页版，仅用于编程学习与技术演示，<b>完全免费、不含任何商业行为</b>。</p>
+    <ul>
+      <li>与任天堂、GAME FREAK、The Pokémon Company 及其关联公司<b>没有任何隶属或合作关系</b>，未获其授权、赞助或背书。</li>
+      <li>宝可梦的名称、形象、精灵图、商标及其它一切相关权利，均归原权利人所有；本项目不主张任何相关权利。</li>
+      <li>卡面数值与图鉴资料整理自 PokeAPI 等公开数据源，精灵图取自 PokeAPI/sprites（含 Pokémon HOME 模型），仅供学习交流，<b>请勿用于商业用途</b>。</li>
+      <li>游戏存档（卡牌、训练家名称、等级等）只保存在你本机的浏览器里，不会上传；实时对战仅同步阵容与比分。</li>
+      <li>若权利人认为本项目的任何内容侵犯了其权益，请通过下方仓库地址联系，我们将立即删除相关内容。</li>
+    </ul>
+    <p class="po-dc-src">源代码以开源方式发布，欢迎学习与二次开发：<br>
+      <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${REPO_URL.replace('https://', '')}</a></p>
+  </div>`;
+  showAbout = function(){
+    openDialog('免责声明', DISCLAIMER_HTML);
+  };
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+      .po-dc{font-size:12.5px;line-height:1.9;color:#4a4050}
+      .po-dc h3{margin:0 0 10px;font-size:13.5px;font-weight:900;letter-spacing:.18em;color:#221b25}
+      .po-dc p{margin:0}
+      .po-dc ul{margin:9px 0 0;padding-left:17px}
+      .po-dc li{margin:6px 0}
+      .po-dc b{color:#8a5a1c;font-weight:800}
+      .po-dc .po-dc-src{margin:13px 0 0;padding:9px 11px;border-radius:10px;
+        background:#fff8e6;border:1px solid #e0b35e66;font-size:11.5px;line-height:1.7}
+      .po-dc .po-dc-src a{color:#8a5a1c;font-weight:800;text-decoration:none;border-bottom:1px dashed #c08a2a}
+    `;
+    document.head.appendChild(st);
   } catch (e){}
 
   /*__BATTLE_UI__*/

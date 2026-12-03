@@ -250,6 +250,13 @@
       padding:0 12px;font-size:13px;color:inherit;font-family:inherit;box-sizing:border-box}
     .po-name button{height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--pline);background:#221b2510;
       font-size:12px;font-weight:800;color:inherit;flex:none}
+    .po-sort-line{display:flex;align-items:center;gap:8px;margin:8px 0 0}
+    .po-sort-line span{flex:none;font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--pmut)}
+    .po-sort-line select{flex:1;min-width:0;height:34px;border-radius:10px;border:1px solid var(--pline);background:#fffdf8;
+      padding:0 10px;font:700 12px/1 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;color:#221b25;
+      -webkit-appearance:none;appearance:none;
+      background-image:linear-gradient(45deg,transparent 50%,#6b6376 50%),linear-gradient(135deg,#6b6376 50%,transparent 50%);
+      background-position:calc(100% - 15px) 14px,calc(100% - 10px) 14px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
     .po-search-line{display:flex;gap:8px;margin:10px 0 0}
     .po-search-line input{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid var(--pline);background:#fffdf8;
       padding:0 12px;font-size:12.5px;color:inherit;font-family:inherit;box-sizing:border-box}
@@ -328,40 +335,41 @@
     .mt-dmg.static{animation:none!important;opacity:1!important;transform:translate(-50%,0)!important}
     .mt-skip{margin-top:10px}
 
-    /* ---------- 对战奖励（高亮） ---------- */
-    .po-reward{position:relative;margin-top:12px;padding:11px 12px 12px;border-radius:14px;overflow:hidden;
-      border:1px solid #e0b35e;background:linear-gradient(150deg,#fffaf0,#fdf0d2 46%,#f8e3b6);
-      box-shadow:0 16px 28px -24px #a7772f,inset 0 1px 0 #fff}
+    /* ---------- 对战奖励（一条显示） ---------- */
+    .po-reward{position:relative;display:flex;align-items:center;gap:6px;margin-top:12px;
+      padding:9px 11px;border-radius:13px;overflow:hidden;border:1px solid #e0b35e;
+      background:linear-gradient(120deg,#fffaf0,#fdf0d2 46%,#f8e3b6);
+      box-shadow:0 14px 26px -22px #a7772f,inset 0 1px 0 #fff}
     .po-reward:before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
       background:linear-gradient(112deg,#fff0 34%,#ffffffb0 48%,#fff0 62%) -140% 0/260% 100% no-repeat;
       animation:rw-sheen 4.8s ease-in-out infinite}
-    @keyframes rw-sheen{0%,55%{background-position:-140% 0}100%{background-position:170% 0}}
     @media(prefers-reduced-motion:reduce){.po-reward:before{animation:none}}
-    .po-rw-head{position:relative;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:900;
-      letter-spacing:.1em;color:#8a5a12}
-    .po-rw-head .rw-mark{width:9px;height:9px;flex:none;transform:rotate(45deg);border-radius:2px;
+    @keyframes rw-sheen{0%,55%{background-position:-140% 0}100%{background-position:170% 0}}
+    .po-reward .rw-mark{position:relative;width:8px;height:8px;flex:none;transform:rotate(45deg);border-radius:2px;
       background:linear-gradient(140deg,#f6d97a,#c08a2a)}
-    .po-rw-head .rw-tag{margin-left:auto;font-size:9.5px;font-weight:800;letter-spacing:.04em;padding:2px 8px;
-      border-radius:8px;background:#8a5a12;color:#ffeec2}
-    .po-rw-grid{position:relative;display:grid;gap:6px;margin-top:9px}
-    .po-rw-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:10px;
-      background:#ffffffc4;border:1px solid #e0b35e4d}
-    .po-rw-row .rw-art{width:24px;height:34px;object-fit:contain;flex:none;filter:drop-shadow(0 3px 3px #a7772f55)}
-    .po-rw-row .rw-dot{width:24px;height:8px;flex:none;border-radius:4px;background:linear-gradient(90deg,#c08a2a55,#c08a2a1a)}
-    .po-rw-row .rw-name{flex:1;min-width:0;font-size:11.5px;font-weight:800;color:#3c2d1a;
-      overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .po-rw-row .rw-val{font-size:11.5px;font-weight:900;color:#8a5a12;font-variant-numeric:tabular-nums;
-      white-space:nowrap;flex:none}
-    .po-rw-row.hit{background:linear-gradient(100deg,#fff3cf,#ffe8ae);border-color:#d8a03a;
-      box-shadow:0 0 0 1px #d8a03a44,0 8px 16px -14px #a7772f}
-    .po-rw-row.hit .rw-val{color:#8a3f00}
-    .po-rw-row.miss{opacity:.7}
-    .po-rw-note{position:relative;margin:8px 0 0;font-size:10px;line-height:1.65;color:#8a7452;letter-spacing:.02em}
-    .po-luck{position:relative;margin:9px 0 0;padding:7px 10px;border-radius:10px;text-align:center;
-      font-size:11px;font-weight:900;letter-spacing:.08em;color:#3a2500;
-      background:linear-gradient(120deg,#f3d489,#fff3cf 40%,#f0cf8b 62%,#d8a95a);
-      box-shadow:0 10px 20px -16px #a7772f;animation:rw-pop .5s cubic-bezier(.2,.9,.3,1) 1 both}
-    @keyframes rw-pop{0%{opacity:0;transform:scale(.92)}60%{opacity:1;transform:scale(1.03)}100%{transform:scale(1)}}
+    .po-reward .rw-title{position:relative;flex:none;font-size:11.5px;font-weight:900;letter-spacing:.02em;color:#8a5a12}
+    .po-reward .rw-tag{position:relative;flex:none;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:7px;
+      background:#8a5a12;color:#ffeec2}
+    .po-reward .rw-line{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:4px;
+      font-size:10.5px;font-weight:800;color:#5c4525}
+    .po-reward .rw-cell{padding:1px 5px;border-radius:7px;background:#ffffffb0;border:1px solid #e0b35e40;color:#6b5124;white-space:nowrap}
+    .po-reward .rw-cell.hit{background:#ffeec4;border-color:#d8a03a;color:#8a3f00}
+    .po-reward .rw-cell.miss{color:#a3957c;background:#ffffff70;border-style:dashed}
+    .po-reward .rw-sep{font-style:normal;color:#c9a86c;flex:none}
+    .po-reward.lucky{box-shadow:0 0 0 1px #d8a03a,0 14px 26px -20px #a7772f,inset 0 1px 0 #fff;
+      animation:rw-pop .5s cubic-bezier(.2,.9,.3,1) 1 both}
+    @keyframes rw-pop{0%{opacity:0;transform:scale(.96)}60%{opacity:1;transform:scale(1.015)}100%{transform:scale(1)}}
+
+    /* ---------- 规则折叠 ---------- */
+    .po-rule-fold{margin-top:10px;border-radius:12px;border:1px solid #221b2524;background:#ffffff8c;overflow:hidden}
+    .po-rule-fold>summary{display:flex;align-items:center;gap:7px;padding:10px 12px;cursor:pointer;
+      font-size:11.5px;font-weight:800;letter-spacing:.1em;color:#5c5566;list-style:none;-webkit-tap-highlight-color:transparent}
+    .po-rule-fold>summary::-webkit-details-marker{display:none}
+    .po-rule-fold>summary i{width:7px;height:7px;margin-left:auto;border-right:1.6px solid currentColor;
+      border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .2s;opacity:.7}
+    .po-rule-fold[open]>summary{border-bottom:1px solid #221b2514;color:#3c3446}
+    .po-rule-fold[open]>summary i{transform:rotate(-135deg) translateY(-2px)}
+    .po-rule-fold .po-rule{margin:0;border:0;background:none;padding:10px 12px 12px}
     `;
     document.head.appendChild(st);
   } catch (e){}
@@ -554,11 +562,37 @@
     input.addEventListener('input', () => { msg.textContent = `ID：${pvp.id}`; msg.style.color = ''; });
   }
 
+  /* 选卡列表排序：种族值 / 攻击·特攻 / 编号，各两向 */
+  const PICKER_SORTS = [
+    ['default', '默认（开包顺序）'],
+    ['bst-desc', '种族值 高→低'], ['bst-asc', '种族值 低→高'],
+    ['atk-desc', '攻击/特攻 高→低'], ['atk-asc', '攻击/特攻 低→高'],
+    ['id-desc', '编号 大→小'], ['id-asc', '编号 小→大']
+  ];
+  let pickerSort = 'default';
+  try {
+    const saved = localStorage.getItem('poke-picker-sort');
+    if (PICKER_SORTS.some(([id]) => id === saved)) pickerSort = saved;
+  } catch (e){}
+  function sortPickerKeys(keys, mode){
+    if (mode === 'default') return keys;
+    const asc = mode.endsWith('asc');
+    const field = mode.split('-')[0];
+    const val = c => field === 'bst' ? c.bst : field === 'atk' ? atkOf(c) : c.id;
+    return keys.slice().sort((a, b) => {
+      const ca = cardOf(a), cb = cardOf(b);
+      if (!ca || !cb) return 0;
+      const d = (val(ca) - val(cb)) * (asc ? 1 : -1);
+      return d || ca.id - cb.id || ca.bst - cb.bst;
+    });
+  }
+
   function buildPicker(slot, query){
     const keys = ownedKeys().reverse();
     const cur = pvp.lineup[slot];
     const q = (query || '').replace(/\D/g, '');
-    const shown = q ? keys.filter(k => String(k).split(':')[0] === String(Number(q))) : keys;
+    const filtered = q ? keys.filter(k => String(k).split(':')[0] === String(Number(q))) : keys;
+    const shown = sortPickerKeys(filtered, pickerSort);
     const urUsed = urInLineup(slot);
     const rows = shown.slice(0, 300).map(k => {
       const c = cardOf(k);
@@ -579,9 +613,12 @@
           placeholder="按编号查找，例如 6 / 150" value="${q}">
         <button type="button" id="poPickClear">清除</button>
       </div>
+      <label class="po-sort-line notr"><span>排序</span>
+        <select id="poPickSort" aria-label="选卡排序">${PICKER_SORTS.map(([id, label]) =>
+          `<option value="${id}"${id === pickerSort ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       <div class="po-muted" style="margin-top:8px">${q
         ? `No.${String(Number(q)).padStart(4, '0')} 共 ${shown.length} 张（不同性格算不同卡）`
-        : `已收集 ${keys.length} 张卡 · 按开包顺序倒序`}　放入第 ${slot + 1} 槽</div>
+        : `已收集 ${keys.length} 张卡`}　放入第 ${slot + 1} 槽</div>
       <div class="po-muted po-ur-note" style="margin-top:4px">其他槽位 UR ${urUsed} / ${UR_LIMIT}${urUsed >= UR_LIMIT ? '　·　名额已满，只能选非 UR' : ''}</div>
       ${shown.length ? `<div class="po-list">${rows}</div>` : '<p class="po-muted" style="margin-top:12px">没有匹配的卡。</p>'}`;
     const input = body.querySelector('#poPickNum');
@@ -594,6 +631,16 @@
       if (next){ next.focus(); next.setSelectionRange(v.length, v.length); }
     });
     body.querySelector('#poPickClear').addEventListener('click', () => buildPicker(slot, ''));
+    body.querySelector('#poPickSort').addEventListener('change', ev => {
+      const v = ev.target.value;
+      pickerSort = PICKER_SORTS.some(([id]) => id === v) ? v : 'default';
+      try { localStorage.setItem('poke-picker-sort', pickerSort); } catch (e){}
+      const scrollTop = body.scrollTop, keep = body.querySelector('#poPickNum')?.value || '';
+      buildPicker(slot, keep);
+      body.scrollTop = scrollTop;
+      const next = body.querySelector('#poPickNum');
+      if (next) next.focus({preventScroll: true});
+    });
     body.querySelectorAll('[data-pick]').forEach(btn => btn.addEventListener('click', () => {
       if (btn.disabled) return;
       pvp.lineup[slot] = btn.dataset.pick;
@@ -825,46 +872,37 @@
     if (!SPECIAL_POOL.length) return null;
     return SPECIAL_POOL[Math.floor(Math.random() * SPECIAL_POOL.length)] + ':1';
   }
-  function rewardRow(row){
-    return `<div class="po-rw-row${row.hit ? ' hit' : ''}${row.miss ? ' miss' : ''}">
-      ${row.key ? `<img class="rw-art" src="${packThumb(row.key)}" alt="">` : '<span class="rw-dot"></span>'}
-      <span class="rw-name">${row.name}</span><span class="rw-val">${row.value}</span></div>`;
-  }
-  function rewardCard(opt){
-    return `<div class="po-reward">
-      <div class="po-rw-head"><span class="rw-mark" aria-hidden="true"></span><b>${opt.title}</b>${opt.tag ? `<span class="rw-tag">${opt.tag}</span>` : ''}</div>
-      <div class="po-rw-grid">${opt.rows.map(rewardRow).join('')}</div>
-      ${opt.note ? `<p class="po-rw-note">${opt.note}</p>` : ''}
-      ${opt.luck ? `<p class="po-luck">${opt.luck}</p>` : ''}
+  /* 奖励面板：整块压成一条，不再一行一项 */
+  function rewardLine(opt){
+    return `<div class="po-reward${opt.luck ? ' lucky' : ''}"${opt.note ? ` title="${opt.note}"` : ''}>
+      <span class="rw-mark" aria-hidden="true"></span>
+      <b class="rw-title">${opt.title}</b>
+      ${opt.tag ? `<span class="rw-tag">${opt.tag}</span>` : ''}
+      <span class="rw-line">${opt.items.map(it => `<span class="rw-cell${it.hit ? ' hit' : ''}${it.miss ? ' miss' : ''}">${it.text}</span>`).join('')}</span>
     </div>`;
   }
   const specialRateText = `${Math.round(SPECIAL_RATE * 100)}%`;
-  function entryRewardCard(){
-    const specialKey = SPECIAL_POOL[0] ? SPECIAL_POOL[0] + ':1' : null;
-    return rewardCard({
-      title:'对战奖励', tag:'每场结算',
-      rows:[
-        {key: BASE_PACK, name:'胜利', value:`基础包 ×${BATTLE_PACKS.win} · 积分 +${WIN_PTS}`, hit:true},
-        {key: BASE_PACK, name:'平局', value:`基础包 ×${BATTLE_PACKS.draw} · 积分 +${DRAW_PTS}`},
-        {key: BASE_PACK, name:'失败', value:`基础包 ×${BATTLE_PACKS.lose} · 积分 +0`},
-        {key: specialKey, name:'特殊卡包', value:`${specialRateText} 概率`, hit:true}
+  function entryRewardLine(){
+    return rewardLine({
+      title:'对战奖励',
+      items:[
+        {text:`胜 ${BATTLE_PACKS.win} 包`, hit:true},
+        {text:`平 ${BATTLE_PACKS.draw} 包`},
+        {text:`负 ${BATTLE_PACKS.lose} 包`},
+        {text:`${specialRateText} 特殊卡包`, hit:true}
       ],
-      note:`不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。`
+      note:`胜 ${WIN_PTS} / 平 ${DRAW_PTS} / 负 0 分；不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。`
     });
   }
-  function resultRewardCard(result, pts, packs, special){
-    const rows = [
-      {key: BASE_PACK, name:'基础包', value:`× ${packs}`, hit:true},
-      {name:'赛季积分', value:`+${pts}`, hit: pts > 0}
-    ];
-    if (special) rows.push({key: special, name:`特殊卡包 · ${packNameOf(special)}`, value:'× 1', hit:true});
-    else rows.push({name:'特殊卡包', value:'本场未掉落', miss:true});
-    return rewardCard({
+  function resultRewardLine(result, pts, packs, special){
+    return rewardLine({
       title:'本场奖励',
-      tag: result === 'win' ? '胜利' : result === 'draw' ? '平局' : '失败',
-      rows,
-      note: special ? '' : `特殊卡包每场 ${specialRateText} 概率，这一场没有触发。`,
-      luck: special ? `${packNameOf(special)} 已放入我的卡包` : ''
+      items:[
+        {text:`基础包 ×${packs}`, hit:true},
+        {text:`积分 +${pts}`, hit: pts > 0},
+        special ? {text:`✦ ${packNameOf(special)} ×1`, hit:true} : {text:'特殊卡包未掉落', miss:true}
+      ],
+      luck: !!special
     });
   }
 
@@ -890,15 +928,18 @@
         <div class="po-muted" style="margin-top:8px">UR 上阵 ${mons.filter(isUR).length} / ${UR_LIMIT}　·　阵容最多 ${UR_LIMIT} 只 UR</div>
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
-      ${entryRewardCard()}
-      <div class="po-rule">
-        <b>规则</b>　每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
-        防御降低物理伤害，特防降低特殊伤害。减伤收益递减，<b>${DEFENSE_LIMIT} 点达到 ${defensePercent(DEFENSE_LIMIT)} 减伤上限</b>。
-        受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
-        属性免疫时无效，其余命中至少造成 1 点伤害。
-        <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
-        ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手，奖励照常结算。'}
-      </div>
+      ${entryRewardLine()}
+      <details class="po-rule-fold">
+        <summary><span>规则说明</span><i aria-hidden="true"></i></summary>
+        <div class="po-rule">
+          每回合 6 只按速度从快到慢各出手一次，打正对面的宝可梦；进攻取「攻击 / 特攻」较高项，
+          防御降低物理伤害，特防降低特殊伤害。减伤收益递减，<b>${DEFENSE_LIMIT} 点达到 ${defensePercent(DEFENSE_LIMIT)} 减伤上限</b>。
+          受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
+          属性免疫时无效，其余命中至少造成 1 点伤害。
+          <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
+          ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手，奖励照常结算。'}
+        </div>
+      </details>
       <div class="po-actions">
         <button type="button" class="po-btn ghost" id="poToLineup">调整阵型</button>
         <button type="button" class="po-btn ghost" id="poToRank">排行榜</button>
@@ -1165,7 +1206,7 @@
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
           <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? `　（${MAX_ROUND} 回合未分胜负）` : ''}</p>
         </div>
-        ${resultRewardCard(res.result, pts, packs, special)}
+        ${resultRewardLine(res.result, pts, packs, special)}
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
         <div class="po-actions">
           <button type="button" class="po-btn" id="poAgain">再来一局</button>
