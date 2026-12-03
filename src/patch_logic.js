@@ -9,6 +9,9 @@
   const MON = P.mon || [];
   const VERS = P.vers || [];
   const ROSTER = P.roster || {};
+  const SPECIAL = P.special || [];
+  const MOVES = P.moves || [];
+  const ITEMS = P.items || [];
   const TYPE_CN = {normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
   const REGION = {kanto:'关都',"original-johto":'城都',hoenn:'丰缘',"original-sinnoh":'神奥',"extended-sinnoh":'神奥',"updated-johto":'城都',"original-unova":'合众',"updated-unova":'合众',kalos:'卡洛斯',"updated-hoenn":'丰缘',"original-alola":'阿罗拉',"updated-alola":'阿罗拉',galar:'伽勒尔',hisui:'洗翠',paldea:'帕底亚'};
 
@@ -17,6 +20,26 @@
   for (const k in ROSTER) ROSTER_SET[k] = new Set(ROSTER[k]);
   const RARITY_BANDS = [300, 400, 525, 600];
   const tierOf = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
+  const DIAMOND_TIER = 5;
+  const DIAMOND_RATE = 0.005;
+  const SPECIAL_BY_ID = new Map(SPECIAL.map(sp => [sp.id, sp]));
+  const MOVE_BY_CARD_ID = new Map(MOVES.map(mv => [mv.cardId, mv]));
+  const ITEM_BY_CARD_ID = new Map(ITEMS.map(it => [it.cardId, it]));
+  const MOVE_IDS = MOVES.map(mv => mv.cardId);
+  const ITEM_IDS = ITEMS.map(it => it.cardId);
+  const DIAMOND_IDS = SPECIAL.map(sp => sp.id);
+  const DIAMOND_BY_TYPE = {};
+  for (const sp of SPECIAL) for (const t of sp.types) (DIAMOND_BY_TYPE[t] || (DIAMOND_BY_TYPE[t] = [])).push(sp.id);
+  const VER_BY_ID = new Map(VERS.map((v, i) => [v.id, i]));
+  const DIAMOND_VERS = { mega: ['x', 'y', 'or', 'as'], gmax: ['sword', 'shield'], ultra: ['us', 'um'] };
+  function specialVersion(sp){
+    const pool = DIAMOND_VERS[sp.formType] || ['x'];
+    return VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? 0;
+  }
+  function isMonKey(key){ const id = Number(String(key).split(':')[0]); return MON_BY_ID.has(id) || SPECIAL_BY_ID.has(id); }
+  function isSpecialKey(key){ const id = Number(String(key).split(':')[0]); return SPECIAL_BY_ID.has(id); }
+  function isMoveKey(key){ const id = Number(String(key).split(':')[0]); return MOVE_BY_CARD_ID.has(id); }
+  function isItemKey(key){ const id = Number(String(key).split(':')[0]); return ITEM_BY_CARD_ID.has(id); }
 
   /* ---------- 性格（25 种，规则与原作一致：一项 ×1.1、一项 ×0.9，HP 不受影响） ---------- */
   const STAT_CN = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
@@ -83,7 +106,8 @@
     luxury:  {top:'#1c1c22', bottom:'#f4f1ea', accent:'#dcbd84', deco:'stripes'},
     moon:    {top:'#1b2a4a', bottom:'#f4f1ea', accent:'#f7e04a', deco:'crescent'},
     heavy:   {top:'#6b7280', bottom:'#e6e8ee', accent:'#c3ccdd', deco:'stripes'},
-    love:    {top:'#f08ab0', bottom:'#f4f1ea', accent:'#ffffff', deco:'heart'}
+    love:    {top:'#f08ab0', bottom:'#f4f1ea', accent:'#ffffff', deco:'heart'},
+    candy:   {top:'#48b8ff', bottom:'#e9f7ff', accent:'#b6f2ff', deco:'candy'}
   };
   /* 属性池：某版本里属于该属性的宝可梦 */
   const TYPE_POOL = VERS.map(v => {
@@ -160,6 +184,10 @@
   }
 
   function monCard(id, vi, natIdx, level){
+    if (id >= 10001 && id <= 29999){
+      const sp = SPECIAL_BY_ID.get(id);
+      if (sp) return specialCard(sp, natIdx, level);
+    }
     const m = MON_BY_ID.get(id) || MON[0];
     const ver = VERS[vi] || VERS[0];
     const nat = natIdx == null ? natureOf(m[0], vi) : natureAt(natIdx);
@@ -184,6 +212,67 @@
                flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement }
     };
   }
+  function specialCard(sp, natIdx, level){
+    const vi = specialVersion(sp);
+    const ver = VERS[vi] || VERS[0];
+    const nat = natIdx == null ? natureOf(sp.id, vi) : natureAt(natIdx);
+    const code = vi * NAT_COUNT + nat.idx;
+    const enhancement = enhancementLevel(level ?? save.enhancements[sp.id + ':' + code]);
+    const stats = natureStats(sp.stats, nat).map(score => score + enhancement);
+    const attributes = stats.map((score, i) => ({
+      name: STAT_CN[i], score, base: sp.stats[i],
+      rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
+      tier: score >= 120 ? 2 : score >= 90 ? 1 : 0,
+      up: nat.up === i, down: nat.down === i
+    }));
+    return {
+      id: sp.id, name: sp.name, female: false,
+      birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
+      age: code, life: 720, remaining: Math.max(0, 720 - sp.bst), maxAge: 720, bst: sp.bst,
+      nation: '第' + sp.gen + '世代', place: '钻石限定', era: ver.name, role: '',
+      wish: null, wishKind: null, wishId: 0,
+      attributes, tags: [], x: 0, score: sp.bst, tier: DIAMOND_TIER,
+      art: 'modern', profile: 'pokemon', historical: null,
+      __mon: { id: sp.id, name: sp.name, types: sp.types, base: sp.stats, stats, bst: sp.bst, gen: sp.gen,
+               flag: 'D', ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement,
+               isDiamond: true, formType: sp.formType, baseId: sp.baseId, tier: DIAMOND_TIER }
+    };
+  }
+  function moveCard(cardId){
+    const mv = MOVE_BY_CARD_ID.get(cardId);
+    if (!mv) return null;
+    const attrIdx = mv.damageClass === 'special' ? 3 : 1;
+    const attributes = STAT_CN.map((name, i) => {
+      const score = i === attrIdx ? mv.power : 0;
+      return { name, score, base: score, rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
+               tier: score >= 120 ? 2 : score >= 90 ? 1 : 0, up: false, down: false };
+    });
+    return {
+      id: mv.cardId, name: mv.name, female: false,
+      birth: 0, month: 0, birthMonth: 0, year: 0,
+      age: 0, life: 720, remaining: 0, maxAge: 720, bst: mv.power,
+      nation: '技能卡', place: TYPE_CN[mv.type] || mv.type, era: '第' + mv.gen + '世代', role: '',
+      wish: null, wishKind: null, wishId: 0,
+      attributes, tags: [], x: 0, score: mv.power, tier: mv.tier,
+      art: 'modern', profile: 'pokemon', historical: null,
+      __move: { ...mv, key: mv.cardId + ':0', moveKey: mv.key }
+    };
+  }
+  function itemCard(cardId){
+    const it = ITEM_BY_CARD_ID.get(cardId);
+    if (!it) return null;
+    const attributes = STAT_CN.map(name => ({ name, score: 0, base: 0, rank: 0, scoreRank: 0, tier: 0, up: false, down: false }));
+    return {
+      id: it.cardId, name: it.name, female: false,
+      birth: 0, month: 0, birthMonth: 0, year: 0,
+      age: 0, life: 720, remaining: 0, maxAge: 720, bst: it.tier * 100,
+      nation: '道具卡', place: it.category || '通用', era: '', role: '',
+      wish: null, wishKind: null, wishId: 0,
+      attributes, tags: [], x: 0, score: it.tier * 100, tier: it.tier,
+      art: 'modern', profile: 'pokemon', historical: null,
+      __item: { ...it, key: it.cardId + ':0', itemKey: it.key, iconPath: 'art/items/' + it.key + '.webp' }
+    };
+  }
 
   /* ---------- 卡图 ---------- */
   const artCache = new Map();
@@ -191,12 +280,13 @@
     Object.entries(P.art || {}).map(([set, ids]) => [set, new Set(ids)])
   );
   function artPath(mon){
+    if (mon.isDiamond) return `art/special/${mon.id}.webp`;
     const set = mon.ver?.set;
     const folder = versionArt[set]?.has(mon.id) ? set : 'default';
     return `art/${folder}/${mon.id}.webp`;
   }
   function loadArt(mon, cb){
-    const src = artPath(mon), fb = `art/default/${mon.id}.webp`;
+    const src = artPath(mon), fb = `art/default/${mon.baseId || mon.id}.webp`;
     if (artCache.has(src)) return cb(artCache.get(src));
     const img = new Image();
     img.onload = () => { artCache.set(src, img); cb(img); };
@@ -211,6 +301,8 @@
   }
   const _portrait = portrait;
   portrait = function(canvas, p){
+    if (p && p.__move) return drawMovePortrait(canvas, p.__move);
+    if (p && p.__item) return drawItemPortrait(canvas, p.__item);
     if (!p || !p.__mon) return _portrait(canvas, p);
     const mon = p.__mon, ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
     canvas.style.imageRendering = 'auto';
@@ -239,13 +331,148 @@
     const n = parseInt((hex || '#888888').slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
+  function loadImage(src, cb){
+    const img = new Image();
+    img.onload = () => cb(img);
+    img.onerror = () => cb(null);
+    img.src = src;
+  }
+  function drawMovePortrait(canvas, mv){
+    const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    canvas.style.imageRendering = 'auto';
+    ctx.clearRect(0, 0, w, h);
+    const col = TYPE_COLOR[mv.type] || '#6890f0';
+    const isSpec = mv.damageClass === 'special';
+    // 能量底纹
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#0d0c18');
+    bg.addColorStop(.5, mix(col, '#110f1d', .72));
+    bg.addColorStop(1, '#090912');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(w * .5, h * .48, h * .04, w * .5, h * .48, w * .56);
+    glow.addColorStop(0, hexA(col, .65));
+    glow.addColorStop(.5, hexA(col, .18));
+    glow.addColorStop(1, 'rgba(8,8,14,0)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+    // 物理尖芒 / 特殊能量波纹
+    ctx.save();
+    ctx.translate(w * .5, h * .48);
+    if (isSpec){
+      for (let i = 1; i <= 3; i++){
+        ctx.beginPath();
+        ctx.ellipse(0, 0, h * (.18 + i * .12), h * (.11 + i * .07), -.18, 0, Math.PI * 2);
+        ctx.strokeStyle = hexA(col, .48 - i * .11);
+        ctx.lineWidth = Math.max(1.5, h * .014);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      const spikes = 10;
+      for (let i = 0; i < spikes * 2; i++){
+        const a = (Math.PI * i) / spikes;
+        const r = i % 2 === 0 ? h * .42 : h * .22;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r * .72;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = hexA(col, .24); ctx.fill();
+      ctx.strokeStyle = hexA(col, .58); ctx.lineWidth = Math.max(1.5, h * .012); ctx.stroke();
+    }
+    ctx.restore();
+    // 顶部属性与分类胶囊
+    const badgeText = `${TYPE_CN[mv.type] || mv.type} · ${isSpec ? '特殊' : '物理'}`;
+    ctx.textAlign = 'center';
+    ctx.font = `800 ${Math.round(h * .085)}px system-ui,"PingFang SC",sans-serif`;
+    const bw = ctx.measureText(badgeText).width + h * .18, bh = h * .16;
+    roundRect(ctx, (w - bw) / 2, h * .10, bw, bh, bh / 2);
+    ctx.fillStyle = hexA(col, .32); ctx.fill();
+    ctx.strokeStyle = hexA(col, .85); ctx.lineWidth = Math.max(1, h * .008); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(badgeText, w * .5, h * .10 + bh * .70);
+    // 居中大号威力 + 技能名
+    ctx.fillStyle = 'rgba(0,0,0,.45)';
+    ctx.font = `900 ${Math.round(h * .29)}px system-ui,sans-serif`;
+    ctx.fillText(String(mv.power), w * .5, h * .61 + 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(mv.power), w * .5, h * .61);
+    ctx.fillStyle = 'rgba(255,255,255,.78)';
+    ctx.font = `750 ${Math.round(h * .075)}px system-ui,"PingFang SC",sans-serif`;
+    ctx.fillText('招式威力', w * .5, h * .73);
+    ctx.fillStyle = '#ffe9a6';
+    ctx.font = `800 ${Math.round(h * .105)}px system-ui,"PingFang SC",sans-serif`;
+    ctx.fillText(mv.name, w * .5, h * .89);
+    ctx.textAlign = 'left';
+  }
+  function drawItemPortrait(canvas, it){
+    const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    canvas.style.imageRendering = 'auto';
+    ctx.clearRect(0, 0, w, h);
+    const col = (it.effectTypeFilter && TYPE_COLOR[it.effectTypeFilter]) || '#e0b35e';
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#100e1b');
+    bg.addColorStop(.55, mix(col, '#141122', .78));
+    bg.addColorStop(1, '#0b0a14');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createRadialGradient(w * .5, h * .46, h * .04, w * .5, h * .46, w * .52);
+    g.addColorStop(0, hexA(col, .46));
+    g.addColorStop(.55, hexA(col, .14));
+    g.addColorStop(1, 'rgba(8,8,14,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // 展示光台环
+    ctx.save();
+    ctx.strokeStyle = hexA(col, .45);
+    ctx.lineWidth = Math.max(1.2, h * .01);
+    ctx.beginPath(); ctx.arc(w * .5, h * .47, h * .34, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.16)';
+    ctx.beginPath(); ctx.arc(w * .5, h * .47, h * .28, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    loadImage(it.iconPath, img => {
+      if (!img) return;
+      const pad = h * .2;
+      const scale = Math.min((w - pad * 2) / img.width, (h - pad * 2) / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      ctx.save();
+      ctx.imageSmoothingEnabled = img.width > 64;
+      ctx.shadowColor = hexA(col, .55); ctx.shadowBlur = h * .09;
+      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2 - h * .02, dw, dh);
+      ctx.restore();
+    });
+  }
 
   /* ---------- 抽卡 ---------- */
+  const CANDY_TIER_WEIGHTS = [0, 50, 30, 15, 5];   // R:50 / SR:30 / SSR:15 / UR:5
+  const MOVES_BY_TIER = {};
+  const ITEMS_BY_TIER = {};
+  for (const mv of MOVES) (MOVES_BY_TIER[mv.tier] || (MOVES_BY_TIER[mv.tier] = [])).push(mv.cardId);
+  for (const it of ITEMS) (ITEMS_BY_TIER[it.tier] || (ITEMS_BY_TIER[it.tier] = [])).push(it.cardId);
+  function pickWeightedTier(weights){
+    let sum = 0;
+    for (let t = 1; t <= 4; t++) sum += weights[t] || 0;
+    let x = Math.random() * sum, acc = 0;
+    for (let t = 1; t <= 4; t++){ acc += weights[t] || 0; if (x <= acc) return t; }
+    return 1;
+  }
+  function drawCandyCard(){
+    const isMove = Math.random() < 0.55;   // 55% 技能 / 45% 道具
+    const tier = pickWeightedTier(CANDY_TIER_WEIGHTS);
+    let pool = isMove ? (MOVES_BY_TIER[tier] || []) : (ITEMS_BY_TIER[tier] || []);
+    if (!pool.length) pool = isMove ? MOVE_IDS : ITEM_IDS;
+    const cardId = pool[Math.floor(Math.random() * pool.length)];
+    return isMove ? moveCard(cardId) : itemCard(cardId);
+  }
   const _drawFromPack = drawFromPack;
   drawFromPack = function(key, state, lv){
     try {
       const k = String(key).split(':')[0];
       const conf = PACK_CONF[k] || PACK_CONF.base;
+      if (conf.kind === 'candy'){
+        return { person: drawCandyCard(), queue: [] };
+      }
+      if (Math.random() < DIAMOND_RATE){
+        const pool = (conf.type && (DIAMOND_BY_TYPE[conf.type] || []).length) ? DIAMOND_BY_TYPE[conf.type] : DIAMOND_IDS;
+        const id = pool[Math.floor(Math.random() * pool.length)];
+        return { person: monCard(id, 0, Math.floor(Math.random() * NAT_COUNT)), queue: [] };
+      }
       if (conf.type){
         let vi = Math.floor(Math.random() * VERS.length);
         for (let n = 0; n < 20 && !(TYPE_POOL[vi][conf.type] || []).length; n++) vi = Math.floor(Math.random() * VERS.length);
@@ -294,6 +521,8 @@
     const parts = String(key).split(':');
     const id = Number(parts[0]), code = Number(parts[1]);
     if (!isFinite(id)) return monCard(MON[0][0], 0, 0, level);
+    if (id >= 30001 && id <= 39999) return moveCard(id);
+    if (id >= 40001 && id <= 49999) return itemCard(id);
     const vi = Math.floor((isFinite(code) ? code : 0) / NAT_COUNT);
     const nat = (isFinite(code) ? code : 0) % NAT_COUNT;
     return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat, level);
@@ -336,17 +565,24 @@
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
   advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
 
-  /* 迁移旧货架，保留同一轮已生成的奖励及领取状态。 */
-  const shelfPackSet = new Set(pokemonShelfPacks);
+  /* 迁移旧货架：新 6 槽规则（前 4 槽属性球、第 5 槽 ultra/beast/master、第 6 槽 ultra/candy）。
+     旧货架不符合则平滑重掷，保留已领取状态。 */
+  const TYPE_BALL_SET = new Set(typeBallPacks);
+  const SHELF_SLOT4 = new Set(['ultra', 'beast', 'master']);
+  const SHELF_SLOT5 = new Set(['ultra', 'candy']);
+  const shelfValid = offers => {
+    if (!Array.isArray(offers) || offers.length !== 6) return false;
+    const type = i => String(offers[i]).split(':')[0];
+    for (let i = 0; i < 4; i++) if (!TYPE_BALL_SET.has(type(i))) return false;
+    if (!SHELF_SLOT4.has(type(4))) return false;
+    if (!SHELF_SLOT5.has(type(5))) return false;
+    return true;
+  };
   const readMarket = marketState;
   marketState = function(now){
     const state = readMarket(now);
-    const packType = key => String(key).split(':')[0];
-    const validOffer = key => key === MARKET_FREE || shelfPackSet.has(packType(key));
-    if (state.offers.every(validOffer)) return state;
-    const used = new Set(state.offers.map(packType));
-    const pool = pokemonShelfPacks.filter(key => !used.has(key));
-    state.offers = state.offers.map(key => validOffer(key) ? key : takeShelfPack(pool));
+    if (shelfValid(state.offers)) return state;
+    state.offers = rollPokemonShelf();
     storeSave();
     return state;
   };
@@ -377,31 +613,87 @@
     timer.innerHTML = `<span>${cur >= need ? '已达成 · 可免费领取' : `经验 ${cur} / ${need}`}</span>`
       + `<i class="pk-claim-bar" style="--p:${p.toFixed(3)}" aria-hidden="true"></i>`;
   }
+  function ensureMarketTopRow(){
+    const free = byId('marketFree'), base = byId('baseOffer');
+    if (!free || !base) return;
+    let row = byId('pkMarketTopRow');
+    if (!row){
+      row = document.createElement('div');
+      row.id = 'pkMarketTopRow';
+      row.className = 'pk-market-top-row';
+      free.parentNode.insertBefore(row, free);
+    }
+    if (free.parentNode !== row) row.appendChild(free);
+    if (base.parentNode !== row) row.appendChild(base);
+  }
+  function decorateMarketGrid(){
+    const grid = byId('marketGrid');
+    if (!grid) return;
+    grid.querySelectorAll('.offer').forEach(offer => {
+      const c = offer.querySelector('canvas[data-mini]');
+      const k = c ? String(c.dataset.mini || '').split(':')[0] : '';
+      offer.classList.toggle('shelf-candy', k === 'candy');
+      offer.classList.toggle('shelf-master', k === 'master');
+      offer.classList.toggle('shelf-beast', k === 'beast');
+    });
+  }
+  const _renderBaseOffer = renderBaseOffer;
+  renderBaseOffer = function(){
+    const out = _renderBaseOffer.apply(this, arguments);
+    try { ensureMarketTopRow(); } catch (e){}
+    return out;
+  };
   const _renderMarket = renderMarket;
   renderMarket = function(){
     const out = _renderMarket.apply(this, arguments);
-    try { paintClaimBar(); } catch (e){}
+    try { ensureMarketTopRow(); paintClaimBar(); decorateMarketGrid(); } catch (e){}
     return out;
   };
   try {
     const st = document.createElement('style');
     st.textContent = `
-      #freeTimer{display:flex;flex-direction:column;gap:4px}
-      #freeTimer .pk-claim-bar{display:block;height:4px;border-radius:3px;background:#ffffff26;position:relative;overflow:hidden}
+      /* 市场顶部：黄金大师球 + 精灵球×5 同行并排展示 */
+      .pk-market-top-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 12px;align-items:stretch}
+      .pk-market-top-row #marketFree,.pk-market-top-row #baseOffer{margin:0!important;min-width:0;display:flex}
+      .pk-market-top-row #marketFree>.offer,.pk-market-top-row #baseOffer{
+        flex:1;width:100%;flex-direction:column;align-items:center;justify-content:space-between;
+        gap:7px;padding:11px 8px 9px;border-radius:16px;text-align:center;box-sizing:border-box}
+      .pk-market-top-row .offer.free .offer-pack{width:54px;margin:0 auto}
+      .pk-market-top-row .free-side{width:100%;align-items:center;gap:6px;text-align:center}
+      .pk-market-top-row .offer-name{font-size:12.5px;line-height:1.2;justify-content:center;text-align:center}
+      .pk-market-top-row .claim{width:100%;height:30px;font-size:11px;justify-content:center}
+      #freeTimer{width:100%;display:flex;flex-direction:column;gap:4px;font-size:10px;line-height:1.25;margin:0!important;text-align:center}
+      #freeTimer .pk-claim-bar{display:block;width:100%;height:5px;border-radius:99px;background:#ffffff24;position:relative;overflow:hidden;box-shadow:inset 0 1px 2px #00000033}
       #freeTimer .pk-claim-bar:after{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0) * 100%);
-        border-radius:3px;background:linear-gradient(90deg,#f0b83c,#ffe9a6);transition:width .3s}
+        border-radius:99px;background:linear-gradient(90deg,#f5b938,#fff0b3 70%,#ffe27a);transition:width .35s ease}
+      .pk-market-top-row #baseTimer{margin:0!important;font-size:10px;min-height:19px;display:flex;align-items:center;justify-content:center}
+      /* 神奇糖果 / 究极球 / 大师球货架专属视觉 */
+      .offer.shelf-candy{--a:#7cd4ff;--lamp:#7ce8ffb8;--badge-outline:#102b4d;background:linear-gradient(168deg,#1f6fb8,#0f2a4c 72%,#1a3d6b)!important}
+      .offer.shelf-candy .offer-name{color:#eefaff}
+      .offer.shelf-candy .claim{background:linear-gradient(180deg,#b8f2ff,#64c7ff);color:#0b2440;box-shadow:inset 0 1px 0 #ffffff99}
+      .offer.shelf-master{--a:#e0a8ff;--lamp:#c07effb0;--badge-outline:#27104a;background:linear-gradient(168deg,#6930a8,#240e44 74%,#3b1968)!important}
+      .offer.shelf-master .offer-name{color:#f9efff}
+      .offer.shelf-beast{--a:#f0cf88;--lamp:#dcbd84a8;--badge-outline:#14203b;background:linear-gradient(168deg,#213866,#121e38 75%,#1c2e54)!important}
+      .offer.shelf-beast .offer-name{color:#fff4da}
     `;
     document.head.appendChild(st);
   } catch (e){}
-  // 原版把「等级门槛」写回 goldClaimLevel，这里换成经验进度字段
-  const _claimGoldPack = claimGoldPack;
+  // 领取免费货架：先推进经验里程碑，再刷新 UI 与红点，消除领取后市场红点多 1 的 bug
   claimGoldPack = function(button, state){
-    const keep = state.goldClaimLevel;
-    _claimGoldPack(button, state);
-    state.goldClaimExp = Number.isFinite(state.goldClaimLevel) ? state.goldClaimLevel : claimExp(state) + CLAIM_EXP;
-    state.goldClaimLevel = keep;
-    storeSave();
-    try { paintClaimBar(state); } catch (e){}   // 原版用的是等级文案，这里改成经验进度
+    if (goldTaken(state)) return;                        // 先用旧的 goldClaimExp 判断能否领取
+    state.goldClaimExp = goldNeed(state);                // 再推进里程碑（旧 + CLAIM_EXP）
+    save.packs[MARKET_FREE] = (save.packs[MARKET_FREE] ?? 0) + 1;
+    storeSave(); sfx('claim'); trophyBump('market');
+    const offer = animateMarketClaim(button, SHELF_TIER.gold);
+    button.disabled = true;
+    try { paintClaimBar(state); } catch (e){}            // 原版用等级文案，这里改成经验进度
+    setTimeout(() => {
+      offer.classList.remove('claiming');
+      const locked = goldTaken(state);
+      offer.classList.toggle('locked', locked);
+      button.disabled = locked;
+    }, 520);
+    updateMarketDot();
   };
 
   /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
@@ -421,24 +713,42 @@
     name.insertAdjacentHTML('beforeend', enhancementBadge(level));
   }
   function decorateCard(p){
-    if (!p || !p.__mon) return;
-    const mon = p.__mon, card = byId('personCard');
+    const card = byId('personCard');
+    if (!p || !card) return;
+    if (p.__mon) return decorateMon(p.__mon);
+    if (p.__move) return decorateMove(p.__move);
+    if (p.__item) return decorateItem(p.__item);
+  }
+  const FORM_LABEL_CN = { mega: 'Mega 超级进化', gmax: '超极巨化', ultra: '究极形态' };
+  const TRIGGER_CN = {
+    always: '常驻生效', turnEnd: '回合结束', damageDealt: '造成伤害时', attack: '攻击时',
+    beforeDamage: '受击判定前', hitTaken: '受到攻击时', superEffectiveHit: '受到绝佳伤害时',
+    lethalHit: '致命伤害时', hpThreshold: '血量触发', turnStart: '回合开始', contactTaken: '受到物理攻击时',
+    moveOrder: '决定顺序时', onSwitchIn: '登场生效'
+  };
+  function decorateMon(mon){
+    const card = byId('personCard');
     if (!card) return;
+    const oldBox = card.querySelector('.pk-special-box');
+    if (oldBox) oldBox.remove();
+    const gradeBadge = card.querySelector('.name-grade.DIA');
+    if (gradeBadge) gradeBadge.textContent = '钻石';
     addEnhancementBadge(byId('personName'), mon.enhancement);
     const serial = card.querySelector('.serial');
-    if (serial) serial.textContent = `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
+    if (serial) serial.textContent = mon.isDiamond
+      ? `NO. ${String(mon.id).padStart(5, '0')} · 钻石`
+      : `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
     const origin = card.querySelector('.origin');
-    if (origin) origin.innerHTML = `第${mon.gen}世代 · ${REGION[mon.ver.dex] || ''}图鉴<br>${mon.ver.name} · ${mon.ver.year} 年`;
+    if (origin) origin.innerHTML = mon.isDiamond
+      ? `✦ 钻石限定 · ${FORM_LABEL_CN[mon.formType] || '特殊形态'}<br>第${mon.gen}世代 · ${mon.ver.name}`
+      : `第${mon.gen}世代 · ${REGION[mon.ver.dex] || ''}图鉴<br>${mon.ver.name} · ${mon.ver.year} 年`;
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>种族值</dt><dd><strong>${mon.bst}</strong></dd></div>
       <div><dt>属性</dt><dd>${mon.types.map(t => TYPE_CN[t] || t).join(' / ')}</dd></div>
-      <div><dt>版本</dt><dd>${mon.ver.name}</dd></div>`;
+      <div><dt>${mon.isDiamond ? '状态' : '版本'}</dt><dd>${mon.isDiamond ? (FORM_LABEL_CN[mon.formType] || '特殊') : mon.ver.name}</dd></div>`;
     const line = card.querySelector('.life-line');
-    if (line){
-      // 这条进度条原来是“已度过的寿命”，现在种族值已经有两个位置显示，直接让给性格条
-      line.style.display = 'none';
-    }
+    if (line) line.style.display = 'none';   // 原「已度过的寿命」进度条让给性格条
     const wish = card.querySelector('.wish');
     if (wish) wish.remove();
     const heading = card.querySelector('.tags-heading strong');
@@ -446,7 +756,9 @@
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
     if (row){
       const chips = mon.types.map(t => `<span class="tp-chip" style="--tc:${TYPE_COLOR[t] || '#999'}">${TYPE_CN[t] || t}</span>`).join('')
-        + (mon.flag === 'L' ? '<span class="tp-chip tp-legend">传说</span>' : mon.flag === 'M' ? '<span class="tp-chip tp-legend">幻之宝可梦</span>' : '');
+        + (mon.isDiamond ? '<span class="tp-chip tp-diamond">✦ 钻石限定</span>'
+          : mon.flag === 'L' ? '<span class="tp-chip tp-legend">传说</span>'
+          : mon.flag === 'M' ? '<span class="tp-chip tp-legend">幻之宝可梦</span>' : '');
       row.outerHTML = `<div class="tag-row">${chips}</div>`;
     }
     const score = card.querySelector('.card-score');
@@ -454,6 +766,7 @@
     /* 性格条 + 雷达图上的增减箭头 */
     const radar = card.querySelector('.attributes');
     if (radar){
+      radar.style.display = '';
       let strip = card.querySelector('.poke-nature');
       if (!strip){
         strip = document.createElement('div');
@@ -472,6 +785,74 @@
       if (mon.up === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow up">▲</span>');
       else if (mon.down === i) readout.insertAdjacentHTML('beforeend', '<span class="nat-arrow down">▼</span>');
     });
+    fitCardText();
+  }
+  function decorateMove(mv){
+    const card = byId('personCard');
+    if (!card) return;
+    const serial = card.querySelector('.serial');
+    if (serial) serial.textContent = `NO. ${String(mv.cardId).padStart(5, '0')} · 技能卡`;
+    const origin = card.querySelector('.origin');
+    if (origin) origin.innerHTML = `技能卡 · ${mv.damageClass === 'special' ? '特殊招式' : '物理招式'}<br>第${mv.gen}世代 · 可装配至出战宝可梦技能槽`;
+    const life = card.querySelector('dl.life');
+    if (life) life.innerHTML = `
+      <div><dt>威力</dt><dd><strong>${mv.power}</strong></dd></div>
+      <div><dt>PP</dt><dd>${mv.pp}</dd></div>
+      <div><dt>先制</dt><dd>${mv.priority > 0 ? '+' + mv.priority : mv.priority}</dd></div>`;
+    const line = card.querySelector('.life-line');
+    if (line) line.style.display = 'none';
+    const wish = card.querySelector('.wish');
+    if (wish) wish.remove();
+    const heading = card.querySelector('.tags-heading strong');
+    if (heading) heading.textContent = '招式属性';
+    const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
+    if (row) row.outerHTML = `<div class="tag-row"><span class="tp-chip" style="--tc:${TYPE_COLOR[mv.type] || '#999'}">${TYPE_CN[mv.type] || mv.type}</span><span class="tp-chip" style="--tc:${mv.damageClass === 'special' ? '#8fb6ff' : '#f4a261'}">${mv.damageClass === 'special' ? '特殊攻击' : '物理攻击'}</span></div>`;
+    const score = card.querySelector('.card-score');
+    if (score) score.textContent = mv.power;
+    const radar = card.querySelector('.attributes');
+    if (radar){
+      radar.style.display = 'none';
+      let box = card.querySelector('.pk-special-box');
+      if (!box){ box = document.createElement('div'); box.className = 'pk-special-box'; radar.insertAdjacentElement('afterend', box); }
+      const recoilTxt = mv.recoil > 0 ? `造成伤害后承受 ${mv.recoil}% 反作用力伤害` : '无反伤副作用，可稳定高频释放';
+      box.innerHTML = `<div class="pk-sb-title">招式战斗说明</div><p>装备后出手固定按 <b>${TYPE_CN[mv.type] || mv.type}属性 · ${mv.damageClass === 'special' ? '特攻/特防' : '攻击/防御'}</b> 结算；本系宝可梦使用获得 <b>×1.15</b> 伤害加成。</p><p class="pk-sb-sub">${recoilTxt}</p>`;
+    }
+    const strip = card.querySelector('.poke-nature');
+    if (strip) strip.remove();
+    fitCardText();
+  }
+  function decorateItem(it){
+    const card = byId('personCard');
+    if (!card) return;
+    const serial = card.querySelector('.serial');
+    if (serial) serial.textContent = `NO. ${String(it.cardId).padStart(5, '0')} · 道具卡`;
+    const origin = card.querySelector('.origin');
+    if (origin) origin.innerHTML = `携带道具 · 不分世代与版本<br>${it.category || '通用'} · 可装配至出战宝可梦道具槽`;
+    const life = card.querySelector('dl.life');
+    if (life) life.innerHTML = `
+      <div><dt>分类</dt><dd><strong>${it.category || '通用'}</strong></dd></div>
+      <div><dt>触发</dt><dd>${TRIGGER_CN[it.trigger] || it.trigger || '常驻'}</dd></div>
+      <div><dt>版本</dt><dd>全通用</dd></div>`;
+    const line = card.querySelector('.life-line');
+    if (line) line.style.display = 'none';
+    const wish = card.querySelector('.wish');
+    if (wish) wish.remove();
+    const heading = card.querySelector('.tags-heading strong');
+    if (heading) heading.textContent = '道具标签';
+    const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
+    const filterChip = it.effectTypeFilter ? `<span class="tp-chip" style="--tc:${TYPE_COLOR[it.effectTypeFilter] || '#999'}">${TYPE_CN[it.effectTypeFilter] || it.effectTypeFilter}系</span>` : '';
+    if (row) row.outerHTML = `<div class="tag-row"><span class="tp-chip tp-legend">${it.category || '通用'}</span>${filterChip}</div>`;
+    const score = card.querySelector('.card-score');
+    if (score) score.textContent = it.tier * 100;
+    const radar = card.querySelector('.attributes');
+    if (radar){
+      radar.style.display = 'none';
+      let box = card.querySelector('.pk-special-box');
+      if (!box){ box = document.createElement('div'); box.className = 'pk-special-box'; radar.insertAdjacentElement('afterend', box); }
+      box.innerHTML = `<div class="pk-sb-title">原版携带效果</div><p>${it.originalEffect || '对携带该道具的宝可梦生效。'}</p>${it.notes ? `<p class="pk-sb-sub">${it.notes}</p>` : ''}`;
+    }
+    const strip = card.querySelector('.poke-nature');
+    if (strip) strip.remove();
     fitCardText();
   }
   const TYPE_COLOR = {normal:'#a8a878',fire:'#f08030',water:'#6890f0',electric:'#f8d030',grass:'#78c850',ice:'#98d8d8',fighting:'#c03028',poison:'#a040a0',ground:'#e0c068',flying:'#a890f0',psychic:'#f85888',bug:'#a8b820',rock:'#b8a038',ghost:'#705898',dragon:'#7038f8',dark:'#705848',steel:'#b8b8d0',fairy:'#ee99ac'};
@@ -494,45 +875,88 @@
       `<p style="opacity:.72">性格只改能力值，不改种族值；一只宝可梦只会有一项 +10%、一项 -10%，五项性格无任何修正。</p>`);
   };
 
-  /* 供战斗模块复用同一套性格/能力值 */
+  /* 供战斗模块复用同一套性格/能力值与图鉴元数据 */
   window.__pokeMon = {
-    STAT_CN, NATURES, natureOf, natureStats, natureText, statRank, artPath,
-    info: (key, level) => pokemonFromKey(key, level).__mon
+    STAT_CN, NATURES, TYPE_CN, TYPE_COLOR, VERS, REGION,
+    natureOf, natureStats, natureText, statRank, artPath,
+    info: (key, level) => pokemonFromKey(key, level).__mon,
+    isMonKey, isSpecialKey, isMoveKey, isItemKey,
+    moveInfo: key => { const p = moveCard(Number(String(key).split(':')[0])); return p && p.__move; },
+    itemInfo: key => { const p = itemCard(Number(String(key).split(':')[0])); return p && p.__item; },
+    ownedMoves: () => save.keys.filter(isMoveKey),
+    ownedItems: () => save.keys.filter(isItemKey),
+    SPECIAL_BY_ID, MOVE_BY_CARD_ID, ITEM_BY_CARD_ID, DIAMOND_TIER
   };
 
-  /* ---------- 图鉴：按编号查找 + 排序 ---------- */
-  let dexNum = '';
+  /* ---------- 图鉴：名称/编号查找 + 类型/世代/版本/属性筛选 + 排序 ---------- */
+  let dexName = '', dexKind = 'all', dexGen = '', dexVer = '', dexType = '';
   const BINDER_SORTS = [
     ['dex', '编号（默认）'],
     ['tier-desc', '等级 高→低'],
     ['tier-asc', '等级 低→高'],
-    ['bst-desc', '种族值 高→低'],
-    ['bst-asc', '种族值 低→高']
+    ['bst-desc', '种族值/威力 高→低'],
+    ['bst-asc', '种族值/威力 低→高']
   ];
   const SORT_TIP = {
     dex: '',
-    'tier-desc': '按等级：UR → N，同档按编号',
-    'tier-asc': '按等级：N → UR，同档按编号',
-    'bst-desc': '按种族值：从高到低',
-    'bst-asc': '按种族值：从低到高'
+    'tier-desc': '按等级：钻石 → N，同档按编号',
+    'tier-asc': '按等级：N → 钻石，同档按编号',
+    'bst-desc': '按种族值/威力：从高到低',
+    'bst-asc': '按种族值/威力：从低到高'
   };
+  const KIND_OPTIONS = [
+    ['all', '全部'],
+    ['regular', '常规宝可梦'],
+    ['diamond', '钻石宝可梦'],
+    ['mega', 'Mega'],
+    ['gmax', '极巨化'],
+    ['ultra', '究极'],
+    ['move', '技能卡'],
+    ['item', '道具卡']
+  ];
+  const GEN_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const VER_OPTIONS = VERS;
+  const TYPE_OPTIONS = Object.keys(TYPE_CN);
   let binderSort = 'dex';
   try {
     const savedSort = localStorage.getItem('poke-binder-sort');
     if (BINDER_SORTS.some(([id]) => id === savedSort)) binderSort = savedSort;
   } catch (e){}
 
-  /* 卡键 → 排序元数据（不经过 loadPerson，一千张也不会卡） */
-  const SORT_META = new Map();
-  function sortMeta(key){
-    let m = SORT_META.get(key);
+  /* 卡键 → 图鉴元数据（不经过 loadPerson，一千张也不会卡） */
+  const BINDER_META = new Map();
+  function binderMeta(key){
+    let m = BINDER_META.get(key);
     if (m) return m;
-    const [id, code] = String(key).split(':').map(Number);
-    const mon = MON_BY_ID.get(id);
-    const bst = mon ? mon[4] : 0;
-    m = {id: id || 0, code: code || 0, bst, tier: mon ? tierOf(bst) : 0};
-    SORT_META.set(key, m);
+    const parts = String(key).split(':');
+    const id = Number(parts[0]), code = Number(parts[1]) || 0;
+    m = { id: id || 0, code, name: '', kind: 'regular', gen: 0, ver: '', types: [], bst: 0, tier: 0 };
+    if (id >= 1 && id <= 1025){
+      const mon = MON_BY_ID.get(id);
+      if (mon){
+        const vi = Math.min(Math.floor(code / NAT_COUNT), VERS.length - 1);
+        m.name = mon[1]; m.gen = mon[5]; m.types = mon[2]; m.bst = mon[4]; m.tier = tierOf(mon[4]);
+        m.ver = (VERS[vi] || {}).id || '';
+      }
+    } else if (id >= 10001 && id <= 29999){
+      const sp = SPECIAL_BY_ID.get(id);
+      if (sp){
+        m.name = sp.name; m.gen = sp.gen; m.types = sp.types; m.bst = sp.bst; m.tier = DIAMOND_TIER;
+        m.ver = (VERS[specialVersion(sp)] || {}).id || ''; m.kind = sp.formType;
+      }
+    } else if (id >= 30001 && id <= 39999){
+      const mv = MOVE_BY_CARD_ID.get(id);
+      if (mv){ m.name = mv.name; m.gen = mv.gen; m.types = [mv.type]; m.bst = mv.power; m.tier = mv.tier; m.kind = 'move'; }
+    } else if (id >= 40001 && id <= 49999){
+      const it = ITEM_BY_CARD_ID.get(id);
+      if (it){ m.name = it.name; m.gen = 0; m.types = it.effectTypeFilter ? [it.effectTypeFilter] : []; m.bst = it.tier * 100; m.tier = it.tier; m.kind = 'item'; }
+    }
+    BINDER_META.set(key, m);
     return m;
+  }
+  function sortMeta(key){
+    const m = binderMeta(key);
+    return { id: m.id, code: m.code, bst: m.bst, tier: m.tier };
   }
   function sortBinderKeys(keys, mode){
     const asc = mode.endsWith('asc');
@@ -548,36 +972,78 @@
       return d || ma.id - mb.id || ma.code - mb.code;
     });
   }
-  function installDexSearch(){
+  function matchesBinderFilters(key){
+    const m = binderMeta(key);
+    if (dexName){
+      const q = dexName.trim().toLowerCase();
+      if (q){
+        if (/^\d+$/.test(q)){
+          if (String(m.id) !== String(Number(q))) return false;
+        } else if (!m.name.toLowerCase().includes(q)) return false;
+      }
+    }
+    if (dexKind && dexKind !== 'all'){
+      if (dexKind === 'diamond'){
+        if (!(m.kind === 'mega' || m.kind === 'gmax' || m.kind === 'ultra')) return false;
+      } else if (m.kind !== dexKind) return false;
+    }
+    if (dexGen && m.gen !== Number(dexGen)) return false;
+    if (dexVer && m.ver !== dexVer) return false;
+    if (dexType && !m.types.includes(dexType)) return false;
+    return true;
+  }
+  function installDexFilters(){
     const view = byId('binderView');
-    if (!view || view.querySelector('#poDexSearch')) return;
+    if (!view || view.querySelector('#poDexName')) return;
     const host = byId('tierFilter');
     if (!host) return;
     const box = document.createElement('div');
     box.className = 'po-dex-search notr';
-    box.innerHTML = `<input id="poDexSearch" type="search" inputmode="numeric" autocomplete="off" placeholder="按编号查找，例如 6 / 150" maxlength="4"><button type="button" id="poDexClear">清除</button>`;
+    box.innerHTML = `<input id="poDexName" type="search" autocomplete="off" placeholder="名称或编号，例如 喷火龙 / 150"><button type="button" id="poDexClear">清除</button>`;
+    const filters = document.createElement('div');
+    filters.className = 'po-dex-filters notr';
+    const opt = (id, label, options, emptyLabel) => `<label><span>${label}</span><select id="${id}" aria-label="${label}">${emptyLabel != null ? `<option value="">${emptyLabel}</option>` : ''}${options.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`;
+    filters.innerHTML =
+      opt('poDexKind', '类型', KIND_OPTIONS, null) +
+      opt('poDexGen', '世代', GEN_OPTIONS.map(g => [g, '第' + g + '世代']), '全部') +
+      opt('poDexVer', '版本', VER_OPTIONS.map(v => [v.id, v.name]), '全部') +
+      opt('poDexType', '属性', TYPE_OPTIONS.map(t => [t, TYPE_CN[t]]), '全部');
     const tools = document.createElement('label');
     tools.className = 'po-dex-sort notr';
-    tools.innerHTML = `<span>排序</span><select id="poDexSort" aria-label="图鉴排序方式">${
-      BINDER_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')
-    }</select>`;
+    tools.innerHTML = `<span>排序</span><select id="poDexSort" aria-label="图鉴排序方式">${BINDER_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select>`;
     host.insertAdjacentElement('afterend', box);
-    box.insertAdjacentElement('afterend', tools);
-    const input = box.querySelector('#poDexSearch');
-    input.addEventListener('input', () => {
-      dexNum = input.value.replace(/\D/g, '').slice(0, 4);
+    box.insertAdjacentElement('afterend', filters);
+    filters.insertAdjacentElement('afterend', tools);
+    const nameInput = box.querySelector('#poDexName');
+    nameInput.addEventListener('input', () => {
+      dexName = nameInput.value.trim();
       try { binderPage = 0; } catch (e){}
       renderBinder();
     });
     box.querySelector('#poDexClear').addEventListener('click', () => {
-      input.value = ''; dexNum = '';
+      nameInput.value = ''; dexName = '';
       try { binderPage = 0; } catch (e){}
       renderBinder();
     });
-    const select = tools.querySelector('#poDexSort');
-    select.value = binderSort;
-    select.addEventListener('change', () => {
-      binderSort = BINDER_SORTS.some(([id]) => id === select.value) ? select.value : 'dex';
+    const bindSelect = (sel, setter) => {
+      const el = filters.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        setter(el.value);
+        try { binderPage = 0; } catch (e){}
+        renderBinder();
+        const vp = document.querySelector('#frame>main');
+        if (vp) vp.scrollTop = 0;
+      });
+    };
+    bindSelect('#poDexKind', v => { dexKind = v; });
+    bindSelect('#poDexGen', v => { dexGen = v; });
+    bindSelect('#poDexVer', v => { dexVer = v; });
+    bindSelect('#poDexType', v => { dexType = v; });
+    const sort = tools.querySelector('#poDexSort');
+    sort.value = binderSort;
+    sort.addEventListener('change', () => {
+      binderSort = BINDER_SORTS.some(([id]) => id === sort.value) ? sort.value : 'dex';
       try { localStorage.setItem('poke-binder-sort', binderSort); } catch (e){}
       try { binderPage = 0; } catch (e){}
       renderBinder();
@@ -588,10 +1054,11 @@
 
   const _renderBinder = renderBinder;
   renderBinder = function(){
-    try { installDexSearch(); } catch (e){}
+    try { installDexFilters(); } catch (e){}
     const kept = save.keys;
     let keys = kept;
-    if (dexNum) keys = keys.filter(k => String(k).split(':')[0] === String(Number(dexNum)));
+    const filtered = dexName || (dexKind && dexKind !== 'all') || dexGen || dexVer || dexType;
+    if (filtered) keys = keys.filter(matchesBinderFilters);
     // 原版是「取最后一页再倒序」，所以排序结果整体倒过来放，第 1 页才是排序后的第一格
     if (binderSort !== 'dex') keys = sortBinderKeys(keys, binderSort).reverse();
     if (keys === kept){ _renderBinder(); _renderBinderDecorate(); return; }
@@ -603,15 +1070,13 @@
     const cnt = byId('binderCount');
     if (cnt){
       const bits = [];
-      if (dexNum) bits.push(`筛选 No.${String(Number(dexNum)).padStart(4, '0')}：${shownCount} 张`);
+      if (shownCount !== kept.length) bits.push(`筛选出 ${shownCount} 张`);
       if (SORT_TIP[binderSort]) bits.push(SORT_TIP[binderSort]);
       if (bits.length) cnt.textContent += '　' + bits.join('　');
     }
     const list = byId('binderList');
     if (list && !list.querySelector('.binder-card')){
-      list.innerHTML = `<p class="empty">${dexNum
-        ? `还没有 No.${String(Number(dexNum)).padStart(4, '0')} 的卡`
-        : '这里还没有卡'}</p>`;
+      list.innerHTML = `<p class="empty">没有符合条件的卡</p>`;
     }
   };
   const _renderBinderDecorate = function(){
@@ -622,12 +1087,23 @@
         if (!btn || !small) return;
         const key = btn.dataset.person;
         const p = loadPerson(key);
-        if (!p.__mon) return;
-        addEnhancementBadge(cell.querySelector('.binder-meta strong'), p.__mon.enhancement);
-        small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
-        cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
+        if (!p) return;
+        const strong = cell.querySelector('.binder-meta strong');
         const ser = cell.querySelector('.serial');
-        if (ser) ser.textContent = `NO. ${String(p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
+        if (p.__mon){
+          addEnhancementBadge(strong, p.__mon.enhancement);
+          small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
+          cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
+          if (ser) ser.textContent = `NO. ${String(p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
+        } else if (p.__move){
+          small.textContent = `${TYPE_CN[p.__move.type] || p.__move.type} · 威力 ${p.__move.power}`;
+          cell.title = `${p.__move.name} · ${p.__move.damageClass === 'special' ? '特殊' : '物理'}招式`;
+          if (ser) ser.textContent = `NO. ${String(p.__move.cardId).padStart(5, '0')} · 技能`;
+        } else if (p.__item){
+          small.textContent = `${p.__item.category || '通用'} · 稀有度 ${p.__item.tier}`;
+          cell.title = `${p.__item.name} · ${p.__item.originalEffect || ''}`;
+          if (ser) ser.textContent = `NO. ${String(p.__item.cardId).padStart(5, '0')} · 道具`;
+        }
       });
     } catch (err){}
   };
@@ -709,7 +1185,9 @@
     ctx.fillStyle = '#fff'; ctx.fillText(title, 52, plateY + 15.6);
     // 池子标记（小尺寸缩略图不画，避免糊成一团）
     if (canvas.width < 260){ ctx.textAlign = 'left'; return; }
-    const pool = conf.weights.map((w, i) => w ? ['N', 'R', 'SR', 'SSR', 'UR'][i] : null).filter(Boolean);
+    const pool = conf.kind === 'candy'
+      ? ['技能', '道具']
+      : conf.weights.map((w, i) => w ? ['N', 'R', 'SR', 'SSR', 'UR'][i] : null).filter(Boolean);
     const label = pool.join(' · ');
     let fs = label.length > 11 ? 5.6 : label.length > 8 ? 6.2 : 6.8;
     ctx.font = `800 ${fs}px Archive,"PingFang SC","Microsoft YaHei",sans-serif`;
@@ -738,7 +1216,47 @@
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   }
+  function drawRareCandy(ctx, cx, cy, r){
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-.42);
+    // 两侧拧紧的透明蓝白糖纸翅膀
+    [-1, 1].forEach(dir => {
+      ctx.beginPath();
+      ctx.moveTo(dir * r * .55, 0);
+      ctx.lineTo(dir * r * 1.12, -r * .44);
+      ctx.quadraticCurveTo(dir * r * 1.24, 0, dir * r * 1.12, r * .44);
+      ctx.closePath();
+      const wg = ctx.createLinearGradient(dir * r * .55, -r * .4, dir * r * 1.18, r * .4);
+      wg.addColorStop(0, '#eefaff');
+      wg.addColorStop(.55, '#8ce0ff');
+      wg.addColorStop(1, '#369be8');
+      ctx.fillStyle = wg; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = Math.max(.7, r * .05); ctx.stroke();
+    });
+    // 中心饱满糖球
+    const cg = ctx.createRadialGradient(-r * .22, -r * .26, r * .06, 0, 0, r * .72);
+    cg.addColorStop(0, '#ffffff');
+    cg.addColorStop(.28, '#9be8ff');
+    cg.addColorStop(.72, '#349ef2');
+    cg.addColorStop(1, '#1c5fb8');
+    ctx.beginPath(); ctx.arc(0, 0, r * .68, 0, Math.PI * 2);
+    ctx.fillStyle = cg; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = Math.max(.8, r * .06); ctx.stroke();
+    // 中心星芒高光
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.beginPath(); ctx.ellipse(-r * .22, -r * .22, r * .17, r * .09, -.55, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++){
+      const a = i * Math.PI / 4, rad = i % 2 === 0 ? r * .22 : r * .07;
+      const x = r * .18 + Math.cos(a) * rad, y = r * .15 + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fillStyle = '#fff9d6'; ctx.fill();
+    ctx.restore();
+  }
   function drawBall(ctx, cx, cy, r, kind){
+    if (kind === 'candy') return drawRareCandy(ctx, cx, cy, r);
     const ball = BALLS[kind] || BALLS.poke;
     const accent = ball.accent || '#ffffff';
     ctx.save();
@@ -854,6 +1372,14 @@
     .po-dex-search input::placeholder{color:#9b95ab;font-weight:500;letter-spacing:.02em}
     .po-dex-search button{height:38px;padding:0 14px;border-radius:10px;border:1px solid #221b2524;background:#ffffffb0;
       font:800 11.5px var(--sans);color:#5c5566;flex:none}
+    .po-dex-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 0}
+    .po-dex-filters label{display:flex;align-items:center;gap:8px;min-width:0}
+    .po-dex-filters label>span{font:800 11px var(--sans);letter-spacing:.12em;color:#8d8499;flex:none;white-space:nowrap}
+    .po-dex-filters select{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
+      padding:0 10px;font:700 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box;
+      -webkit-appearance:none;appearance:none;
+      background-image:linear-gradient(45deg,transparent 50%,#6b6376 50%),linear-gradient(135deg,#6b6376 50%,transparent 50%);
+      background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
     .po-dex-sort{display:flex;align-items:center;gap:8px;margin:8px 0 0}
     .po-dex-sort span{font:800 11px var(--sans);letter-spacing:.16em;color:#8d8499;flex:none}
     .po-dex-sort select{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
@@ -909,7 +1435,7 @@
   function shareBar(){
     let el = levelBar.querySelector('.pk-share');
     if (!el){
-      el = document.createElement('i');
+      el = document.createElement('span');
       el.className = 'pk-share';
       levelBar.appendChild(el);
     }
@@ -919,7 +1445,11 @@
     const p = levelProgress();
     const tail = p.capped ? '已满级' : `${p.cur} / ${p.need}`;
     levelNum.innerHTML = `${p.lv} 级<small class="pk-exp-num">${tail}</small>`;
-    try { shareBar().style.setProperty('--p', (p.ratio * 100).toFixed(2) + '%'); } catch (e){}
+    try {
+      const s = shareBar();
+      s.classList.remove('on', 'ur');
+      s.style.setProperty('--p', (p.ratio * 100).toFixed(2) + '%');
+    } catch (e){}
     levelBar.title = p.capped ? '已满级' : `经验 ${p.cur} / ${p.need}（下一级）`;
   }
   function syncLevel(tier){
@@ -945,8 +1475,12 @@
     syncLevel(tier);
     try { applyLevel(); } catch (e){}
   };
-  addCharge = function(tiers){                    // 关掉原有的逐格气泡动画，直接结算 + 刷新长条
-    for (const tier of tiers) gainExp(tier);
+  addCharge = function(tiers){                    // 一次性累加全部经验，只结算一次，跨级只触发一次 levelUpFx
+    const L = levelState();
+    for (const tier of tiers) L.expTotal += LEVEL_CHARGE[tier] ?? 0;
+    syncLevel();
+    try { applyLevel(); } catch (e){}
+    storeSave();
   };
   const _renderLevel = renderLevel;
   renderLevel = function(){
@@ -960,7 +1494,7 @@
       .level-bar{position:relative!important;display:block!important;height:12px;border-radius:6px;
         background:#221b2516;overflow:hidden;box-shadow:inset 0 0 0 1px #221b2514}
       .level-bar>i{position:absolute;inset:0;opacity:0!important;transition:none!important}
-      .level-bar>.pk-share{opacity:1!important;width:var(--p,0%);background:linear-gradient(90deg,#3fa86a,#8fe07a 60%,#ffe9a6);
+      .level-bar>.pk-share{position:absolute;left:0;top:0;bottom:0;display:block;opacity:1!important;width:var(--p,0%);background:linear-gradient(90deg,#3fa86a,#8fe07a 60%,#ffe9a6);
         border-radius:6px;transition:width .45s cubic-bezier(.3,.9,.3,1);box-shadow:0 0 8px #8fe07a55}
       .level-num{line-height:1.05}
       .level-num .pk-exp-num{display:block;font-size:9px;font-weight:650;letter-spacing:.02em;opacity:.62;
@@ -1223,7 +1757,7 @@
     return v;
   }
   trophyStats = function(){
-    const s = {tiers:[0,0,0,0,0], species:new Set(), versions:new Set(), gens:new Set(), types:new Set(),
+    const s = {tiers:[0,0,0,0,0,0], species:new Set(), versions:new Set(), gens:new Set(), types:new Set(),
                legend:0, myth:0, peak:0, hex:0, attr:[0,0,0,0,0,0], total:0};
     for (const key of save.keys){
       const m = trophyInfo(key);
@@ -1296,10 +1830,14 @@
       }
       save.keys = save.keys.filter(k => {
         const [i, a] = String(k).split(':').map(Number);
-        return i >= 1 && i <= 1025 && a >= 0 && Math.floor(a / NAT_COUNT) < VERS.length;
+        if (i >= 1 && i <= 1025) return a >= 0 && Math.floor(a / NAT_COUNT) < VERS.length;
+        if (i >= 10001 && i <= 29999) return Number.isInteger(a) && a >= 0;   // 钻石特殊形态
+        if (i >= 30001 && i <= 39999) return true;                            // 技能卡
+        if (i >= 40001 && i <= 49999) return true;                            // 道具卡
+        return false;
       });
     }
-    if (pending && !pending.__mon){ pending = null; }
+    if (pending && !pending.__mon && !pending.__move && !pending.__item){ pending = null; }
     if (save && save.pending && (!pending)) save.pending = null;
     if (typeof prepareNext === 'function' && !opening) prepareNext();
   } catch (err){}
@@ -1354,17 +1892,87 @@
       btn.className = 'po-gift notr';
       btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2h16V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 7.6h18v3.6H3z"/><path d="M12 7.6V21"/><path d="M12 7.6S10.7 3 8.4 3a2.3 2.3 0 0 0 0 4.6z"/><path d="M12 7.6S13.3 3 15.6 3a2.3 2.3 0 0 1 0 4.6z"/></svg><span class="pg-txt"><b class="pg-main">每日礼物</b><i class="pg-sub">高级球 ×3</i></span><span class="pg-dot" aria-hidden="true"></span>`;
       btn.addEventListener('click', claimGift);
-      // 底栏右下角那一格（.home-foot 的第 3 列本来就是空的），不会压到卡包栏
+    }
+    const homeIcons = byId('pokeHomeIcons');
+    if (homeIcons){
+      if (btn.parentNode !== homeIcons) homeIcons.prepend(btn);
+    } else {
       const foot = document.querySelector('#sharedDock .home-foot');
-      (foot || document.body).appendChild(btn);
+      if (!btn.parentNode) (foot || document.body).appendChild(btn);
     }
     giftRefresh();
+  }
+  /* ---------- UI 布局重构：释放空间、底栏下移、移走多余文案、钻石棱镜视觉 ---------- */
+  function upgradeLayoutAndVisuals(){
+    // 1. 将说明按钮、语言选择、已开启包统计搬迁至顶部紧凑工具条，释放底栏高度并下移底栏
+    const topbar = document.querySelector('#frame > .topbar');
+    const aboutBtn = byId('aboutButton');
+    const langBtn = byId('langButton');
+    const homeCount = byId('homeCount');
+    const soundBtn = byId('soundButton');
+    if (topbar && aboutBtn && langBtn && homeCount){
+      let left = topbar.querySelector('.pk-top-left');
+      if (!left){
+        left = document.createElement('div');
+        left.className = 'pk-top-left';
+        topbar.prepend(left);
+      }
+      if (aboutBtn.parentNode !== left) left.appendChild(aboutBtn);
+      if (langBtn.parentNode !== left) left.appendChild(langBtn);
+      let right = topbar.querySelector('.pk-top-right');
+      if (!right){
+        right = document.createElement('div');
+        right.className = 'pk-top-right';
+        topbar.appendChild(right);
+      }
+      if (homeCount.parentNode !== right) right.appendChild(homeCount);
+      if (soundBtn && soundBtn.parentNode !== right) right.appendChild(soundBtn);
+      // 隐藏空掉的 .home-foot 彻底把底栏往下移
+      const foot = document.querySelector('#sharedDock .home-foot');
+      if (foot) foot.hidden = true;
+    }
+    // 2. 图鉴筛选按钮 DIA 显示中文「钻石」
+    const diaBtn = document.querySelector('#tierFilter button[data-tier="5"]');
+    if (diaBtn) diaBtn.textContent = '钻石';
+    // 3. 确保每日礼物搬入主页快捷图标行左侧
+    installGift();
   }
   try {
     const st = document.createElement('style');
     st.textContent = `
-      .po-gift{grid-column:3;grid-row:1;justify-self:end;position:relative;
-        display:none;align-items:center;gap:6px;height:30px;padding:0 11px 0 7px;box-sizing:border-box;
+      /* ===== 1. 顶部工具栏重排 & 底栏下移释放空间 ===== */
+      #frame > .topbar{
+        height:38px!important;min-height:38px!important;padding:4px 0 2px;
+        display:flex!important;align-items:center;justify-content:space-between;gap:6px;flex:none;z-index:8
+      }
+      #frame > .topbar > span:empty,#frame > .topbar > .tools{display:none!important}
+      .pk-top-left,.pk-top-right{display:inline-flex;align-items:center;gap:6px;min-width:0}
+      .pk-top-left .about-button,.pk-top-left .lang-button{
+        height:25px;font-size:11px;background:#fffdf8cc;box-shadow:inset 0 0 0 1px #221b2520
+      }
+      .pk-top-right #homeCount{
+        margin:0!important;padding:0 9px;height:25px;display:inline-flex;align-items:center;gap:2px;
+        border-radius:99px;background:#fffdf8cc;box-shadow:inset 0 0 0 1px #221b251c;
+        font-size:11px;line-height:1;color:var(--muted,#6b6376);white-space:nowrap
+      }
+      .pk-top-right #homeCount strong{color:var(--ink,#221b25);font-weight:850;margin:0 2px}
+      .pk-top-right #soundButton{width:26px;height:26px;border-radius:99px;background:#fffdf8cc;box-shadow:inset 0 0 0 1px #221b251c}
+      .pk-top-right #soundButton svg{width:14px;height:14px}
+      /* 移除多余文案：主页副标题“开卡包..” & 图鉴标题下方“已收录..” */
+      #gameTagline,#binderCount{display:none!important}
+      .intro{padding-top:2px!important}
+      #gameTitle{margin-bottom:4px!important}
+      /* 底栏下移收紧，释放最大展示空间 */
+      .shared-dock{padding-top:0!important;padding-bottom:max(4px,env(safe-area-inset-bottom))!important}
+      .shared-dock .home-entries{margin:4px 0 0!important;border-radius:18px}
+      .shared-dock .entry{height:46px!important}
+      .shared-dock .home-foot{display:none!important}
+      html.tab-layout #frame>main>section:not(#homeView){padding-top:6px!important}
+      #binderView h2,#marketView h2{margin:2px 0 8px!important;font-size:22px!important}
+      /* 主页每日礼物按钮放入快捷行左侧 */
+      #pokeHomeIcons{align-items:center!important}
+      .po-gift{margin-right:auto;position:relative;
+        display:none;align-items:center;gap:6px;height:32px;padding:0 11px 0 8px;box-sizing:border-box;
         border:1px solid #d8a95a;border-radius:99px;
         background:linear-gradient(120deg,#e0b878,#fbeecd 46%,#e8cb95 74%,#c99a4e);color:#4a2e00;
         font:800 11px/1.05 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
@@ -1384,13 +1992,85 @@
         box-shadow:0 10px 20px -18px #00000055,inset 0 1px 0 #fff}
       .po-gift.done .pg-dot{display:none}
       .po-gift.pop{animation:pg-pop .5s ease}
-      /* 批量自动翻卡时，卡面入场动画压到 0.34s，跟着自动节奏走 */
-      /* SSR / UR 的入场与庆祝动画保持原速，不做加速 */
       @keyframes pg-pop{0%{transform:scale(1)}38%{transform:scale(1.14)}100%{transform:scale(1)}}
+
+      /* ===== 2. feat/level-exp-rework 主页等级进度条视觉精修 ===== */
+      #homeView .level-row{
+        padding:6px 10px;border-radius:14px;background:linear-gradient(180deg,#fffdf8d6,#f5ede0d6);
+        border:1px solid #221b2514;box-shadow:0 8px 18px -16px #3a2a1a88,inset 0 1px 0 #fff
+      }
+      .level-bar{height:11px!important;border-radius:99px!important;background:#221b2518!important;
+        box-shadow:inset 0 1px 2px #00000020,0 1px 0 #ffffffaa!important}
+      .level-bar>.pk-share{
+        border-radius:99px!important;
+        background:linear-gradient(90deg,#2d9e64 0%,#63d485 52%,#f4dc86 100%)!important;
+        box-shadow:0 0 10px #5fd08066,inset 0 1px 0 #ffffff88!important
+      }
+      .level-num{font-weight:900!important;color:#221b25}
+      .level-num .pk-exp-num{color:#7c6d5c;opacity:.88!important;font-weight:750!important}
+
+      /* ===== 3. 钻石等级 (DIA) 专属晶钻棱镜全息视觉 ===== */
+      .rarity-frame.DIA{
+        --slab:linear-gradient(135deg,#e8fcff 0%,#bceeff 26%,#e3d9ff 54%,#c4f6ff 78%,#ffffff 100%);
+        --edge:#63d2ff;--edge2:#7b6cff;
+        box-shadow:0 0 0 1.5px #80e5ffaa,0 14px 30px -16px #38b6ff99,inset 0 1px 0 #fff
+      }
+      .rarity.DIA{
+        color:#0d2c4d!important;
+        background:linear-gradient(120deg,#e4fbff,#7de4ff 40%,#d6b8ff 72%,#ffffff)!important;
+        box-shadow:inset 0 0 0 1px #5bc7f2,0 2px 8px -3px #38b6ffaa!important;
+        font-weight:900!important;letter-spacing:.06em
+      }
+      .card.DIA .record{
+        background:var(--paper-tex,none),linear-gradient(140deg,#f1fdff 0%,#e2f6ff 38%,#f3ebff 74%,#e8fbff 100%)!important
+      }
+      .card.DIA .card-inner:after{
+        background:linear-gradient(112deg,transparent 26%,#ffffff8c 42%,#93eeff66 50%,#d9b8ff55 58%,transparent 72%)!important
+      }
+      .card.DIA .card-score{
+        background:linear-gradient(110deg,#0284c7,#38bdf8,#818cf8,#c084fc,#0284c7) 0 0/200% 100%!important;
+        -webkit-background-clip:text!important;background-clip:text!important;color:transparent!important
+      }
+      .card-stage.DIA .aura{
+        background:radial-gradient(circle,#7ce8ff88,#9d8cff44 48%,transparent 74%)!important
+      }
+      .tp-diamond{
+        background:linear-gradient(120deg,#dffbff,#84e6ff 48%,#d6c2ff)!important;
+        color:#0d2c4d!important;box-shadow:inset 0 0 0 1px #5bc7f288!important
+      }
+      .ur-splash.dia b{
+        font-size:min(40vw,210px);
+        background:linear-gradient(130deg,#ffffff,#84ebff 36%,#c9b8ff 70%,#ffffff);
+        -webkit-background-clip:text;background-clip:text;color:transparent;
+        filter:drop-shadow(0 0 14px #7ce8ff) drop-shadow(0 0 28px #7b6cff) drop-shadow(0 10px 18px #0c2440cc)
+      }
+      .ur-splash.dia.go u{border-color:#d8faff;box-shadow:0 0 34px #6be4ff,inset 0 0 30px #b99dff;animation:ur-ring 1.3s cubic-bezier(.2,.8,.3,1) .32s both}
+      .flash.DIA{background:radial-gradient(circle at 50% 45%,#ffffff,#84ebff99 45%,transparent 78%)}
+      #tierFilter{gap:5px!important}
+      #tierFilter button[data-tier="5"]{padding-inline:9px}
+
+      /* ===== 4. 技能卡 / 道具卡卡面详情框 ===== */
+      .pk-special-box{
+        margin:2.2cqi 0 1cqi;padding:2.6cqi 3.2cqi;border-radius:10px;
+        background:linear-gradient(180deg,#ffffffc8,#f4efe4b8);
+        border:1px solid #221b251c;text-align:left;line-height:1.55
+      }
+      .pk-special-box .pk-sb-title{font-size:clamp(9.5px,3.2cqi,11.5px);font-weight:850;letter-spacing:.12em;color:#8a5a1c;margin-bottom:3px}
+      .pk-special-box p{margin:0;font-size:clamp(10.5px,3.6cqi,12.5px);color:#2b2230;font-weight:600}
+      .pk-special-box .pk-sb-sub{margin-top:4px;font-size:clamp(9.5px,3.1cqi,11px);color:#706579;font-weight:500}
+
+      /* ===== 5. 图鉴筛选栏紧凑美学 ===== */
+      .po-dex-search{margin:8px 0 0!important}
+      .po-dex-search input,.po-dex-search button{height:34px!important}
+      .po-dex-filters{gap:6px!important;margin:6px 0 0!important}
+      .po-dex-filters select,.po-dex-sort select{height:32px!important;font-size:11.5px!important;background-position:calc(100% - 14px) 13px,calc(100% - 9px) 13px!important}
+      .po-dex-sort{margin:6px 0 8px!important}
     `;
     document.head.appendChild(st);
   } catch (e){}
-  try { installGift(); } catch (e){}
+  try { upgradeLayoutAndVisuals(); } catch (e){}
+  setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 120);
+  setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 800);
   try {
     const _show = show;
     show = function(target){ _show(target); try { giftRefresh(); } catch (e){} };
@@ -1482,7 +2162,7 @@
       collect(key){ const who = loadPerson(key); collectCard(who, [], true); return {key, enh: save.enhancements}; },
       thumb(key){ return packThumb(key); },
       tierCount(key, n){
-        const out = [0,0,0,0,0];
+        const out = [0,0,0,0,0,0];
         for (let i = 0; i < (n || 1000); i++){ const p = drawFromPack(key).person; out[p.tier]++; }
         return out;
       },

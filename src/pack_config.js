@@ -24,15 +24,24 @@ const PACK_CONF = {
   luxury:  {name:'豪华球', ball:'luxury',  type:'dragon'},
   moon:    {name:'月亮球', ball:'moon',    type:'dark'},
   heavy:   {name:'沉重球', ball:'heavy',   type:'steel'},
-  love:    {name:'甜蜜球', ball:'love',    type:'fairy'}
+  love:    {name:'甜蜜球', ball:'love',    type:'fairy'},
+  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,35,30,22,13], labels:['技能','道具']}
 };
 
-const pokemonShelfPacks = Object.keys(PACK_CONF).filter(key => key !== 'base' && PACK_CONF[key].ball !== 'master');
+// 18 种属性球
+const typeBallPacks = Object.keys(PACK_CONF).filter(k => Boolean(PACK_CONF[k].type));
+// 所有合法货架包：属性球 + ultra / beast / master / candy
+const pokemonShelfPacks = [...typeBallPacks, 'ultra', 'beast', 'master', 'candy'];
 const takeShelfPack = pool => pool.splice(Math.floor(Math.random() * pool.length), 1)[0] + ':1';
 
 function rollPokemonShelf(){
-  const pool = pokemonShelfPacks.slice();
-  const offers = Array.from({length: 6}, () => takeShelfPack(pool));
-  if (Math.random() < .03) offers[Math.floor(Math.random() * offers.length)] = MARKET_FREE;
+  // 前 4 个槽位：必定为属性球，无放回随机抽取 4 个
+  const balls = typeBallPacks.slice();
+  const offers = Array.from({length: 4}, () => takeShelfPack(balls));
+  // 第 5 个槽位：75% ultra / 20% beast / 5% master
+  const r4 = Math.random();
+  offers.push(r4 < .75 ? 'ultra:1' : r4 < .95 ? 'beast:1' : 'master:1');
+  // 第 6 个槽位：75% ultra / 25% candy
+  offers.push(Math.random() < .75 ? 'ultra:1' : 'candy:1');
   return offers;
 }

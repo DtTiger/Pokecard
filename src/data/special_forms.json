@@ -1,0 +1,3031 @@
+[
+  {
+    "id": 10033,
+    "baseId": 3,
+    "key": "venusaur-mega",
+    "name": "超级妙蛙花",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "poison"
+    ],
+    "stats": [
+      80,
+      100,
+      123,
+      122,
+      120,
+      80
+    ],
+    "bst": 625,
+    "gen": 1
+  },
+  {
+    "id": 10034,
+    "baseId": 6,
+    "key": "charizard-mega-x",
+    "name": "超级喷火龙X",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "dragon"
+    ],
+    "stats": [
+      78,
+      130,
+      111,
+      130,
+      85,
+      100
+    ],
+    "bst": 634,
+    "gen": 1
+  },
+  {
+    "id": 10035,
+    "baseId": 6,
+    "key": "charizard-mega-y",
+    "name": "超级喷火龙Y",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "flying"
+    ],
+    "stats": [
+      78,
+      104,
+      78,
+      159,
+      115,
+      100
+    ],
+    "bst": 634,
+    "gen": 1
+  },
+  {
+    "id": 10036,
+    "baseId": 9,
+    "key": "blastoise-mega",
+    "name": "超级水箭龟",
+    "formType": "mega",
+    "types": [
+      "water"
+    ],
+    "stats": [
+      79,
+      103,
+      120,
+      135,
+      115,
+      78
+    ],
+    "bst": 630,
+    "gen": 1
+  },
+  {
+    "id": 10037,
+    "baseId": 65,
+    "key": "alakazam-mega",
+    "name": "超级胡地",
+    "formType": "mega",
+    "types": [
+      "psychic"
+    ],
+    "stats": [
+      55,
+      50,
+      65,
+      175,
+      105,
+      150
+    ],
+    "bst": 600,
+    "gen": 1
+  },
+  {
+    "id": 10038,
+    "baseId": 94,
+    "key": "gengar-mega",
+    "name": "超级耿鬼",
+    "formType": "mega",
+    "types": [
+      "ghost",
+      "poison"
+    ],
+    "stats": [
+      60,
+      65,
+      80,
+      170,
+      95,
+      130
+    ],
+    "bst": 600,
+    "gen": 1
+  },
+  {
+    "id": 10039,
+    "baseId": 115,
+    "key": "kangaskhan-mega",
+    "name": "超级袋兽",
+    "formType": "mega",
+    "types": [
+      "normal"
+    ],
+    "stats": [
+      105,
+      125,
+      100,
+      60,
+      100,
+      100
+    ],
+    "bst": 590,
+    "gen": 1
+  },
+  {
+    "id": 10040,
+    "baseId": 127,
+    "key": "pinsir-mega",
+    "name": "超级凯罗斯",
+    "formType": "mega",
+    "types": [
+      "bug",
+      "flying"
+    ],
+    "stats": [
+      65,
+      155,
+      120,
+      65,
+      90,
+      105
+    ],
+    "bst": 600,
+    "gen": 1
+  },
+  {
+    "id": 10041,
+    "baseId": 130,
+    "key": "gyarados-mega",
+    "name": "超级暴鲤龙",
+    "formType": "mega",
+    "types": [
+      "water",
+      "dark"
+    ],
+    "stats": [
+      95,
+      155,
+      109,
+      70,
+      130,
+      81
+    ],
+    "bst": 640,
+    "gen": 1
+  },
+  {
+    "id": 10042,
+    "baseId": 142,
+    "key": "aerodactyl-mega",
+    "name": "超级化石翼龙",
+    "formType": "mega",
+    "types": [
+      "rock",
+      "flying"
+    ],
+    "stats": [
+      80,
+      135,
+      85,
+      70,
+      95,
+      150
+    ],
+    "bst": 615,
+    "gen": 1
+  },
+  {
+    "id": 10043,
+    "baseId": 150,
+    "key": "mewtwo-mega-x",
+    "name": "超级超梦X",
+    "formType": "mega",
+    "types": [
+      "psychic",
+      "fighting"
+    ],
+    "stats": [
+      106,
+      190,
+      100,
+      154,
+      100,
+      130
+    ],
+    "bst": 780,
+    "gen": 1
+  },
+  {
+    "id": 10044,
+    "baseId": 150,
+    "key": "mewtwo-mega-y",
+    "name": "超级超梦Y",
+    "formType": "mega",
+    "types": [
+      "psychic"
+    ],
+    "stats": [
+      106,
+      150,
+      70,
+      194,
+      120,
+      140
+    ],
+    "bst": 780,
+    "gen": 1
+  },
+  {
+    "id": 10045,
+    "baseId": 181,
+    "key": "ampharos-mega",
+    "name": "超级电龙",
+    "formType": "mega",
+    "types": [
+      "electric",
+      "dragon"
+    ],
+    "stats": [
+      90,
+      95,
+      105,
+      165,
+      110,
+      45
+    ],
+    "bst": 610,
+    "gen": 2
+  },
+  {
+    "id": 10046,
+    "baseId": 212,
+    "key": "scizor-mega",
+    "name": "超级巨钳螳螂",
+    "formType": "mega",
+    "types": [
+      "bug",
+      "steel"
+    ],
+    "stats": [
+      70,
+      150,
+      140,
+      65,
+      100,
+      75
+    ],
+    "bst": 600,
+    "gen": 2
+  },
+  {
+    "id": 10047,
+    "baseId": 214,
+    "key": "heracross-mega",
+    "name": "超级赫拉克罗斯",
+    "formType": "mega",
+    "types": [
+      "bug",
+      "fighting"
+    ],
+    "stats": [
+      80,
+      185,
+      115,
+      40,
+      105,
+      75
+    ],
+    "bst": 600,
+    "gen": 2
+  },
+  {
+    "id": 10048,
+    "baseId": 229,
+    "key": "houndoom-mega",
+    "name": "超级黑鲁加",
+    "formType": "mega",
+    "types": [
+      "dark",
+      "fire"
+    ],
+    "stats": [
+      75,
+      90,
+      90,
+      140,
+      90,
+      115
+    ],
+    "bst": 600,
+    "gen": 2
+  },
+  {
+    "id": 10049,
+    "baseId": 248,
+    "key": "tyranitar-mega",
+    "name": "超级班基拉斯",
+    "formType": "mega",
+    "types": [
+      "rock",
+      "dark"
+    ],
+    "stats": [
+      100,
+      164,
+      150,
+      95,
+      120,
+      71
+    ],
+    "bst": 700,
+    "gen": 2
+  },
+  {
+    "id": 10050,
+    "baseId": 257,
+    "key": "blaziken-mega",
+    "name": "超级火焰鸡",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "fighting"
+    ],
+    "stats": [
+      80,
+      160,
+      80,
+      130,
+      80,
+      100
+    ],
+    "bst": 630,
+    "gen": 3
+  },
+  {
+    "id": 10051,
+    "baseId": 282,
+    "key": "gardevoir-mega",
+    "name": "超级沙奈朵",
+    "formType": "mega",
+    "types": [
+      "psychic",
+      "fairy"
+    ],
+    "stats": [
+      68,
+      85,
+      65,
+      165,
+      135,
+      100
+    ],
+    "bst": 618,
+    "gen": 3
+  },
+  {
+    "id": 10052,
+    "baseId": 303,
+    "key": "mawile-mega",
+    "name": "超级大嘴娃",
+    "formType": "mega",
+    "types": [
+      "steel",
+      "fairy"
+    ],
+    "stats": [
+      50,
+      105,
+      125,
+      55,
+      95,
+      50
+    ],
+    "bst": 480,
+    "gen": 3
+  },
+  {
+    "id": 10053,
+    "baseId": 306,
+    "key": "aggron-mega",
+    "name": "超级波士可多拉",
+    "formType": "mega",
+    "types": [
+      "steel"
+    ],
+    "stats": [
+      70,
+      140,
+      230,
+      60,
+      80,
+      50
+    ],
+    "bst": 630,
+    "gen": 3
+  },
+  {
+    "id": 10054,
+    "baseId": 308,
+    "key": "medicham-mega",
+    "name": "超级恰雷姆",
+    "formType": "mega",
+    "types": [
+      "fighting",
+      "psychic"
+    ],
+    "stats": [
+      60,
+      100,
+      85,
+      80,
+      85,
+      100
+    ],
+    "bst": 510,
+    "gen": 3
+  },
+  {
+    "id": 10055,
+    "baseId": 310,
+    "key": "manectric-mega",
+    "name": "超级雷电兽",
+    "formType": "mega",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      70,
+      75,
+      80,
+      135,
+      80,
+      135
+    ],
+    "bst": 575,
+    "gen": 3
+  },
+  {
+    "id": 10056,
+    "baseId": 354,
+    "key": "banette-mega",
+    "name": "超级诅咒娃娃",
+    "formType": "mega",
+    "types": [
+      "ghost"
+    ],
+    "stats": [
+      64,
+      165,
+      75,
+      93,
+      83,
+      75
+    ],
+    "bst": 555,
+    "gen": 3
+  },
+  {
+    "id": 10057,
+    "baseId": 359,
+    "key": "absol-mega",
+    "name": "超级阿勃梭鲁",
+    "formType": "mega",
+    "types": [
+      "dark"
+    ],
+    "stats": [
+      65,
+      150,
+      60,
+      115,
+      60,
+      115
+    ],
+    "bst": 565,
+    "gen": 3
+  },
+  {
+    "id": 10058,
+    "baseId": 445,
+    "key": "garchomp-mega",
+    "name": "超级烈咬陆鲨",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "ground"
+    ],
+    "stats": [
+      108,
+      170,
+      115,
+      120,
+      95,
+      92
+    ],
+    "bst": 700,
+    "gen": 4
+  },
+  {
+    "id": 10059,
+    "baseId": 448,
+    "key": "lucario-mega",
+    "name": "超级路卡利欧",
+    "formType": "mega",
+    "types": [
+      "fighting",
+      "steel"
+    ],
+    "stats": [
+      70,
+      145,
+      88,
+      140,
+      70,
+      112
+    ],
+    "bst": 625,
+    "gen": 4
+  },
+  {
+    "id": 10060,
+    "baseId": 460,
+    "key": "abomasnow-mega",
+    "name": "超级暴雪王",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "ice"
+    ],
+    "stats": [
+      90,
+      132,
+      105,
+      132,
+      105,
+      30
+    ],
+    "bst": 594,
+    "gen": 4
+  },
+  {
+    "id": 10062,
+    "baseId": 380,
+    "key": "latias-mega",
+    "name": "超级拉帝亚斯",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "psychic"
+    ],
+    "stats": [
+      80,
+      100,
+      120,
+      140,
+      150,
+      110
+    ],
+    "bst": 700,
+    "gen": 3
+  },
+  {
+    "id": 10063,
+    "baseId": 381,
+    "key": "latios-mega",
+    "name": "超级拉帝欧斯",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "psychic"
+    ],
+    "stats": [
+      80,
+      130,
+      100,
+      160,
+      120,
+      110
+    ],
+    "bst": 700,
+    "gen": 3
+  },
+  {
+    "id": 10064,
+    "baseId": 260,
+    "key": "swampert-mega",
+    "name": "超级巨沼怪",
+    "formType": "mega",
+    "types": [
+      "water",
+      "ground"
+    ],
+    "stats": [
+      100,
+      150,
+      110,
+      95,
+      110,
+      70
+    ],
+    "bst": 635,
+    "gen": 3
+  },
+  {
+    "id": 10065,
+    "baseId": 254,
+    "key": "sceptile-mega",
+    "name": "超级蜥蜴王",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "dragon"
+    ],
+    "stats": [
+      70,
+      110,
+      75,
+      145,
+      85,
+      145
+    ],
+    "bst": 630,
+    "gen": 3
+  },
+  {
+    "id": 10066,
+    "baseId": 302,
+    "key": "sableye-mega",
+    "name": "超级勾魂眼",
+    "formType": "mega",
+    "types": [
+      "dark",
+      "ghost"
+    ],
+    "stats": [
+      50,
+      85,
+      125,
+      85,
+      115,
+      20
+    ],
+    "bst": 480,
+    "gen": 3
+  },
+  {
+    "id": 10067,
+    "baseId": 334,
+    "key": "altaria-mega",
+    "name": "超级七夕青鸟",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "fairy"
+    ],
+    "stats": [
+      75,
+      110,
+      110,
+      110,
+      105,
+      80
+    ],
+    "bst": 590,
+    "gen": 3
+  },
+  {
+    "id": 10068,
+    "baseId": 475,
+    "key": "gallade-mega",
+    "name": "超级艾路雷朵",
+    "formType": "mega",
+    "types": [
+      "psychic",
+      "fighting"
+    ],
+    "stats": [
+      68,
+      165,
+      95,
+      65,
+      115,
+      110
+    ],
+    "bst": 618,
+    "gen": 4
+  },
+  {
+    "id": 10069,
+    "baseId": 531,
+    "key": "audino-mega",
+    "name": "超级差不多娃娃",
+    "formType": "mega",
+    "types": [
+      "normal",
+      "fairy"
+    ],
+    "stats": [
+      103,
+      60,
+      126,
+      80,
+      126,
+      50
+    ],
+    "bst": 545,
+    "gen": 5
+  },
+  {
+    "id": 10070,
+    "baseId": 319,
+    "key": "sharpedo-mega",
+    "name": "超级巨牙鲨",
+    "formType": "mega",
+    "types": [
+      "water",
+      "dark"
+    ],
+    "stats": [
+      70,
+      140,
+      70,
+      110,
+      65,
+      105
+    ],
+    "bst": 560,
+    "gen": 3
+  },
+  {
+    "id": 10071,
+    "baseId": 80,
+    "key": "slowbro-mega",
+    "name": "超级呆壳兽",
+    "formType": "mega",
+    "types": [
+      "water",
+      "psychic"
+    ],
+    "stats": [
+      95,
+      75,
+      180,
+      130,
+      80,
+      30
+    ],
+    "bst": 590,
+    "gen": 1
+  },
+  {
+    "id": 10072,
+    "baseId": 208,
+    "key": "steelix-mega",
+    "name": "超级大钢蛇",
+    "formType": "mega",
+    "types": [
+      "steel",
+      "ground"
+    ],
+    "stats": [
+      75,
+      125,
+      230,
+      55,
+      95,
+      30
+    ],
+    "bst": 610,
+    "gen": 2
+  },
+  {
+    "id": 10073,
+    "baseId": 18,
+    "key": "pidgeot-mega",
+    "name": "超级大比鸟",
+    "formType": "mega",
+    "types": [
+      "normal",
+      "flying"
+    ],
+    "stats": [
+      83,
+      80,
+      80,
+      135,
+      80,
+      121
+    ],
+    "bst": 579,
+    "gen": 1
+  },
+  {
+    "id": 10074,
+    "baseId": 362,
+    "key": "glalie-mega",
+    "name": "超级冰鬼护",
+    "formType": "mega",
+    "types": [
+      "ice"
+    ],
+    "stats": [
+      80,
+      120,
+      80,
+      120,
+      80,
+      100
+    ],
+    "bst": 580,
+    "gen": 3
+  },
+  {
+    "id": 10075,
+    "baseId": 719,
+    "key": "diancie-mega",
+    "name": "超级蒂安希",
+    "formType": "mega",
+    "types": [
+      "rock",
+      "fairy"
+    ],
+    "stats": [
+      50,
+      160,
+      110,
+      160,
+      110,
+      110
+    ],
+    "bst": 700,
+    "gen": 6
+  },
+  {
+    "id": 10076,
+    "baseId": 376,
+    "key": "metagross-mega",
+    "name": "超级巨金怪",
+    "formType": "mega",
+    "types": [
+      "steel",
+      "psychic"
+    ],
+    "stats": [
+      80,
+      145,
+      150,
+      105,
+      110,
+      110
+    ],
+    "bst": 700,
+    "gen": 3
+  },
+  {
+    "id": 10077,
+    "baseId": 382,
+    "key": "kyogre-primal",
+    "name": "原始盖欧卡",
+    "formType": "mega",
+    "types": [
+      "water"
+    ],
+    "stats": [
+      100,
+      150,
+      90,
+      180,
+      160,
+      90
+    ],
+    "bst": 770,
+    "gen": 3
+  },
+  {
+    "id": 10078,
+    "baseId": 383,
+    "key": "groudon-primal",
+    "name": "原始固拉多",
+    "formType": "mega",
+    "types": [
+      "ground",
+      "fire"
+    ],
+    "stats": [
+      100,
+      180,
+      160,
+      150,
+      90,
+      90
+    ],
+    "bst": 770,
+    "gen": 3
+  },
+  {
+    "id": 10079,
+    "baseId": 384,
+    "key": "rayquaza-mega",
+    "name": "超级烈空坐",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "flying"
+    ],
+    "stats": [
+      105,
+      180,
+      100,
+      180,
+      100,
+      115
+    ],
+    "bst": 780,
+    "gen": 3
+  },
+  {
+    "id": 10087,
+    "baseId": 323,
+    "key": "camerupt-mega",
+    "name": "超级喷火驼",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "ground"
+    ],
+    "stats": [
+      70,
+      120,
+      100,
+      145,
+      105,
+      20
+    ],
+    "bst": 560,
+    "gen": 3
+  },
+  {
+    "id": 10088,
+    "baseId": 428,
+    "key": "lopunny-mega",
+    "name": "超级长耳兔",
+    "formType": "mega",
+    "types": [
+      "normal",
+      "fighting"
+    ],
+    "stats": [
+      65,
+      136,
+      94,
+      54,
+      96,
+      135
+    ],
+    "bst": 580,
+    "gen": 4
+  },
+  {
+    "id": 10089,
+    "baseId": 373,
+    "key": "salamence-mega",
+    "name": "超级暴飞龙",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "flying"
+    ],
+    "stats": [
+      95,
+      145,
+      130,
+      120,
+      90,
+      120
+    ],
+    "bst": 700,
+    "gen": 3
+  },
+  {
+    "id": 10090,
+    "baseId": 15,
+    "key": "beedrill-mega",
+    "name": "超级大针蜂",
+    "formType": "mega",
+    "types": [
+      "bug",
+      "poison"
+    ],
+    "stats": [
+      65,
+      150,
+      40,
+      15,
+      80,
+      145
+    ],
+    "bst": 495,
+    "gen": 1
+  },
+  {
+    "id": 10157,
+    "baseId": 800,
+    "key": "necrozma-ultra",
+    "name": "究极奈克洛兹玛",
+    "formType": "ultra",
+    "types": [
+      "psychic",
+      "dragon"
+    ],
+    "stats": [
+      97,
+      167,
+      97,
+      167,
+      97,
+      129
+    ],
+    "bst": 754,
+    "gen": 7
+  },
+  {
+    "id": 10190,
+    "baseId": 890,
+    "key": "eternatus-eternamax",
+    "name": "无极巨化无极汰那",
+    "formType": "gmax",
+    "types": [
+      "poison",
+      "dragon"
+    ],
+    "stats": [
+      255,
+      115,
+      250,
+      125,
+      250,
+      130
+    ],
+    "bst": 1125,
+    "gen": 8
+  },
+  {
+    "id": 10195,
+    "baseId": 3,
+    "key": "venusaur-gmax",
+    "name": "超极巨妙蛙花",
+    "formType": "gmax",
+    "types": [
+      "grass",
+      "poison"
+    ],
+    "stats": [
+      80,
+      82,
+      83,
+      100,
+      100,
+      80
+    ],
+    "bst": 525,
+    "gen": 1
+  },
+  {
+    "id": 10196,
+    "baseId": 6,
+    "key": "charizard-gmax",
+    "name": "超极巨喷火龙",
+    "formType": "gmax",
+    "types": [
+      "fire",
+      "flying"
+    ],
+    "stats": [
+      78,
+      84,
+      78,
+      109,
+      85,
+      100
+    ],
+    "bst": 534,
+    "gen": 1
+  },
+  {
+    "id": 10197,
+    "baseId": 9,
+    "key": "blastoise-gmax",
+    "name": "超极巨水箭龟",
+    "formType": "gmax",
+    "types": [
+      "water"
+    ],
+    "stats": [
+      79,
+      83,
+      100,
+      85,
+      105,
+      78
+    ],
+    "bst": 530,
+    "gen": 1
+  },
+  {
+    "id": 10198,
+    "baseId": 12,
+    "key": "butterfree-gmax",
+    "name": "超极巨巴大蝶",
+    "formType": "gmax",
+    "types": [
+      "bug",
+      "flying"
+    ],
+    "stats": [
+      60,
+      45,
+      50,
+      90,
+      80,
+      70
+    ],
+    "bst": 395,
+    "gen": 1
+  },
+  {
+    "id": 10199,
+    "baseId": 25,
+    "key": "pikachu-gmax",
+    "name": "超极巨皮卡丘",
+    "formType": "gmax",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1
+  },
+  {
+    "id": 10200,
+    "baseId": 52,
+    "key": "meowth-gmax",
+    "name": "超极巨喵喵",
+    "formType": "gmax",
+    "types": [
+      "normal"
+    ],
+    "stats": [
+      40,
+      45,
+      35,
+      40,
+      40,
+      90
+    ],
+    "bst": 290,
+    "gen": 1
+  },
+  {
+    "id": 10201,
+    "baseId": 68,
+    "key": "machamp-gmax",
+    "name": "超极巨怪力",
+    "formType": "gmax",
+    "types": [
+      "fighting"
+    ],
+    "stats": [
+      90,
+      130,
+      80,
+      65,
+      85,
+      55
+    ],
+    "bst": 505,
+    "gen": 1
+  },
+  {
+    "id": 10202,
+    "baseId": 94,
+    "key": "gengar-gmax",
+    "name": "超极巨耿鬼",
+    "formType": "gmax",
+    "types": [
+      "ghost",
+      "poison"
+    ],
+    "stats": [
+      60,
+      65,
+      60,
+      130,
+      75,
+      110
+    ],
+    "bst": 500,
+    "gen": 1
+  },
+  {
+    "id": 10203,
+    "baseId": 99,
+    "key": "kingler-gmax",
+    "name": "超极巨巨钳蟹",
+    "formType": "gmax",
+    "types": [
+      "water"
+    ],
+    "stats": [
+      55,
+      130,
+      115,
+      50,
+      50,
+      75
+    ],
+    "bst": 475,
+    "gen": 1
+  },
+  {
+    "id": 10204,
+    "baseId": 131,
+    "key": "lapras-gmax",
+    "name": "超极巨拉普拉斯",
+    "formType": "gmax",
+    "types": [
+      "water",
+      "ice"
+    ],
+    "stats": [
+      130,
+      85,
+      80,
+      85,
+      95,
+      60
+    ],
+    "bst": 535,
+    "gen": 1
+  },
+  {
+    "id": 10205,
+    "baseId": 133,
+    "key": "eevee-gmax",
+    "name": "超极巨伊布",
+    "formType": "gmax",
+    "types": [
+      "normal"
+    ],
+    "stats": [
+      55,
+      55,
+      50,
+      45,
+      65,
+      55
+    ],
+    "bst": 325,
+    "gen": 1
+  },
+  {
+    "id": 10206,
+    "baseId": 143,
+    "key": "snorlax-gmax",
+    "name": "超极巨卡比兽",
+    "formType": "gmax",
+    "types": [
+      "normal"
+    ],
+    "stats": [
+      160,
+      110,
+      65,
+      65,
+      110,
+      30
+    ],
+    "bst": 540,
+    "gen": 1
+  },
+  {
+    "id": 10207,
+    "baseId": 569,
+    "key": "garbodor-gmax",
+    "name": "超极巨灰尘山",
+    "formType": "gmax",
+    "types": [
+      "poison"
+    ],
+    "stats": [
+      80,
+      95,
+      82,
+      60,
+      82,
+      75
+    ],
+    "bst": 474,
+    "gen": 5
+  },
+  {
+    "id": 10208,
+    "baseId": 809,
+    "key": "melmetal-gmax",
+    "name": "超极巨美录梅塔",
+    "formType": "gmax",
+    "types": [
+      "steel"
+    ],
+    "stats": [
+      135,
+      143,
+      143,
+      80,
+      65,
+      34
+    ],
+    "bst": 600,
+    "gen": 7
+  },
+  {
+    "id": 10209,
+    "baseId": 812,
+    "key": "rillaboom-gmax",
+    "name": "超极巨轰擂金刚猩",
+    "formType": "gmax",
+    "types": [
+      "grass"
+    ],
+    "stats": [
+      100,
+      125,
+      90,
+      60,
+      70,
+      85
+    ],
+    "bst": 530,
+    "gen": 8
+  },
+  {
+    "id": 10210,
+    "baseId": 815,
+    "key": "cinderace-gmax",
+    "name": "超极巨闪焰王牌",
+    "formType": "gmax",
+    "types": [
+      "fire"
+    ],
+    "stats": [
+      80,
+      116,
+      75,
+      65,
+      75,
+      119
+    ],
+    "bst": 530,
+    "gen": 8
+  },
+  {
+    "id": 10211,
+    "baseId": 818,
+    "key": "inteleon-gmax",
+    "name": "超极巨千面避役",
+    "formType": "gmax",
+    "types": [
+      "water"
+    ],
+    "stats": [
+      70,
+      85,
+      65,
+      125,
+      65,
+      120
+    ],
+    "bst": 530,
+    "gen": 8
+  },
+  {
+    "id": 10212,
+    "baseId": 823,
+    "key": "corviknight-gmax",
+    "name": "超极巨钢铠鸦",
+    "formType": "gmax",
+    "types": [
+      "flying",
+      "steel"
+    ],
+    "stats": [
+      98,
+      87,
+      105,
+      53,
+      85,
+      67
+    ],
+    "bst": 495,
+    "gen": 8
+  },
+  {
+    "id": 10213,
+    "baseId": 826,
+    "key": "orbeetle-gmax",
+    "name": "超极巨以欧路普",
+    "formType": "gmax",
+    "types": [
+      "bug",
+      "psychic"
+    ],
+    "stats": [
+      60,
+      45,
+      110,
+      80,
+      120,
+      90
+    ],
+    "bst": 505,
+    "gen": 8
+  },
+  {
+    "id": 10214,
+    "baseId": 834,
+    "key": "drednaw-gmax",
+    "name": "超极巨暴噬龟",
+    "formType": "gmax",
+    "types": [
+      "water",
+      "rock"
+    ],
+    "stats": [
+      90,
+      115,
+      90,
+      48,
+      68,
+      74
+    ],
+    "bst": 485,
+    "gen": 8
+  },
+  {
+    "id": 10215,
+    "baseId": 839,
+    "key": "coalossal-gmax",
+    "name": "超极巨巨炭山",
+    "formType": "gmax",
+    "types": [
+      "rock",
+      "fire"
+    ],
+    "stats": [
+      110,
+      80,
+      120,
+      80,
+      90,
+      30
+    ],
+    "bst": 510,
+    "gen": 8
+  },
+  {
+    "id": 10216,
+    "baseId": 841,
+    "key": "flapple-gmax",
+    "name": "超极巨苹裹龙",
+    "formType": "gmax",
+    "types": [
+      "grass",
+      "dragon"
+    ],
+    "stats": [
+      70,
+      110,
+      80,
+      95,
+      60,
+      70
+    ],
+    "bst": 485,
+    "gen": 8
+  },
+  {
+    "id": 10217,
+    "baseId": 842,
+    "key": "appletun-gmax",
+    "name": "超极巨丰蜜龙",
+    "formType": "gmax",
+    "types": [
+      "grass",
+      "dragon"
+    ],
+    "stats": [
+      110,
+      85,
+      80,
+      100,
+      80,
+      30
+    ],
+    "bst": 485,
+    "gen": 8
+  },
+  {
+    "id": 10218,
+    "baseId": 844,
+    "key": "sandaconda-gmax",
+    "name": "超极巨沙螺蟒",
+    "formType": "gmax",
+    "types": [
+      "ground"
+    ],
+    "stats": [
+      72,
+      107,
+      125,
+      65,
+      70,
+      71
+    ],
+    "bst": 510,
+    "gen": 8
+  },
+  {
+    "id": 10219,
+    "baseId": 849,
+    "key": "toxtricity-amped-gmax",
+    "name": "超极巨颤弦蝾螈(高调)",
+    "formType": "gmax",
+    "types": [
+      "electric",
+      "poison"
+    ],
+    "stats": [
+      75,
+      98,
+      70,
+      114,
+      70,
+      75
+    ],
+    "bst": 502,
+    "gen": 8
+  },
+  {
+    "id": 10220,
+    "baseId": 851,
+    "key": "centiskorch-gmax",
+    "name": "超极巨焚焰蚣",
+    "formType": "gmax",
+    "types": [
+      "fire",
+      "bug"
+    ],
+    "stats": [
+      100,
+      115,
+      65,
+      90,
+      90,
+      65
+    ],
+    "bst": 525,
+    "gen": 8
+  },
+  {
+    "id": 10221,
+    "baseId": 858,
+    "key": "hatterene-gmax",
+    "name": "超极巨布莉姆温",
+    "formType": "gmax",
+    "types": [
+      "psychic",
+      "fairy"
+    ],
+    "stats": [
+      57,
+      90,
+      95,
+      136,
+      103,
+      29
+    ],
+    "bst": 510,
+    "gen": 8
+  },
+  {
+    "id": 10222,
+    "baseId": 861,
+    "key": "grimmsnarl-gmax",
+    "name": "超极巨长毛巨魔",
+    "formType": "gmax",
+    "types": [
+      "dark",
+      "fairy"
+    ],
+    "stats": [
+      95,
+      120,
+      65,
+      95,
+      75,
+      60
+    ],
+    "bst": 510,
+    "gen": 8
+  },
+  {
+    "id": 10223,
+    "baseId": 869,
+    "key": "alcremie-gmax",
+    "name": "超极巨霜奶仙",
+    "formType": "gmax",
+    "types": [
+      "fairy"
+    ],
+    "stats": [
+      65,
+      60,
+      75,
+      110,
+      121,
+      64
+    ],
+    "bst": 495,
+    "gen": 8
+  },
+  {
+    "id": 10224,
+    "baseId": 879,
+    "key": "copperajah-gmax",
+    "name": "超极巨大王铜象",
+    "formType": "gmax",
+    "types": [
+      "steel"
+    ],
+    "stats": [
+      122,
+      130,
+      69,
+      80,
+      69,
+      30
+    ],
+    "bst": 500,
+    "gen": 8
+  },
+  {
+    "id": 10225,
+    "baseId": 884,
+    "key": "duraludon-gmax",
+    "name": "超极巨铝钢龙",
+    "formType": "gmax",
+    "types": [
+      "steel",
+      "dragon"
+    ],
+    "stats": [
+      70,
+      95,
+      115,
+      120,
+      50,
+      85
+    ],
+    "bst": 535,
+    "gen": 8
+  },
+  {
+    "id": 10226,
+    "baseId": 892,
+    "key": "urshifu-single-strike-gmax",
+    "name": "超极巨武道熊师(一击)",
+    "formType": "gmax",
+    "types": [
+      "fighting",
+      "dark"
+    ],
+    "stats": [
+      100,
+      130,
+      100,
+      63,
+      60,
+      97
+    ],
+    "bst": 550,
+    "gen": 8
+  },
+  {
+    "id": 10227,
+    "baseId": 892,
+    "key": "urshifu-rapid-strike-gmax",
+    "name": "超极巨武道熊师(连击)",
+    "formType": "gmax",
+    "types": [
+      "fighting",
+      "water"
+    ],
+    "stats": [
+      100,
+      130,
+      100,
+      63,
+      60,
+      97
+    ],
+    "bst": 550,
+    "gen": 8
+  },
+  {
+    "id": 10228,
+    "baseId": 849,
+    "key": "toxtricity-low-key-gmax",
+    "name": "超极巨颤弦蝾螈(低调)",
+    "formType": "gmax",
+    "types": [
+      "electric",
+      "poison"
+    ],
+    "stats": [
+      75,
+      98,
+      70,
+      114,
+      70,
+      75
+    ],
+    "bst": 502,
+    "gen": 8
+  },
+  {
+    "id": 10278,
+    "baseId": 36,
+    "key": "clefable-mega",
+    "name": "超级皮可西",
+    "formType": "mega",
+    "types": [
+      "fairy",
+      "flying"
+    ],
+    "stats": [
+      95,
+      80,
+      93,
+      135,
+      110,
+      70
+    ],
+    "bst": 583,
+    "gen": 1
+  },
+  {
+    "id": 10279,
+    "baseId": 71,
+    "key": "victreebel-mega",
+    "name": "超级大食花",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "poison"
+    ],
+    "stats": [
+      80,
+      125,
+      85,
+      135,
+      95,
+      70
+    ],
+    "bst": 590,
+    "gen": 1
+  },
+  {
+    "id": 10280,
+    "baseId": 121,
+    "key": "starmie-mega",
+    "name": "超级宝石海星",
+    "formType": "mega",
+    "types": [
+      "water",
+      "psychic"
+    ],
+    "stats": [
+      60,
+      100,
+      105,
+      130,
+      105,
+      120
+    ],
+    "bst": 620,
+    "gen": 1
+  },
+  {
+    "id": 10281,
+    "baseId": 149,
+    "key": "dragonite-mega",
+    "name": "超级快龙",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "flying"
+    ],
+    "stats": [
+      91,
+      124,
+      115,
+      145,
+      125,
+      100
+    ],
+    "bst": 700,
+    "gen": 1
+  },
+  {
+    "id": 10282,
+    "baseId": 154,
+    "key": "meganium-mega",
+    "name": "超级大竺葵",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "fairy"
+    ],
+    "stats": [
+      80,
+      92,
+      115,
+      143,
+      115,
+      80
+    ],
+    "bst": 625,
+    "gen": 2
+  },
+  {
+    "id": 10283,
+    "baseId": 160,
+    "key": "feraligatr-mega",
+    "name": "超级大力鳄",
+    "formType": "mega",
+    "types": [
+      "water",
+      "dragon"
+    ],
+    "stats": [
+      85,
+      160,
+      125,
+      89,
+      93,
+      78
+    ],
+    "bst": 630,
+    "gen": 2
+  },
+  {
+    "id": 10284,
+    "baseId": 227,
+    "key": "skarmory-mega",
+    "name": "超级盔甲鸟",
+    "formType": "mega",
+    "types": [
+      "steel",
+      "flying"
+    ],
+    "stats": [
+      65,
+      140,
+      110,
+      40,
+      100,
+      110
+    ],
+    "bst": 565,
+    "gen": 2
+  },
+  {
+    "id": 10285,
+    "baseId": 478,
+    "key": "froslass-mega",
+    "name": "超级雪妖女",
+    "formType": "mega",
+    "types": [
+      "ice",
+      "ghost"
+    ],
+    "stats": [
+      70,
+      80,
+      70,
+      140,
+      100,
+      120
+    ],
+    "bst": 580,
+    "gen": 4
+  },
+  {
+    "id": 10286,
+    "baseId": 500,
+    "key": "emboar-mega",
+    "name": "超级炎武王",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "fighting"
+    ],
+    "stats": [
+      110,
+      148,
+      75,
+      110,
+      110,
+      75
+    ],
+    "bst": 628,
+    "gen": 5
+  },
+  {
+    "id": 10287,
+    "baseId": 530,
+    "key": "excadrill-mega",
+    "name": "超级龙头地鼠",
+    "formType": "mega",
+    "types": [
+      "ground",
+      "steel"
+    ],
+    "stats": [
+      110,
+      165,
+      100,
+      65,
+      65,
+      103
+    ],
+    "bst": 608,
+    "gen": 5
+  },
+  {
+    "id": 10288,
+    "baseId": 545,
+    "key": "scolipede-mega",
+    "name": "超级蜈蚣王",
+    "formType": "mega",
+    "types": [
+      "bug",
+      "poison"
+    ],
+    "stats": [
+      60,
+      140,
+      149,
+      75,
+      99,
+      62
+    ],
+    "bst": 585,
+    "gen": 5
+  },
+  {
+    "id": 10289,
+    "baseId": 560,
+    "key": "scrafty-mega",
+    "name": "超级头巾混混",
+    "formType": "mega",
+    "types": [
+      "dark",
+      "fighting"
+    ],
+    "stats": [
+      65,
+      130,
+      135,
+      55,
+      135,
+      68
+    ],
+    "bst": 588,
+    "gen": 5
+  },
+  {
+    "id": 10290,
+    "baseId": 604,
+    "key": "eelektross-mega",
+    "name": "超级麻麻鳗鱼王",
+    "formType": "mega",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      85,
+      145,
+      80,
+      135,
+      90,
+      80
+    ],
+    "bst": 615,
+    "gen": 5
+  },
+  {
+    "id": 10291,
+    "baseId": 609,
+    "key": "chandelure-mega",
+    "name": "超级水晶灯火灵",
+    "formType": "mega",
+    "types": [
+      "ghost",
+      "fire"
+    ],
+    "stats": [
+      60,
+      75,
+      110,
+      175,
+      110,
+      90
+    ],
+    "bst": 620,
+    "gen": 5
+  },
+  {
+    "id": 10292,
+    "baseId": 652,
+    "key": "chesnaught-mega",
+    "name": "超级布里卡隆",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "fighting"
+    ],
+    "stats": [
+      88,
+      137,
+      172,
+      74,
+      115,
+      44
+    ],
+    "bst": 630,
+    "gen": 6
+  },
+  {
+    "id": 10293,
+    "baseId": 655,
+    "key": "delphox-mega",
+    "name": "超级妖火红狐",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "psychic"
+    ],
+    "stats": [
+      75,
+      69,
+      72,
+      159,
+      125,
+      134
+    ],
+    "bst": 634,
+    "gen": 6
+  },
+  {
+    "id": 10294,
+    "baseId": 658,
+    "key": "greninja-mega",
+    "name": "超级甲贺忍蛙",
+    "formType": "mega",
+    "types": [
+      "water",
+      "dark"
+    ],
+    "stats": [
+      72,
+      125,
+      77,
+      133,
+      81,
+      142
+    ],
+    "bst": 630,
+    "gen": 6
+  },
+  {
+    "id": 10295,
+    "baseId": 668,
+    "key": "pyroar-mega",
+    "name": "超级火炎狮",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "normal"
+    ],
+    "stats": [
+      86,
+      88,
+      92,
+      129,
+      86,
+      126
+    ],
+    "bst": 607,
+    "gen": 6
+  },
+  {
+    "id": 10296,
+    "baseId": 670,
+    "key": "floette-mega",
+    "name": "超级花叶蒂",
+    "formType": "mega",
+    "types": [
+      "fairy"
+    ],
+    "stats": [
+      74,
+      85,
+      87,
+      155,
+      148,
+      102
+    ],
+    "bst": 651,
+    "gen": 6
+  },
+  {
+    "id": 10297,
+    "baseId": 687,
+    "key": "malamar-mega",
+    "name": "超级乌贼王",
+    "formType": "mega",
+    "types": [
+      "dark",
+      "psychic"
+    ],
+    "stats": [
+      86,
+      102,
+      88,
+      98,
+      120,
+      88
+    ],
+    "bst": 582,
+    "gen": 6
+  },
+  {
+    "id": 10298,
+    "baseId": 689,
+    "key": "barbaracle-mega",
+    "name": "超级龟足巨铠",
+    "formType": "mega",
+    "types": [
+      "rock",
+      "fighting"
+    ],
+    "stats": [
+      72,
+      140,
+      130,
+      64,
+      106,
+      88
+    ],
+    "bst": 600,
+    "gen": 6
+  },
+  {
+    "id": 10299,
+    "baseId": 691,
+    "key": "dragalge-mega",
+    "name": "超级毒藻龙",
+    "formType": "mega",
+    "types": [
+      "poison",
+      "dragon"
+    ],
+    "stats": [
+      65,
+      85,
+      105,
+      132,
+      163,
+      44
+    ],
+    "bst": 594,
+    "gen": 6
+  },
+  {
+    "id": 10300,
+    "baseId": 701,
+    "key": "hawlucha-mega",
+    "name": "超级摔角鹰人",
+    "formType": "mega",
+    "types": [
+      "fighting",
+      "flying"
+    ],
+    "stats": [
+      78,
+      137,
+      100,
+      74,
+      93,
+      118
+    ],
+    "bst": 600,
+    "gen": 6
+  },
+  {
+    "id": 10301,
+    "baseId": 718,
+    "key": "zygarde-mega",
+    "name": "超级基格尔德",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "ground"
+    ],
+    "stats": [
+      216,
+      70,
+      91,
+      216,
+      85,
+      100
+    ],
+    "bst": 778,
+    "gen": 6
+  },
+  {
+    "id": 10302,
+    "baseId": 780,
+    "key": "drampa-mega",
+    "name": "超级老翁龙",
+    "formType": "mega",
+    "types": [
+      "normal",
+      "dragon"
+    ],
+    "stats": [
+      78,
+      85,
+      110,
+      160,
+      116,
+      36
+    ],
+    "bst": 585,
+    "gen": 7
+  },
+  {
+    "id": 10303,
+    "baseId": 870,
+    "key": "falinks-mega",
+    "name": "超级列阵兵",
+    "formType": "mega",
+    "types": [
+      "fighting"
+    ],
+    "stats": [
+      65,
+      135,
+      135,
+      70,
+      65,
+      100
+    ],
+    "bst": 570,
+    "gen": 8
+  },
+  {
+    "id": 10304,
+    "baseId": 26,
+    "key": "raichu-mega-x",
+    "name": "超级雷丘X",
+    "formType": "mega",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      60,
+      135,
+      95,
+      90,
+      95,
+      110
+    ],
+    "bst": 585,
+    "gen": 1
+  },
+  {
+    "id": 10305,
+    "baseId": 26,
+    "key": "raichu-mega-y",
+    "name": "超级雷丘Y",
+    "formType": "mega",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      60,
+      100,
+      55,
+      160,
+      80,
+      130
+    ],
+    "bst": 585,
+    "gen": 1
+  },
+  {
+    "id": 10306,
+    "baseId": 358,
+    "key": "chimecho-mega",
+    "name": "超级风铃铃",
+    "formType": "mega",
+    "types": [
+      "psychic",
+      "steel"
+    ],
+    "stats": [
+      75,
+      50,
+      110,
+      135,
+      120,
+      65
+    ],
+    "bst": 555,
+    "gen": 3
+  },
+  {
+    "id": 10307,
+    "baseId": 359,
+    "key": "absol-mega-z",
+    "name": "超级阿勃梭鲁Z",
+    "formType": "mega",
+    "types": [
+      "dark",
+      "ghost"
+    ],
+    "stats": [
+      65,
+      154,
+      60,
+      75,
+      60,
+      151
+    ],
+    "bst": 565,
+    "gen": 3
+  },
+  {
+    "id": 10308,
+    "baseId": 398,
+    "key": "staraptor-mega",
+    "name": "超级姆克鹰",
+    "formType": "mega",
+    "types": [
+      "fighting",
+      "flying"
+    ],
+    "stats": [
+      85,
+      140,
+      100,
+      60,
+      90,
+      110
+    ],
+    "bst": 585,
+    "gen": 4
+  },
+  {
+    "id": 10309,
+    "baseId": 445,
+    "key": "garchomp-mega-z",
+    "name": "超级烈咬陆鲨Z",
+    "formType": "mega",
+    "types": [
+      "dragon"
+    ],
+    "stats": [
+      108,
+      130,
+      85,
+      141,
+      85,
+      151
+    ],
+    "bst": 700,
+    "gen": 4
+  },
+  {
+    "id": 10310,
+    "baseId": 448,
+    "key": "lucario-mega-z",
+    "name": "超级路卡利欧Z",
+    "formType": "mega",
+    "types": [
+      "fighting",
+      "steel"
+    ],
+    "stats": [
+      70,
+      100,
+      70,
+      164,
+      70,
+      151
+    ],
+    "bst": 625,
+    "gen": 4
+  },
+  {
+    "id": 10311,
+    "baseId": 485,
+    "key": "heatran-mega",
+    "name": "超级席多蓝恩",
+    "formType": "mega",
+    "types": [
+      "fire",
+      "steel"
+    ],
+    "stats": [
+      91,
+      120,
+      106,
+      175,
+      141,
+      67
+    ],
+    "bst": 700,
+    "gen": 4
+  },
+  {
+    "id": 10312,
+    "baseId": 491,
+    "key": "darkrai-mega",
+    "name": "超级达克莱伊",
+    "formType": "mega",
+    "types": [
+      "dark"
+    ],
+    "stats": [
+      70,
+      120,
+      130,
+      165,
+      130,
+      85
+    ],
+    "bst": 700,
+    "gen": 4
+  },
+  {
+    "id": 10313,
+    "baseId": 623,
+    "key": "golurk-mega",
+    "name": "超级泥偶巨人",
+    "formType": "mega",
+    "types": [
+      "ground",
+      "ghost"
+    ],
+    "stats": [
+      89,
+      159,
+      105,
+      70,
+      105,
+      55
+    ],
+    "bst": 583,
+    "gen": 5
+  },
+  {
+    "id": 10314,
+    "baseId": 678,
+    "key": "meowstic-male-mega",
+    "name": "超级超能妙喵(雄性)",
+    "formType": "mega",
+    "types": [
+      "psychic"
+    ],
+    "stats": [
+      74,
+      48,
+      76,
+      143,
+      101,
+      124
+    ],
+    "bst": 566,
+    "gen": 6
+  },
+  {
+    "id": 10315,
+    "baseId": 740,
+    "key": "crabominable-mega",
+    "name": "超级好胜毛蟹",
+    "formType": "mega",
+    "types": [
+      "fighting",
+      "ice"
+    ],
+    "stats": [
+      97,
+      157,
+      122,
+      62,
+      107,
+      33
+    ],
+    "bst": 578,
+    "gen": 7
+  },
+  {
+    "id": 10316,
+    "baseId": 768,
+    "key": "golisopod-mega",
+    "name": "超级具甲武者",
+    "formType": "mega",
+    "types": [
+      "bug",
+      "steel"
+    ],
+    "stats": [
+      75,
+      150,
+      175,
+      70,
+      120,
+      40
+    ],
+    "bst": 630,
+    "gen": 7
+  },
+  {
+    "id": 10317,
+    "baseId": 801,
+    "key": "magearna-mega",
+    "name": "超级玛机雅娜(通常)",
+    "formType": "mega",
+    "types": [
+      "steel",
+      "fairy"
+    ],
+    "stats": [
+      80,
+      125,
+      115,
+      170,
+      115,
+      95
+    ],
+    "bst": 700,
+    "gen": 7
+  },
+  {
+    "id": 10318,
+    "baseId": 801,
+    "key": "magearna-original-mega",
+    "name": "超级玛机雅娜(500年前的样子)",
+    "formType": "mega",
+    "types": [
+      "steel",
+      "fairy"
+    ],
+    "stats": [
+      80,
+      125,
+      115,
+      170,
+      115,
+      95
+    ],
+    "bst": 700,
+    "gen": 7
+  },
+  {
+    "id": 10319,
+    "baseId": 807,
+    "key": "zeraora-mega",
+    "name": "超级捷拉奥拉",
+    "formType": "mega",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      88,
+      157,
+      75,
+      147,
+      80,
+      153
+    ],
+    "bst": 700,
+    "gen": 7
+  },
+  {
+    "id": 10320,
+    "baseId": 952,
+    "key": "scovillain-mega",
+    "name": "超级狠辣椒",
+    "formType": "mega",
+    "types": [
+      "grass",
+      "fire"
+    ],
+    "stats": [
+      65,
+      138,
+      85,
+      138,
+      85,
+      75
+    ],
+    "bst": 586,
+    "gen": 9
+  },
+  {
+    "id": 10321,
+    "baseId": 970,
+    "key": "glimmora-mega",
+    "name": "超级晶光花",
+    "formType": "mega",
+    "types": [
+      "rock",
+      "poison"
+    ],
+    "stats": [
+      83,
+      90,
+      105,
+      150,
+      96,
+      101
+    ],
+    "bst": 625,
+    "gen": 9
+  },
+  {
+    "id": 10322,
+    "baseId": 978,
+    "key": "tatsugiri-curly-mega",
+    "name": "超级米立龙(上弓姿势)",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "water"
+    ],
+    "stats": [
+      68,
+      65,
+      90,
+      135,
+      125,
+      92
+    ],
+    "bst": 575,
+    "gen": 9
+  },
+  {
+    "id": 10323,
+    "baseId": 978,
+    "key": "tatsugiri-droopy-mega",
+    "name": "超级米立龙(下垂姿势)",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "water"
+    ],
+    "stats": [
+      68,
+      65,
+      90,
+      135,
+      125,
+      92
+    ],
+    "bst": 575,
+    "gen": 9
+  },
+  {
+    "id": 10324,
+    "baseId": 978,
+    "key": "tatsugiri-stretchy-mega",
+    "name": "超级米立龙(平挺姿势)",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "water"
+    ],
+    "stats": [
+      68,
+      65,
+      90,
+      135,
+      125,
+      92
+    ],
+    "bst": 575,
+    "gen": 9
+  },
+  {
+    "id": 10325,
+    "baseId": 998,
+    "key": "baxcalibur-mega",
+    "name": "超级戟脊龙",
+    "formType": "mega",
+    "types": [
+      "dragon",
+      "ice"
+    ],
+    "stats": [
+      115,
+      175,
+      117,
+      105,
+      101,
+      87
+    ],
+    "bst": 700,
+    "gen": 9
+  },
+  {
+    "id": 10326,
+    "baseId": 678,
+    "key": "meowstic-female-mega",
+    "name": "超级超能妙喵(雌性)",
+    "formType": "mega",
+    "types": [
+      "psychic"
+    ],
+    "stats": [
+      74,
+      48,
+      76,
+      143,
+      101,
+      124
+    ],
+    "bst": 566,
+    "gen": 6
+  },
+  {
+    "id": 20793,
+    "baseId": 793,
+    "key": "nihilego",
+    "name": "究极·虚吾伊德",
+    "formType": "ultra",
+    "types": [
+      "rock",
+      "poison"
+    ],
+    "stats": [
+      109,
+      53,
+      47,
+      127,
+      131,
+      103
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20794,
+    "baseId": 794,
+    "key": "buzzwole",
+    "name": "究极·爆肌蚊",
+    "formType": "ultra",
+    "types": [
+      "bug",
+      "fighting"
+    ],
+    "stats": [
+      107,
+      139,
+      139,
+      53,
+      53,
+      79
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20795,
+    "baseId": 795,
+    "key": "pheromosa",
+    "name": "究极·费洛美螂",
+    "formType": "ultra",
+    "types": [
+      "bug",
+      "fighting"
+    ],
+    "stats": [
+      71,
+      137,
+      37,
+      137,
+      37,
+      151
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20796,
+    "baseId": 796,
+    "key": "xurkitree",
+    "name": "究极·电束木",
+    "formType": "ultra",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      83,
+      89,
+      71,
+      173,
+      71,
+      83
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20797,
+    "baseId": 797,
+    "key": "celesteela",
+    "name": "究极·铁火辉夜",
+    "formType": "ultra",
+    "types": [
+      "steel",
+      "flying"
+    ],
+    "stats": [
+      97,
+      101,
+      103,
+      107,
+      101,
+      61
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20798,
+    "baseId": 798,
+    "key": "kartana",
+    "name": "究极·纸御剑",
+    "formType": "ultra",
+    "types": [
+      "grass",
+      "steel"
+    ],
+    "stats": [
+      59,
+      181,
+      131,
+      59,
+      31,
+      109
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20799,
+    "baseId": 799,
+    "key": "guzzlord",
+    "name": "究极·恶食大王",
+    "formType": "ultra",
+    "types": [
+      "dark",
+      "dragon"
+    ],
+    "stats": [
+      223,
+      101,
+      53,
+      97,
+      53,
+      43
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20803,
+    "baseId": 803,
+    "key": "poipole",
+    "name": "究极·毒贝比",
+    "formType": "ultra",
+    "types": [
+      "poison"
+    ],
+    "stats": [
+      67,
+      73,
+      67,
+      73,
+      67,
+      73
+    ],
+    "bst": 420,
+    "gen": 7
+  },
+  {
+    "id": 20804,
+    "baseId": 804,
+    "key": "naganadel",
+    "name": "究极·四颚针龙",
+    "formType": "ultra",
+    "types": [
+      "poison",
+      "dragon"
+    ],
+    "stats": [
+      73,
+      73,
+      73,
+      127,
+      73,
+      121
+    ],
+    "bst": 540,
+    "gen": 7
+  },
+  {
+    "id": 20805,
+    "baseId": 805,
+    "key": "stakataka",
+    "name": "究极·垒磊石",
+    "formType": "ultra",
+    "types": [
+      "rock",
+      "steel"
+    ],
+    "stats": [
+      61,
+      131,
+      211,
+      53,
+      101,
+      13
+    ],
+    "bst": 570,
+    "gen": 7
+  },
+  {
+    "id": 20806,
+    "baseId": 806,
+    "key": "blacephalon",
+    "name": "究极·砰头小丑",
+    "formType": "ultra",
+    "types": [
+      "fire",
+      "ghost"
+    ],
+    "stats": [
+      53,
+      127,
+      53,
+      151,
+      79,
+      107
+    ],
+    "bst": 570,
+    "gen": 7
+  }
+]

@@ -55,6 +55,9 @@ VERS = [
 
 pokedex = json.load(open(os.path.join(ROOT, 'data', 'pokedex.json'), encoding='utf-8'))
 rosters = json.load(open(os.path.join(ROOT, 'data', 'rosters.json'), encoding='utf-8'))
+special_forms = json.load(open(os.path.join(ROOT, 'data', 'special_forms.json'), encoding='utf-8'))
+moves_gt80 = json.load(open(os.path.join(ROOT, 'data', 'moves_gt80.json'), encoding='utf-8'))
+held_items = json.load(open(os.path.join(ROOT, 'data', 'held_items.json'), encoding='utf-8'))
 
 mon = []
 for key in sorted(pokedex, key=lambda k: int(k)):
@@ -76,7 +79,8 @@ art = {
 }
 
 data_js = 'window.__POKE_PATCH__=' + json.dumps(
-    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art},
+    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art,
+     'special': special_forms, 'moves': moves_gt80, 'items': held_items},
     ensure_ascii=False, separators=(',', ':')
 ) + ';\n'
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()
@@ -187,6 +191,82 @@ old_market_field = "goldClaimLevel:readGoldClaimLevel(rm),baseAt:"
 assert html.count(old_market_field) == 1, 'market load anchor not unique'
 html = html.replace(old_market_field,
     "goldClaimLevel:readGoldClaimLevel(rm),goldClaimExp:Number.isFinite(rm.goldClaimExp)&&rm.goldClaimExp>=0?rm.goldClaimExp:0,baseAt:", 1)
+# ===== 第 6 档稀有度「钻石 (tier=5)」扩展 =====
+rar_old = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分之一', short:'前亿分之一'},\n];")
+rar_new = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分之一', short:'前亿分之一'},\n"
+           "  {key:'DIA', threshold:1, label:'钻石', rank:'钻石限定', short:'钻石'},\n];")
+assert html.count(rar_old) == 1, 'RARITIES anchor not unique'
+html = html.replace(rar_old, rar_new, 1)
+
+lc_old = 'LEVEL_CHARGE=[1,2,5,10,50]'
+lc_new = 'LEVEL_CHARGE=[1,2,5,10,50,100]'
+assert html.count(lc_old) == 1, 'LEVEL_CHARGE anchor not unique'
+html = html.replace(lc_old, lc_new, 1)
+
+en_old = "const EXP_NAMES=['普通卡','稀有卡','超稀有卡','SSR卡','UR卡'];"
+en_new = "const EXP_NAMES=['普通卡','稀有卡','超稀有卡','SSR卡','UR卡','钻石卡'];"
+assert html.count(en_old) == 1, 'EXP_NAMES anchor not unique'
+html = html.replace(en_old, en_new, 1)
+
+eb_old = "['#ff3d7f','#ff9f0a','#f5c400','#18c98f','#2f9bff','#a855f7']];"
+eb_new = "['#ff3d7f','#ff9f0a','#f5c400','#18c98f','#2f9bff','#a855f7'],['#e0faff','#7ce8ff','#b9d6ff','#e5b8ff','#ffffff','#4cc9f0']];"
+assert html.count(eb_old) == 1, 'EXP_BASE anchor not unique'
+html = html.replace(eb_old, eb_new, 1)
+
+ef_old = "'linear-gradient(90deg,#ff3d7f,#ff9f0a,#f5c400,#18c98f,#2f9bff,#a855f7)'];"
+ef_new = "'linear-gradient(90deg,#ff3d7f,#ff9f0a,#f5c400,#18c98f,#2f9bff,#a855f7)','linear-gradient(90deg,#e0faff,#7ce8ff,#b9d6ff,#e5b8ff,#7ce8ff)'];"
+assert html.count(ef_old) == 1, 'EXP_FILL anchor not unique'
+html = html.replace(ef_old, ef_new, 1)
+
+tc_old = "['#ff9f0a','#ffc93c','#ff7a1a','#ffd978'],['#ff3d7f','#ff9f0a','#ffd60a','#22d39a','#2f9bff','#a855f7']];"
+tc_new = "['#ff9f0a','#ffc93c','#ff7a1a','#ffd978'],['#ff3d7f','#ff9f0a','#ffd60a','#22d39a','#2f9bff','#a855f7'],['#e0faff','#7ce8ff','#b9d6ff','#e5b8ff','#ffffff','#4cc9f0']];"
+assert html.count(tc_old) == 1, 'TIER_COLORS anchor not unique'
+html = html.replace(tc_old, tc_new, 1)
+
+rd_old = 'const REVEAL_DONE=[650,1250,2600,4700,7000];'
+rd_new = 'const REVEAL_DONE=[650,1250,2600,4700,7000,7400];'
+assert html.count(rd_old) == 1, 'REVEAL_DONE anchor not unique'
+html = html.replace(rd_old, rd_new, 1)
+
+tint_old = 'Math.max(0,Math.min(4,t|0))'
+tint_new = 'Math.max(0,Math.min(5,t|0))'
+assert html.count(tint_old) == 1, 'level tint clamp anchor not unique'
+html = html.replace(tint_old, tint_new, 1)
+
+foil_old = '''${reveal&&p.tier===4?'<div class="foil-skin"'''
+foil_new = '''${reveal&&p.tier>=4?'<div class="foil-skin"'''
+assert html.count(foil_old) == 1, 'foil-skin anchor not unique'
+html = html.replace(foil_old, foil_new, 1)
+
+motes_old = '''${p.tier===4?`<div class="ur-motes"'''
+motes_new = '''${p.tier>=4?`<div class="ur-motes"'''
+assert html.count(motes_old) == 1, 'ur-motes anchor not unique'
+html = html.replace(motes_old, motes_new, 1)
+
+# 钻石 (tier=5) 专属晶钻揭晓，插在 tier===3 分支之后、UR 分支之前
+diamond_branch = (
+    "  if(tier===5){ // 钻石限定：冰蓝 / 银白 / 棱镜色的专属晶钻揭晓\n"
+    "    dimTo(.95);sfx('urBuild');\n"
+    "    const dia=['#e0faff','#7ce8ff','#b9d6ff','#e5b8ff','#ffffff','#4cc9f0'];\n"
+    "    rays.classList.remove('go');void rays.offsetWidth;rays.classList.add('go');\n"
+    "    band(dia,{duration:2.7,thick:1.45,amp:26,alpha:.92});\n"
+    "    band(dia.slice().reverse(),{duration:2.9,thick:.62,amp:18,alpha:.5,delay:.25});\n"
+    "    bubble(innerWidth/2,innerHeight+10,60,{colors:dia,spreadX:innerWidth*.55,size:[4,16],rise:[140,320],life:[2.2,3.4],window:2});\n"
+    "    splash('钻石','dia');\n"
+    "    flash.className='flash DIA';void flash.offsetWidth;flash.classList.add('go');\n"
+    "    at(2600,()=>{present();sfx('flip');});\n"
+    "    at(4100,()=>{sfx('reveal',5);const [x,y,r]=cardCenter();ripples(x,y,dia,7,big,2.6,.24);bubble(x,r.bottom,22,{colors:dia,spreadX:r.width*.8,size:[2,6],rise:[40,150],window:2});floatDots(x,y,5,90,r.width*1.4);});\n"
+    "    for(const d of [4200,4380,4560,4820,5100,5440])at(d,()=>sfx('bloop',4));\n"
+    "    at(5600,()=>{const end=performance.now()+2400;const drift=()=>{if(performance.now()>end||screen!=='result')return;floatDots(Math.random()*innerWidth,innerHeight*(.3+Math.random()*.6),5,2,40);revealTimers.push(setTimeout(drift,140));};drift();});\n"
+    "    at(8400,()=>{dimTo(0);rays.classList.remove('go');});\n"
+    "    return;\n"
+    "  }\n"
+)
+cer_old = "    at(8400,()=>dimTo(0));\n    return;\n  }\n  // UR: a beat builds"
+cer_new = "    at(8400,()=>dimTo(0));\n    return;\n  }\n" + diamond_branch + "  // UR: a beat builds"
+assert html.count(cer_old) == 1, 'ceremony diamond anchor not unique'
+html = html.replace(cer_old, cer_new, 1)
+
 pack_anchor = 'const PACK_KINDS={'
 assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
 html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)

@@ -143,7 +143,7 @@ function saveBoard(){
     catch (e){ console.log('[board] 写盘失败', e.message); }
   }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],enhancements:Record<string,number>|null,build:string}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],enhancements:Record<string,number>|null,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -159,11 +159,19 @@ function safeName(raw){
 }
 function safeLineup(list){
   if (!Array.isArray(list)) return [];
-  return list.slice(0, 3).filter(k => typeof k === 'string' && /^\d{1,6}:\d{1,6}$/.test(k));
+  return list.slice(0, 3).map(k => typeof k === 'string' && /^\d{1,6}:\d{1,6}$/.test(k) ? k : '');
+}
+function safeSlotCards(list, minId, maxId){
+  if (!Array.isArray(list) || list.length !== 3) return ['', '', ''];
+  return Array.from(list, key => {
+    if (typeof key !== 'string' || !/^\d{1,6}:\d{1,6}$/.test(key)) return '';
+    const id = Number(key.split(':')[0]);
+    return id >= minId && id <= maxId ? key : '';
+  });
 }
 function safeEnhancements(levels, lineup){
   if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return null;
-  return Object.fromEntries(lineup.flatMap(key => {
+  return Object.fromEntries(lineup.filter(Boolean).flatMap(key => {
     const level = levels[key];
     return Number.isInteger(level) && level > 0 && level <= MAX_ENHANCEMENT ? [[key, level]] : [];
   }));
@@ -197,13 +205,15 @@ function tryMatch(){
       const room = 'r' + (roomSeq++).toString(36);
       const seed = crypto.randomBytes(4).readUInt32BE(0);
       const relaysEnhancements = a.enhancements !== null && b.enhancements !== null;
-      const pack = foe => ({
-        t: 'matched', room, seed,
+      const pack = (foe, firstSide) => ({
+        t: 'matched', room, seed, firstSide,
         foe: {id: foe.id, name: foe.name, level: foe.level, points: foe.points, lineup: foe.lineup,
+              skills: foe.skills, items: foe.items,
               ...(relaysEnhancements ? {enhancements: foe.enhancements} : {})}
       });
-      a.client.send(pack(b));
-      b.client.send(pack(a));
+      const aFirst = a.id <= b.id;
+      a.client.send(pack(b, aFirst ? 'me' : 'foe'));
+      b.client.send(pack(a, aFirst ? 'foe' : 'me'));
       console.log(`[match] ${a.id}(${a.level}) vs ${b.id}(${b.level}) room=${room}`);
       return;
     }
@@ -277,10 +287,12 @@ server.on('upgrade', (req, socket) => {
       const p = client.player || {id: 'u' + (roomSeq++), name: '训练家', level: 1, points: 0};
       client.player = p;
       const lineup = safeLineup(msg.lineup);
-      if (!lineup.length){ client.send({t: 'error', msg: '阵容为空'}); return; }
+      if (!lineup.some(Boolean)){ client.send({t: 'error', msg: '阵容为空'}); return; }
+      const skills = safeSlotCards(msg.skills, 30000, 39999).map((key, i) => lineup[i] ? key : '');
+      const items = safeSlotCards(msg.items, 40000, 49999).map((key, i) => lineup[i] ? key : '');
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, enhancements: safeEnhancements(msg.enhancements, lineup), build: msg.build
+        lineup, skills, items, enhancements: safeEnhancements(msg.enhancements, lineup), build: msg.build
       };
       if (joined) queue = queue.filter(x => x !== joined);
       joined = me;
