@@ -200,7 +200,7 @@ firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd 
   → Nginx 的 proxy_read_timeout 没设，默认 60s，改成 3600s
 
 现象：排队很久配不上
-  → 正常，人少。服务器规则：4 秒内只配 ±4 级，9 秒后不限等级；
+  → 服务器按排队顺序配对，不限制等级差。
     客户端 15 秒兜底接 AI，所以不会一直卡住
 
 八、费用与扩容
@@ -232,7 +232,6 @@ firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd 
   {t:'matched', room, seed, foe:{id,name,level,points,lineup}}
   {t:'error', msg}
 
-配对参数（server.js 顶部）
-  MATCH_FAST = 4000   这段时间内只配 ±4 级
-  MATCH_WIDE = 9000   之后放宽到 ±12 级，再往后不限等级
+配对规则
+  通过版本校验的玩家按排队顺序配对，不限制等级差。
   客户端 15 秒兜底接 AI

@@ -13,8 +13,6 @@ const path = require('path');
 const BOARD_FILE = path.join(__dirname, 'board.json');
 
 const PORT = Number(process.argv[2] || process.env.PORT || 8788);
-const MATCH_FAST = 4000;      // 4 秒内优先同等级（±4）
-const MATCH_WIDE = 9000;      // 9 秒后放宽到 ±12
 const TICK = 500;
 const MAX_ENHANCEMENT = 100;
 const VERSION_URL = new URL(process.env.POKECARD_VERSION_URL || 'https://dttiger.github.io/Pokecard/version.json');
@@ -145,7 +143,7 @@ function saveBoard(){
     catch (e){ console.log('[board] 写盘失败', e.message); }
   }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],enhancements:Record<string,number>|null,since:number,build:string}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],enhancements:Record<string,number>|null,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -194,10 +192,6 @@ function tryMatch(){
     for (let j = i + 1; j < queue.length; j++){
       const a = queue[i], b = queue[j];
       if (!a.client.alive || !b.client.alive) continue;
-      const diff = Math.abs(a.level - b.level);
-      const waited = Math.max(now - a.since, now - b.since);
-      const limit = waited < MATCH_FAST ? 4 : waited < MATCH_WIDE ? 12 : 99;
-      if (diff > limit) continue;
       // 配对成功
       queue = queue.filter(x => x !== a && x !== b);
       const room = 'r' + (roomSeq++).toString(36);
@@ -286,7 +280,7 @@ server.on('upgrade', (req, socket) => {
       if (!lineup.length){ client.send({t: 'error', msg: '阵容为空'}); return; }
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, enhancements: safeEnhancements(msg.enhancements, lineup), since: Date.now(), build: msg.build
+        lineup, enhancements: safeEnhancements(msg.enhancements, lineup), build: msg.build
       };
       if (joined) queue = queue.filter(x => x !== joined);
       joined = me;
