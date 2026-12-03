@@ -11721,13 +11721,17 @@ const ctaRow=document.querySelector('.cta-row');
 const REVEAL_DONE=[650,1250,2600,4700,7000];
 function ceremony(person){
   const tier=person.tier,colors=TIER_COLORS[tier],at=(ms,run)=>revealTimers.push(setTimeout(run,ms));
-  at(REVEAL_DONE[tier],()=>{ctaRow.classList.remove('waiting');if(!revealQueue.length)checkTrophies();});
   const present=()=>{
     cardStage.classList.remove('stack-pending');
     cardStage.classList.add('lit');
     card.classList.remove('hold');
     card.classList.add('reveal-'+tier);
   };
+  at(REVEAL_DONE[tier],()=>{
+    if(card.classList.contains('hold'))present();
+    ctaRow.classList.remove('waiting');
+    if(!revealQueue.length)checkTrophies();
+  });
   const big=Math.max(innerWidth,innerHeight);
   if(tier===0){present();sfx('reveal',0);return;}
   if(tier===1){
@@ -13063,7 +13067,7 @@ function syncCurrentPack(){
 let swapping=false;
 tray.addEventListener('click',event=>{
   const item=event.target.closest('[data-pack]');
-  if(!item||swapping||opening||grip||progress>0)return;
+  if(!item||!shownCount(item.dataset.pack)||swapping||opening||grip||progress>0)return;
   const key=item.dataset.pack,old=save.currentPack,trayCanvas=item.querySelector('canvas');
   swapping=true;sfx('flip');
   try{
@@ -13071,12 +13075,16 @@ tray.addEventListener('click',event=>{
   // state changes now; the pictures follow when the flight lands
   save.currentPack=key;storeSave();
   if(pending){parkPending();storeSave();}
-  const reveal=()=>{stage.classList.remove('swapping');trayCanvas.style.visibility='';swapping=false;};
+  const reveal=()=>{
+    stage.classList.remove('swapping');trayCanvas.style.visibility='';swapping=false;
+    if(!save.packs[old])renderTray();
+  };
   // the clicked slot becomes the outgoing pack, in place, so nothing else in the tray moves
   item.dataset.pack=old;trayCanvas.dataset.mini=old;
   item.querySelector('.tray-count').textContent=packCountLabel(old);
   item.setAttribute('aria-label',packKind(old).name+' '+packCards(old)+'张');
   if(fromMini.canvas){fromMini.key=old;fromMini.drawnAt=null;kickMini();}
+  else if(save.packs[old])mountMiniPack(trayCanvas,old);
   pack3d.packKey=key;paintPackTextures();wakePack();renderPile();
   const toMini=fromMini;
   const ok=!motion.matches&&pack3d.ok&&runPackSwap({outKey:old,inKey:key,bigCanvas:pack3d.canvas,trayCanvas,trayRect,fromMini:{...fromMini},toMini,

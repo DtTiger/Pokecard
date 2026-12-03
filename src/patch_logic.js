@@ -888,7 +888,13 @@
     if (!view) return;
     view.classList.remove('poke-idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (screen === 'result') view.classList.add('poke-idle'); }, 2500);
+    const pause = () => {
+      if (screen !== 'result') return;
+      if (!ctaRow.classList.contains('waiting') && !card.classList.contains('hold') &&
+          !cardStage.classList.contains('advancing')) view.classList.add('poke-idle');
+      else idleTimer = setTimeout(pause, 500);
+    };
+    idleTimer = setTimeout(pause, 2500);
   }
   ['pointerdown', 'touchstart', 'wheel'].forEach(t => window.addEventListener(t, () => {
     if (screen === 'result') scheduleCardIdle();
@@ -1035,7 +1041,7 @@
     const now = performance.now();
     // 当前是 SSR / UR：原版动画一秒不剪，等它自己播完（按钮恢复可点）再继续
     if (ctaRow.classList.contains('waiting')){
-      if (tier >= 3) return;
+      if (tier >= 3 || card.classList.contains('hold')) return;
       // 普通卡：最多等 0.52 秒就放行，保持快速连翻
       if (now - autoCardAt < AUTO_REVEAL_CAP) return;
       ctaRow.classList.remove('waiting');

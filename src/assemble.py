@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
 """把原版 100.html 改造成宝可梦版：注入数据 + 逻辑补丁，其余原样保留。"""
-import hashlib, json, os, re
+import argparse, base64, hashlib, json, os, re, shutil
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))        # src/
 REPO = os.path.dirname(ROOT)                              # 仓库根
 SRC = os.path.join(ROOT, 'base', '100.html')              # 原版外壳
 OUT = os.path.join(REPO, 'index.html')                    # 产出
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--cdn-url', default='https://dttiger-pokecard-assets.pages.dev/')
+parser.add_argument('--mirror-dir', type=Path, help='生成可直接上传至 Cloudflare Pages 的静态资源目录')
+args = parser.parse_args()
+cdn_url = args.cdn_url.rstrip('/') + '/'
 
 VERS = [
   ('red','红',1,1996,'kanto','red-blue','#e3350d'),
@@ -162,12 +168,43 @@ anchor = "updateSharedDock(screen);\nsetLang(detectLang(),false);paintLangButton
 assert html.count(anchor) == 1, 'anchor not unique'
 html = html.replace(anchor, data_js + logic + '\n' + anchor)
 
-# 首页按构建版本缓存，卡图在版本之间复用。
+# 游戏脚本独立发布，入口与样式仍由 GitHub Pages 提供。
 build_marker = '__POKECARD_BUILD_ID__'
-build_id = hashlib.sha1(html.encode('utf-8')).hexdigest()[:8]
+boot = (Path(ROOT) / 'load_game.js').read_text(encoding='utf-8')
+build_id = hashlib.sha256((html + boot + cdn_url).encode('utf-8')).hexdigest()[:16]
 assert html.count(build_marker) == 1, 'service worker build marker not unique'
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-open(OUT, 'w', encoding='utf-8').write(html.replace(build_marker, build_id))
+html = html.replace(build_marker, build_id)
+script_tag = '\n<script>\n'
+start = html.rindex(script_tag) + len(script_tag)
+end = html.index('\n</script>', start)
+game = html[start:end].encode('utf-8')
+assert b'window.__POKE_PATCH__=' in game and b'function storeSave()' in game
+bundle_path = Path('assets') / f'game.{build_id}.js'
+# 写入原始字节，使两处静态主机交付相同的脚本。
+bundle = Path(REPO) / bundle_path
+bundle.parent.mkdir(exist_ok=True)
+bundle.write_bytes(game)
+integrity = 'sha384-' + base64.b64encode(hashlib.sha384(game).digest()).decode('ascii')
+boot = boot.replace('__POKECARD_ASSETS__', json.dumps({
+    'path': bundle_path.as_posix(), 'mirror': cdn_url, 'integrity': integrity,
+}))
+status = """
+<div id="gameBoot" role="status" style="position:fixed;bottom:4.75rem;left:0;right:0;z-index:12;text-align:center;font:600 .85rem system-ui">
+  <span>正在准备宝可梦卡包…</span> <button type="button" hidden>重试</button>
+</div>"""
+page = html[:start - len(script_tag)] + status + script_tag + boot.rstrip() + html[end:]
+Path(OUT).write_text(page, encoding='utf-8', newline='\n')
+
+if args.mirror_dir:
+    mirror_bundle = args.mirror_dir / bundle_path
+    mirror_bundle.parent.mkdir(parents=True, exist_ok=True)
+    mirror_bundle.write_bytes(game)
+    shutil.copytree(art_root, args.mirror_dir / 'art', dirs_exist_ok=True)
+    (args.mirror_dir / '_headers').write_text(
+        '/*\n  Access-Control-Allow-Origin: *\n  X-Robots-Tag: noindex\n'
+        '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n',
+        encoding='utf-8', newline='\n',
+    )
 
 sw = """/* Pokecard 离线缓存 —— 由 assemble.py 生成，请勿手改 */
 const BUILD = '__POKECARD_BUILD_ID__';
@@ -177,6 +214,8 @@ const ART_CACHE = 'pokecard-assets-v2';
 const PAGE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', PAGE);
 const ART = new URL('art/', PAGE);
+const MIRROR = new URL(__POKECARD_CDN__);
+let retryMirrorAfter = 0;
 const isLegacy = name => /^pokecard-[a-f0-9]{8}$/.test(name);
 const isHome = url => url.origin === PAGE.origin &&
   (url.pathname === PAGE.pathname || url.pathname === INDEX.pathname);
@@ -217,6 +256,27 @@ async function previousCacheMatch(request, home) {
   }
 }
 
+async function fetchArt(request, url) {
+  if (Date.now() >= retryMirrorAfter) {
+    try {
+      const mirrorURL = new URL('art/' + url.pathname.slice(ART.pathname.length) + url.search, MIRROR);
+      const response = await fetch(mirrorURL, {
+        credentials: 'omit',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined
+      });
+      // 同源图片请求可直接交给页面，也可供 Canvas 读取。
+      if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+        return new Response(await response.blob(), {
+          headers: {'Content-Type': response.headers.get('content-type')}
+        });
+      }
+    } catch (error) {
+      retryMirrorAfter = Date.now() + 30 * 1000;
+    }
+  }
+  return fetch(request);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -239,7 +299,7 @@ self.addEventListener('fetch', event => {
       }
     }
     try {
-      const response = home ? await fetch(request, {cache: 'no-cache'}) : await fetch(request);
+      const response = home ? await fetch(request, {cache: 'no-cache'}) : await fetchArt(request, url);
       if (cache && (home ? isHtml(response) : response.ok && response.status !== 206)) {
         write = cache.put(key, response.clone());
       }
@@ -253,8 +313,8 @@ self.addEventListener('fetch', event => {
   event.respondWith(reply);
   event.waitUntil(reply.then(() => write).catch(() => {}));
 });
-""".replace(build_marker, build_id)
-open(os.path.join(REPO, 'sw.js'), 'w', encoding='utf-8').write(sw)
+""".replace(build_marker, build_id).replace('__POKECARD_CDN__', json.dumps(cdn_url))
+Path(REPO, 'sw.js').write_text(sw, encoding='utf-8', newline='\n')
 print('service worker:', 'sw.js', 'cache', 'pokecard-page-' + build_id)
 print('written', OUT, round(os.path.getsize(OUT) / 1048576, 2), 'MB')
 print('mon', len(mon), 'vers', len(vers), 'rosters', len(rosters))

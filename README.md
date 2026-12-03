@@ -2,7 +2,7 @@
 
 一个开源的、非官方的宝可梦主题卡牌收集网页小游戏：开卡包、补全图鉴、组建阵容、实时对战。
 
-- 直接双击 `index.html` 即可玩（`art/` 素材目录必须和它放在同一层）
+- 直接双击 `index.html` 即可玩（同级目录保留 `art/` 和 `assets/`）
 - 卡池 1025 种宝可梦 × 36 个版本 × 25 种性格，稀有度按种族值分档
 - 图鉴支持编号查找、稀有度筛选与排序（编号 / 等级 / 种族值）
 - 对战：3 只上阵（UR 最多 2 只）、竖版战场、属性克制、实时匹配（服务端在 `server/`）
@@ -16,7 +16,8 @@
 | `src/patch_logic.js` | 改造层：卡池、卡包、性格、图鉴、每日礼物等 |
 | `src/battle_ui.js` | 对战、阵型、排行榜、对战奖励 |
 | `src/pack_config.js` | 卡包配置 |
-| `src/assemble.py` | 构建脚本：合并数据与逻辑，产出 `index.html` |
+| `src/load_game.js` | 游戏脚本加载、GitHub 回退与离线缓存 |
+| `src/assemble.py` | 生成首页、游戏脚本和 Service Worker |
 | `server/` | 对战匹配服务（零依赖 Node） |
 | `docs/说明.txt` | 完整玩法与规则说明 |
 
@@ -25,6 +26,17 @@
 ```bash
 python src/assemble.py
 ```
+
+## 发布静态资源
+
+玩家继续从 GitHub Pages 进入游戏。Cloudflare Pages 提供脚本和卡图，GitHub Pages 保留同一份资源副本。
+
+```bash
+python src/assemble.py --mirror-dir ../pokecard-cloudflare-upload
+npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-pokecard-assets --branch main
+```
+
+确认 Cloudflare 上的新脚本可访问后，再提交本次生成的 `index.html`、`sw.js` 和 `assets/game.*.js` 到 GitHub。上一个版本的脚本请保留在 GitHub，供仍开着旧版或使用旧版离线首页的浏览器读取。
 
 ## 免责声明
 

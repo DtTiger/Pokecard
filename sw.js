@@ -1,11 +1,13 @@
 /* Pokecard 离线缓存 —— 由 assemble.py 生成，请勿手改 */
-const BUILD = '624bf630';
+const BUILD = '58ae3306f4c1e6a1';
 const PAGE_PREFIX = 'pokecard-page-';
 const PAGE_CACHE = PAGE_PREFIX + BUILD;
 const ART_CACHE = 'pokecard-assets-v2';
 const PAGE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', PAGE);
 const ART = new URL('art/', PAGE);
+const MIRROR = new URL("https://dttiger-pokecard-assets.pages.dev/");
+let retryMirrorAfter = 0;
 const isLegacy = name => /^pokecard-[a-f0-9]{8}$/.test(name);
 const isHome = url => url.origin === PAGE.origin &&
   (url.pathname === PAGE.pathname || url.pathname === INDEX.pathname);
@@ -46,6 +48,27 @@ async function previousCacheMatch(request, home) {
   }
 }
 
+async function fetchArt(request, url) {
+  if (Date.now() >= retryMirrorAfter) {
+    try {
+      const mirrorURL = new URL('art/' + url.pathname.slice(ART.pathname.length) + url.search, MIRROR);
+      const response = await fetch(mirrorURL, {
+        credentials: 'omit',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined
+      });
+      // 同源图片请求可直接交给页面，也可供 Canvas 读取。
+      if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+        return new Response(await response.blob(), {
+          headers: {'Content-Type': response.headers.get('content-type')}
+        });
+      }
+    } catch (error) {
+      retryMirrorAfter = Date.now() + 30 * 1000;
+    }
+  }
+  return fetch(request);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -68,7 +91,7 @@ self.addEventListener('fetch', event => {
       }
     }
     try {
-      const response = home ? await fetch(request, {cache: 'no-cache'}) : await fetch(request);
+      const response = home ? await fetch(request, {cache: 'no-cache'}) : await fetchArt(request, url);
       if (cache && (home ? isHtml(response) : response.ok && response.status !== 206)) {
         write = cache.put(key, response.clone());
       }
