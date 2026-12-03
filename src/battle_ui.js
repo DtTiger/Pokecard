@@ -731,9 +731,13 @@
     if (!MATCH_URL) return;
     try {
       const s = new WebSocket(MATCH_URL);
+      const timeout = setTimeout(() => s.close(), 7000);
+      s.onclose = () => clearTimeout(timeout);
       s.onopen = () => {
-        try { s.send(JSON.stringify({t:'report', id: pvp.id, name: nameOf(), level: lvOf(), points: pvp.points})); } catch (e){}
-        setTimeout(() => { try { s.close(); } catch (e){} }, 400);
+        try { s.send(JSON.stringify({t:'report', build: APP_BUILD, id: pvp.id, name: nameOf(), level: lvOf(), points: pvp.points})); } catch (e){}
+      };
+      s.onmessage = event => {
+        try { if (['reported', 'error'].includes(JSON.parse(event.data).t)) s.close(); } catch (e){}
       };
       s.onerror = () => { try { s.close(); } catch (e){} };
     } catch (e){}
@@ -780,7 +784,7 @@
 
     socket.onopen = () => {
       send({t: 'hello', id: pvp.id, name: nameOf(), level: payload.level, points: pvp.points});
-      send({t: 'join', lineup: payload.lineup, enhancements: payload.enhancements});
+      send({t: 'join', build: APP_BUILD, lineup: payload.lineup, enhancements: payload.enhancements});
       cb.onStatus('已连接服务器，正在排队…');
     };
     socket.onmessage = ev => {
@@ -801,7 +805,9 @@
       } else if (m.t === 'board' && Array.isArray(m.list)){
         mergeBoard(m.list);
       } else if (m.t === 'error'){
-        finish(cb.fail, new Error(m.msg || 'server-error'));
+        const error = new Error(m.msg || 'server-error');
+        error.code = m.code;
+        finish(cb.fail, error);
       }
     };
     socket.onerror = () => finish(cb.fail, new Error('ws-error'));
@@ -1012,6 +1018,15 @@
       }, MATCH_START_DELAY);
     };
     const fallback = err => {
+      if (err?.code === 'update-required'){
+        setStatus('游戏版本已更新，正在检查并下载新版…');
+        navigator.serviceWorker?.getRegistration().then(registration => registration?.update()).catch(() => {});
+        return;
+      }
+      if (err?.code === 'version-unavailable'){
+        setStatus('暂时无法确认游戏版本，请取消后重试。');
+        return;
+      }
       const note = err?.message === 'timeout' ? '暂未匹配到玩家，已安排练习对手' : '暂时连不上对战服务，已安排练习对手';
       onMatched(randomBot(level), note);
     };

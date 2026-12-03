@@ -171,7 +171,8 @@ html = html.replace(anchor, data_js + logic + '\n' + anchor)
 # 游戏脚本独立发布，入口与样式仍由 GitHub Pages 提供。
 build_marker = '__POKECARD_BUILD_ID__'
 boot = (Path(ROOT) / 'load_game.js').read_text(encoding='utf-8')
-build_id = hashlib.sha256((html + boot + cdn_url).encode('utf-8')).hexdigest()[:16]
+builder = Path(__file__).read_text(encoding='utf-8')
+build_id = hashlib.sha256((html + boot + cdn_url + builder).encode('utf-8')).hexdigest()[:16]
 assert html.count(build_marker) == 1, 'service worker build marker not unique'
 html = html.replace(build_marker, build_id)
 script_tag = '\n<script>\n'
@@ -189,11 +190,14 @@ boot = boot.replace('__POKECARD_ASSETS__', json.dumps({
     'path': bundle_path.as_posix(), 'mirror': cdn_url, 'integrity': integrity,
 }))
 status = """
+<p id="gameUpdate" class="game-update notr" role="status" hidden></p>
 <div id="gameBoot" role="status" style="position:fixed;bottom:4.75rem;left:0;right:0;z-index:12;text-align:center;font:600 .85rem system-ui">
   <span>正在准备宝可梦卡包…</span> <button type="button" hidden>重试</button>
 </div>"""
 page = html[:start - len(script_tag)] + status + script_tag + boot.rstrip() + html[end:]
+page = page.replace('<head>', f'<head>\n<meta name="pokecard-build" content="{build_id}">', 1)
 Path(OUT).write_text(page, encoding='utf-8', newline='\n')
+Path(REPO, 'version.json').write_text(json.dumps({'build': build_id}) + '\n', encoding='utf-8', newline='\n')
 
 if args.mirror_dir:
     mirror_bundle = args.mirror_dir / bundle_path
@@ -215,33 +219,74 @@ const PAGE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', PAGE);
 const ART = new URL('art/', PAGE);
 const MIRROR = new URL(__POKECARD_CDN__);
+const SCRIPTS = 'pokecard-scripts-v1';
+const BUNDLE = __POKECARD_BUNDLE__;
+const BUNDLE_URL = new URL(BUNDLE, PAGE);
+const INTEGRITY = __POKECARD_INTEGRITY__;
 let retryMirrorAfter = 0;
 const isLegacy = name => /^pokecard-[a-f0-9]{8}$/.test(name);
 const isHome = url => url.origin === PAGE.origin &&
   (url.pathname === PAGE.pathname || url.pathname === INDEX.pathname);
-const isHtml = response => response.ok &&
-  response.headers.get('content-type')?.includes('text/html');
+async function isCurrentPage(response) {
+  const marker = `name="pokecard-build" content="${BUILD}"`;
+  return response.ok && response.headers.get('content-type')?.includes('text/html') &&
+    (await response.clone().text()).includes(marker);
+}
+async function saveCurrentPage(cache, response) {
+  if (await isCurrentPage(response)) await cache.put(PAGE.href, response);
+}
+
+self.addEventListener('install', event => {
+  if (!self.registration.active) return;
+  event.waitUntil((async () => {
+    const pageUrl = new URL(PAGE);
+    pageUrl.searchParams.set('pokecard-build', BUILD);
+    const page = await fetch(pageUrl, {cache: 'reload'});
+    if (!(await isCurrentPage(page))) throw new Error('The new game page is not published yet');
+
+    const scripts = await caches.open(SCRIPTS);
+    if (!(await scripts.match(BUNDLE_URL.href))) {
+      const options = {integrity: INTEGRITY, credentials: 'omit'};
+      let script;
+      try {
+        script = await fetch(new URL(BUNDLE, MIRROR), {...options,
+          signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined});
+        if (!script.ok) throw new Error('Resource mirror failed');
+      } catch {
+        script = await fetch(BUNDLE_URL, options);
+      }
+      if (!script.ok) throw new Error('The new game script is unavailable');
+      await scripts.put(BUNDLE_URL.href, new Response(await script.blob()));
+    }
+    await (await caches.open(PAGE_CACHE)).put(PAGE.href, page);
+    await self.skipWaiting();
+  })());
+});
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    await caches.open(PAGE_CACHE);
+    const page = await caches.open(PAGE_CACHE);
+    const upgrading = !!(await page.match(PAGE.href));
     const keys = await caches.keys();
     const oldPages = keys.filter(name => name.startsWith(PAGE_PREFIX) && name !== PAGE_CACHE);
     await Promise.all(oldPages.slice(0, -1).map(name => caches.delete(name)));
     await self.clients.claim();
+    if (!upgrading) return;
+    for (const client of await self.clients.matchAll({type: 'window'})) {
+      if (isHome(new URL(client.url))) client.navigate(client.url).catch(() => {});
+    }
   })());
 });
 
 self.addEventListener('message', event => {
   const data = event.data;
-  if (data?.type !== 'cache-open-page' || data.build !== BUILD || !event.source?.url) return;
-  const url = new URL(event.source.url);
-  if (!isHome(url)) return;
+  if (!event.source?.url || !isHome(new URL(event.source.url))) return;
+  if (data?.type !== 'cache-open-page' || data.build !== BUILD) return;
   event.waitUntil((async () => {
     const cache = await caches.open(PAGE_CACHE);
     if (await cache.match(PAGE.href)) return;
-    const response = await fetch(url, {mode: 'same-origin', cache: 'only-if-cached'});
-    if (isHtml(response)) await cache.put(PAGE.href, response);
+    const response = await fetch(event.source.url, {mode: 'same-origin', cache: 'only-if-cached'});
+    await saveCurrentPage(cache, response);
   })().catch(() => {}));
 });
 
@@ -299,8 +344,9 @@ self.addEventListener('fetch', event => {
       }
     }
     try {
-      const response = home ? await fetch(request, {cache: 'no-cache'}) : await fetchArt(request, url);
-      if (cache && (home ? isHtml(response) : response.ok && response.status !== 206)) {
+      const response = home ? await fetch(request, {cache: 'reload'}) : await fetchArt(request, url);
+      if (cache && home) write = saveCurrentPage(cache, response.clone());
+      else if (cache && response.ok && response.status !== 206) {
         write = cache.put(key, response.clone());
       }
       return response;
@@ -314,6 +360,8 @@ self.addEventListener('fetch', event => {
   event.waitUntil(reply.then(() => write).catch(() => {}));
 });
 """.replace(build_marker, build_id).replace('__POKECARD_CDN__', json.dumps(cdn_url))
+sw = sw.replace('__POKECARD_BUNDLE__', json.dumps(bundle_path.as_posix()))
+sw = sw.replace('__POKECARD_INTEGRITY__', json.dumps(integrity))
 Path(REPO, 'sw.js').write_text(sw, encoding='utf-8', newline='\n')
 print('service worker:', 'sw.js', 'cache', 'pokecard-page-' + build_id)
 print('written', OUT, round(os.path.getsize(OUT) / 1048576, 2), 'MB')

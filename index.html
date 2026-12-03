@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="tab-layout">
 <head>
+<meta name="pokecard-build" content="2fb4e3eeb6d4c8c9">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070d">
@@ -169,8 +170,7 @@ h1 .number{background:linear-gradient(100deg,#b98e4c 0%,#f6e6bd 38%,#dcbd84 62%,
 @keyframes orbit{to{transform:rotate(360deg)}}
 .pack-shadow{position:absolute;left:50%;bottom:4%;width:34%;height:16px;transform:translateX(-50%);background:#000;filter:blur(14px);border-radius:50%;opacity:.7;animation:shadow 5.2s ease-in-out infinite}
 #ribbons{position:absolute;left:50%;bottom:0;width:100vw;height:100vh;height:100svh;transform:translateX(-50%);z-index:0;pointer-events:none}
-.pack-wrap{height:min(84%,400px);aspect-ratio:104/150;position:relative;animation:float 5.2s ease-in-out infinite;--tear:0%;--shine:0;--glow:#cfd8ff;--glow2:#ffffff}
-.pack-wrap[data-tier="1"]{--glow:#5aa2ff;--glow2:#d6ebff}.pack-wrap[data-tier="2"]{--glow:#a96cff;--glow2:#f0dcff}.pack-wrap[data-tier="3"]{--glow:#ffb53a;--glow2:#fff2b8}.pack-wrap[data-tier="4"]{--glow:#ff9fd4;--glow2:#fff6c9}
+.pack-wrap{height:min(84%,400px);aspect-ratio:104/150;position:relative;animation:float 5.2s ease-in-out infinite;--tear:0%;--shine:0;--glow:#fff;--glow2:#fff}
 @keyframes float{0%,100%{transform:translateY(6px)}50%{transform:translateY(-8px)}}
 @keyframes shadow{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(.84);opacity:.5}}
 #pack3d{position:absolute;left:-35%;top:-22%;width:170%;height:144%;pointer-events:none;filter:drop-shadow(0 20px 22px #000b)}
@@ -358,8 +358,6 @@ body:before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;back
 #sky,.halo,.orbit{display:none}
 .dim{position:fixed;inset:0;z-index:0;background:#0e0b18;opacity:0;pointer-events:none;transition:opacity .45s ease}
 .N{--glow:#d9bd7c;--glow2:#fff1c9}.R{--glow:#2f7bff;--glow2:#bcd9ff}.SR{--glow:#8b4dff;--glow2:#e2ceff}.SSR{--glow:#ff9f0a;--glow2:#ffe59a}.UR{--glow:#ff3d9a;--glow2:#fff0a8;--rd:#d6338a}
-.pack-wrap{--glow:#f2c56a;--glow2:#fff1c9}
-.pack-wrap[data-tier="1"]{--glow:#2f7bff;--glow2:#bcd9ff}.pack-wrap[data-tier="2"]{--glow:#8b4dff;--glow2:#e2ceff}.pack-wrap[data-tier="3"]{--glow:#ff9f0a;--glow2:#ffe59a}.pack-wrap[data-tier="4"]{--glow:#ff3d9a;--glow2:#fff0a8}
 .wordmark{color:var(--ink)}
 .mark{color:#a7772f;border-color:#a7772f44;background:#fff;box-shadow:0 2px 6px #0000001a}
 .icon-button,.index-button{background:#fff;border-color:#221b2512;color:#3a3140;box-shadow:0 2px 6px #00000018,inset 0 1px 0 #fff}
@@ -374,6 +372,7 @@ h1 .number{background:linear-gradient(100deg,#9a6a22,#d9a94e 40%,#b98432 62%,#8a
 .mouth:after{mix-blend-mode:normal;opacity:.5}
 .counter{color:var(--dim)}.counter strong{color:#8a5a1c}
 .flash{background:radial-gradient(circle at 50% 42%,#fff 0%,var(--glow2,#fff) 18%,var(--glow,#f2c56a) 40%,transparent 72%)}
+.flash.pack-white{--glow:#fff;--glow2:#fff}
 .back{color:#3a3140;background:#fff;border-radius:17px;padding:0 13px 0 9px;box-shadow:0 2px 6px #00000018}
 .favorite[aria-pressed=true]{color:#e0457b;border-color:#e0457b55;background:#fff0f5}
 .binder h2{color:var(--ink)}.binder p{color:var(--dim)}
@@ -489,7 +488,6 @@ dialog::backdrop{background:#1a141f73}
 .SR{--chip:linear-gradient(90deg,#4f2796,#9c6cf0,#4f2796,#9c6cf0,#4f2796)}
 .SSR{--chip:linear-gradient(90deg,#a86c0d,#f6d470,#a86c0d,#f6d470,#a86c0d)}
 .UR{--chip:linear-gradient(90deg,#ff3d7f,#ff9f0a,#f5c400,#18c98f,#2f9bff,#a855f7,#ff3d7f)}
-.pack-wrap{--glow:#c9d3e3;--glow2:#f2f5fa}
 .rarity,.ability-tag b{background:linear-gradient(105deg,transparent 30%,#ffffffb8 46%,#ffffff40 52%,transparent 66%) 0 0/300% 100% no-repeat,var(--chip) 0 0/200% 100%;animation:chip-flow 3.2s linear infinite}
 .rarity.UR,.ability-tag.UR b{background:linear-gradient(105deg,transparent 30%,#ffffffb8 46%,#ffffff40 52%,transparent 66%) 0 0/300% 100% no-repeat,var(--chip) 0 0/200% 100%;animation:chip-flow-ur 2.6s linear infinite}
 @keyframes chip-flow{0%{background-position:120% 0,0 0}100%{background-position:-60% 0,100% 0}}
@@ -1017,7 +1015,16 @@ body:not(.kbd) .pouch:focus-visible{outline:none}
 /* cheap motion: the small packs and the resting big pack move as finished pictures */
 .mini-sway{animation:mini-sway 5s var(--ph,0s) ease-in-out infinite;transform-origin:50% 90%}
 @keyframes mini-sway{0%,100%{transform:rotate(-1.6deg) translateY(0)}50%{transform:rotate(1.6deg) translateY(-2px)}}
+@media (prefers-reduced-motion:no-preference){
+  #marketView .mini-sway{animation-name:market-pack-sway}
+  @keyframes market-pack-sway{
+    0%,100%{transform:perspective(320px) rotateY(-13deg) rotateZ(-1.6deg)}
+    50%{transform:perspective(320px) translateY(-2px) rotateY(13deg) rotateZ(1.6deg)}
+  }
+}
 @media (prefers-reduced-motion:reduce){.mini-sway{animation:none}}
+.game-update{position:fixed;top:max(.5rem,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:25;padding:.55rem .85rem;border:1px solid #ded2bd;border-radius:1rem;background:#fff6dd;color:#432d16;font:600 .8rem system-ui;box-shadow:0 2px 12px #221b2524}
+body:not([data-screen="home"]) .game-update{display:none}
 
 #resultView .card{width:95%;margin-left:auto;margin-right:auto}
 /* Scale the type together so long text can reflow within the fixed card. */
@@ -1307,12 +1314,13 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   <div class="dialog-head"><h2 id="dialogTitle" tabindex="-1"></h2></div>
   <div class="dialog-body" id="dialogBody"></div>
 </dialog>
+<p id="gameUpdate" class="game-update notr" role="status" hidden></p>
 <div id="gameBoot" role="status" style="position:fixed;bottom:4.75rem;left:0;right:0;z-index:12;text-align:center;font:600 .85rem system-ui">
   <span>正在准备宝可梦卡包…</span> <button type="button" hidden>重试</button>
 </div>
 <script>
 (() => {
-  const {path, mirror, integrity} = {"path": "assets/game.58ae3306f4c1e6a1.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-Gy0F57KQlD3gU+IavTqc+bEYytMl1mBwm+7oN2ob7mZhi/+i3Rv0YOa/OnVFSDtN"};
+  const {path, mirror, integrity} = {"path": "assets/game.2fb4e3eeb6d4c8c9.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-jOYBirQvoJNMVL2eJS37Srwb1OsowO35Qvxw4MTreoiCcKOfP2a6sHrYBEg+Z3H9"};
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
 

@@ -17,6 +17,35 @@ const MATCH_FAST = 4000;      // 4 秒内优先同等级（±4）
 const MATCH_WIDE = 9000;      // 9 秒后放宽到 ±12
 const TICK = 500;
 const MAX_ENHANCEMENT = 100;
+const VERSION_URL = new URL(process.env.POKECARD_VERSION_URL || 'https://dttiger.github.io/Pokecard/version.json');
+const VERSION_TTL = 15000;
+const validBuild = build => typeof build === 'string' && /^[a-f0-9]{16}$/.test(build);
+let publishedBuild = null, versionExpires = 0, versionRequest = null;
+
+function checkPublishedBuild(){
+  if (Date.now() < versionExpires) return Promise.resolve(publishedBuild);
+  if (versionRequest) return versionRequest;
+  const url = new URL(VERSION_URL);
+  url.searchParams.set('check', String(Math.floor(Date.now() / VERSION_TTL)));
+  versionRequest = fetch(url, {cache: 'no-store', signal: AbortSignal.timeout(4500)})
+    .then(async response => {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const {build} = await response.json();
+      if (!validBuild(build)) throw new Error('Invalid version response');
+      publishedBuild = build;
+      versionExpires = Date.now() + VERSION_TTL;
+      return build;
+    }).catch(error => {
+      publishedBuild = null;
+      versionExpires = Date.now() + 3000;
+      console.warn('[version]', error.message);
+      return null;
+    }).finally(() => { versionRequest = null; });
+  return versionRequest;
+}
+function requireUpdate(client){
+  client.send({t: 'error', code: 'update-required', msg: '请更新游戏后再匹配'});
+}
 
 /* ---------------- 极简 WebSocket（RFC6455 子集：文本帧） ---------------- */
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -116,7 +145,7 @@ function saveBoard(){
     catch (e){ console.log('[board] 写盘失败', e.message); }
   }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],enhancements:Record<string,number>|null,since:number}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],enhancements:Record<string,number>|null,since:number,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -155,6 +184,12 @@ function broadcast(obj){
 
 function tryMatch(){
   const now = Date.now();
+  if (!publishedBuild || now >= versionExpires) return;
+  queue = queue.filter(item => {
+    if (item.build === publishedBuild) return true;
+    requireUpdate(item.client);
+    return false;
+  });
   for (let i = 0; i < queue.length; i++){
     for (let j = i + 1; j < queue.length; j++){
       const a = queue[i], b = queue[j];
@@ -212,12 +247,25 @@ server.on('upgrade', (req, socket) => {
   const client = attachSocket(socket);
   clients.add(client);
   let joined = null;
+  let joinRequest = 0;
 
   client.onclose = () => {
+    joinRequest++;
     clients.delete(client);
     if (joined) queue = queue.filter(x => x !== joined);
   };
-  client.onmessage = msg => {
+  client.onmessage = async msg => {
+    if (msg.t === 'join' || msg.t === 'report' || msg.t === 'result'){
+      const request = msg.t === 'join' ? ++joinRequest : joinRequest;
+      if (!validBuild(msg.build)){ requireUpdate(client); return; }
+      const build = await checkPublishedBuild();
+      if (!client.alive || (msg.t === 'join' && request !== joinRequest)) return;
+      if (!build){
+        client.send({t: 'error', code: 'version-unavailable', msg: '暂时无法确认游戏版本'});
+        return;
+      }
+      if (msg.build !== build){ requireUpdate(client); return; }
+    }
     if (msg.t === 'hello'){
       const id = String(msg.id || '').slice(0, 32) || 'anon' + roomSeq;
       const rec = {
@@ -238,7 +286,7 @@ server.on('upgrade', (req, socket) => {
       if (!lineup.length){ client.send({t: 'error', msg: '阵容为空'}); return; }
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, enhancements: safeEnhancements(msg.enhancements, lineup), since: Date.now()
+        lineup, enhancements: safeEnhancements(msg.enhancements, lineup), since: Date.now(), build: msg.build
       };
       if (joined) queue = queue.filter(x => x !== joined);
       joined = me;
@@ -246,6 +294,7 @@ server.on('upgrade', (req, socket) => {
       client.send({t: 'waiting', count: queue.length});
       tryMatch();
     } else if (msg.t === 'leave'){
+      joinRequest++;
       if (joined){ queue = queue.filter(x => x !== joined); joined = null; }
     } else if (msg.t === 'report'){
       const id = String(msg.id || (client.player && client.player.id) || '').slice(0, 32);
@@ -258,6 +307,7 @@ server.on('upgrade', (req, socket) => {
         if (joined && joined.id === id) joined.points = rec.points;
         saveBoard();
         broadcast({t: 'board', list: boardList()});
+        client.send({t: 'reported'});
       }
     } else if (msg.t === 'result'){
       if (joined && players.has(joined.id)){
@@ -274,6 +324,7 @@ server.on('upgrade', (req, socket) => {
 
 let lastCount = -1;
 setInterval(() => {
+  if (queue.length && Date.now() >= versionExpires) checkPublishedBuild().then(tryMatch);
   tryMatch();
   if (queue.length && queue.length !== lastCount){
     lastCount = queue.length;

@@ -5,6 +5,7 @@
 (function(){
  try{
   const P = window.__POKE_PATCH__ || {};
+  const APP_BUILD = '__POKECARD_BUILD_ID__';
   const MON = P.mon || [];
   const VERS = P.vers || [];
   const ROSTER = P.roster || {};
@@ -905,12 +906,12 @@
     scheduleCardIdle();
   };
 
-  /* ---------- 移动端：市场/托盘小包用静态图，省掉一套 WebGL ----------
+  /* ---------- 移动端：托盘保留静态小包，市场使用共享 WebGL ----------
      注意：画布节点必须保留。底栏切包、宝箱飞包都会用 canvas 取位置，
      早先直接 replaceWith(img) 会让运行中新增的卡包「点不动」（找不到 canvas 抛错）。 */
   const _mountMini = mountMiniPack;
   mountMiniPack = function(canvas, key, phase, roll){
-    if (!mobileRender) return _mountMini(canvas, key, phase, roll);
+    if (!mobileRender || canvas.closest('#marketView')) return _mountMini(canvas, key, phase, roll);
     try {
       const src = packThumb(key);
       if (!src) return _mountMini(canvas, key, phase, roll);
@@ -997,31 +998,26 @@
     } catch (e){}
   })();
 
-  /* ---------- 批量开包：自动翻卡 ----------
-     一次开多包时自动点「下一张」；卡面入场动画压到 0.34s，
-     普通卡停 0.4 秒、SSR / UR 停 1.4 秒（也可以自己点提前过），最后一张翻完就停。 */
+  /* ---------- 批量开包：普通档位直接显示，SSR / UR 等完整揭晓 ---------- */
   const AUTO_FLIP_GAP = 320;          // 普通卡停留
   const AUTO_FLIP_RARE_PAUSE = 3000;  // 下一张是 SSR / UR 时，先停这么久留出手动点击的机会
-  const AUTO_REVEAL_CAP = 520;        // 普通卡最多等这么久的揭示动画（SSR / UR 原速播完，不截断）
-  let autoFlipOn = false, autoFlipDue = 0, autoFlipSeen = false, autoCardAt = 0;
+  let autoFlipOn = false, autoFlipDue = 0, autoFlipSeen = false;
   function autoFlipStop(){
     autoFlipOn = false; autoFlipDue = 0; autoFlipSeen = false;
-    try { document.body.classList.remove('auto-flip'); } catch (e){}
   }
   const _finishPack = finishPack;
   finishPack = function(batch){
     const ok = _finishPack(batch);
     if (ok){
       autoFlipOn = !!(batch && ((batch.count ?? 0) > 1 || (batch.packs?.length ?? 0) > 1));
-      autoFlipDue = 0; autoFlipSeen = false; autoCardAt = performance.now();
-      try { document.body.classList.toggle('auto-flip', autoFlipOn); } catch (e){}
+      autoFlipDue = 0; autoFlipSeen = false;
     }
     return ok;
   };
   const _renderPersonAuto = renderPerson;
-  renderPerson = function(){
-    autoCardAt = performance.now();
-    return _renderPersonAuto.apply(this, arguments);
+  renderPerson = function(p, source, animate){
+    const showImmediately = autoFlipOn && source === 'home' && p.tier <= 2;
+    return _renderPersonAuto(p, source, animate && !showImmediately);
   };
   function autoFlipTick(){
     if (!autoFlipOn) return;
@@ -1037,22 +1033,15 @@
     // 队列空 = 已经是最后一张，把「下一包」留给玩家自己按
     if (!revealQueue.length){ autoFlipStop(); return; }
     const tier = viewed ? (viewed.tier || 0) : 0;
-    const nextTier = revealQueue.length ? (revealQueue[0].tier || 0) : -1;
+    const nextTier = revealQueue[0].tier || 0;
     const now = performance.now();
-    // 当前是 SSR / UR：原版动画一秒不剪，等它自己播完（按钮恢复可点）再继续
-    if (ctaRow.classList.contains('waiting')){
-      if (tier >= 3 || card.classList.contains('hold')) return;
-      // 普通卡：最多等 0.52 秒就放行，保持快速连翻
-      if (now - autoCardAt < AUTO_REVEAL_CAP) return;
-      ctaRow.classList.remove('waiting');
-    }
     if (!canAdvanceResult()){ autoFlipDue = 0; return; }
     if (!autoFlipDue){
       // 下一张是 SSR / UR：先停 3 秒，这段时间随时可以自己点；没点就继续自动翻
       autoFlipDue = now + (nextTier >= 3 ? AUTO_FLIP_RARE_PAUSE : AUTO_FLIP_GAP);
       return;
     }
-    if (now >= autoFlipDue){ autoFlipDue = 0; advanceResult(); }
+    if (now >= autoFlipDue){ autoFlipDue = 0; advanceResult(-1, tier >= 3); }
   }
   try { setInterval(autoFlipTick, 160); } catch (e){}
   ['pointerdown', 'keydown'].forEach(type => window.addEventListener(type, () => {
@@ -1237,9 +1226,6 @@
       .po-gift.done .pg-dot{display:none}
       .po-gift.pop{animation:pg-pop .5s ease}
       /* 批量自动翻卡时，卡面入场动画压到 0.34s，跟着自动节奏走 */
-      body.auto-flip .card.reveal-0 .card-body,
-      body.auto-flip .card.reveal-1 .card-body,
-      body.auto-flip .card.reveal-2 .card-body{animation-duration:.34s!important}
       /* SSR / UR 的入场与庆祝动画保持原速，不做加速 */
       @keyframes pg-pop{0%{transform:scale(1)}38%{transform:scale(1.14)}100%{transform:scale(1)}}
     `;
@@ -1288,14 +1274,33 @@
     document.head.appendChild(st);
   } catch (e){}
 
-  // 首次打开后从浏览器的 HTTP 缓存保存当前页面。更新由浏览器接管。
+  // 更新程序校验完新资源后统一切换标签页。
   if (window.isSecureContext && 'serviceWorker' in navigator) {
     const worker = navigator.serviceWorker;
     const firstVisit = !worker.controller;
-    worker.register('sw.js', {updateViaCache: 'none'}).then(async () => {
-      if (!firstVisit) return;
-      const {active} = await worker.ready;
-      active?.postMessage({type: 'cache-open-page', build: '__POKECARD_BUILD_ID__'});
+    worker.register('sw.js', {updateViaCache: 'none'}).then(registration => {
+      const notice = byId('gameUpdate');
+      let lastCheck = Date.now();
+      const checkForUpdate = () => {
+        if (document.hidden || !navigator.onLine || Date.now() - lastCheck < 30000) return;
+        lastCheck = Date.now();
+        registration.update().catch(() => {});
+      };
+      const watchInstall = () => {
+        const installing = registration.installing;
+        if (!installing || !worker.controller) return;
+        notice.textContent = LANG === 'en' ? 'Updating game…' : LANG === 'zh-Hant' ? '正在更新遊戲…' : '正在更新游戏…';
+        notice.hidden = false;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'redundant') notice.hidden = true;
+        });
+      };
+      registration.addEventListener('updatefound', watchInstall);
+      watchInstall();
+      document.addEventListener('visibilitychange', checkForUpdate);
+      window.addEventListener('online', () => { lastCheck = 0; checkForUpdate(); });
+      setInterval(checkForUpdate, 5 * 60 * 1000);
+      if (firstVisit) worker.ready.then(({active}) => active?.postMessage({type: 'cache-open-page', build: APP_BUILD}));
     }).catch(() => {});
   }
 
