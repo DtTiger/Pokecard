@@ -8210,6 +8210,25 @@ const renderDpr=()=>Math.min(devicePixelRatio||1,mobileRender?1.25:2,Math.sqrt((
 function cachePut(map,key,value,limit,dispose){if(map.has(key))map.delete(key);map.set(key,value);while(map.size>limit){const k=map.keys().next().value;const old=map.get(k);map.delete(k);if(dispose)dispose(old);}return value;}
 function cacheGet(map,key){if(!map.has(key))return undefined;const v=map.get(key);map.delete(key);map.set(key,v);return v;}
 const pack3d={packKey:'base:1',ok:false,gl:null,face:0,spin:1,fly:0,flyStart:0,glow:[.5,.55,.8],last:0,raf:0,count:0};
+let pack3dScheduled=false,pack3dStarted=false;
+function schedulePack3d(){
+  if(pack3dScheduled||pack3dStarted||screen!=='home'||document.hidden)return;
+  pack3dScheduled=true;
+  requestAnimationFrame(()=>setTimeout(()=>{
+    const prepare=()=>{
+      pack3dScheduled=false;
+      if(screen!=='home'||document.hidden)return;
+      if(opening||swapping||grip||progress>0||dialog.open||chestBusy){
+        schedulePack3d();
+        return;
+      }
+      pack3dStarted=true;
+      if(initPack3d()){hidePackFallback();wakePack();}
+    };
+    if(window.requestIdleCallback)window.requestIdleCallback(prepare);
+    else setTimeout(prepare,0);
+  },650));
+}
 function initPack3d(){
   const canvas=byId('pack3d');
   try{
@@ -11656,7 +11675,7 @@ function show(target){
   for(const key of Object.keys(views))views[key].hidden=key!==target;
   updateSharedDock(target);
   if(target!==previous){window.scrollTo(0,0);mainViewport.scrollTop=tabScroll[target]??0;}
-  if(target==='home')wakePack();
+  if(target==='home'){wakePack();schedulePack3d();}
   kickMini();
 }
 function updateSound(){
@@ -12613,14 +12632,12 @@ dialog.addEventListener('click',event=>{const tag=event.target.closest('#dialogB
 dialog.addEventListener('cancel',event=>{if(dialogBack){event.preventDefault();const back=dialogBack;dialogBack=null;back();}});
 dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});});
 
-if(!initPack3d())showPackFallback();
-document.fonts?.load('750 16px system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif','1000亿分之一').then(()=>{paintPackTextures();wakePack();}).catch(()=>{});
 document.documentElement.style.setProperty('--paper-tex',`url(${paperTexture(1)})`);
 document.documentElement.style.setProperty('--desk-tex',`url(${paperTexture(.55)})`);
 sizeFx();fx.hidden=true;
 addEventListener('resize',()=>{sizeFx();wakePack();});
 stage.addEventListener('pointerdown',wakePack,{capture:true});stage.addEventListener('pointerenter',wakePack);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wakePack();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wakePack();schedulePack3d();}});
 packWrap.classList.toggle('has-interacted',save.guideSeen);
 setTear(progress);updateSound();counters();
 
@@ -14868,22 +14885,16 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     document.head.appendChild(st);
   } catch (e){}
 
-  /* ---------- 离线缓存：首页 + 卡图存本地，第二次打开秒开 ---------- */
-  try {
-    if (location.protocol.indexOf('http') === 0 && 'serviceWorker' in navigator){
-      navigator.serviceWorker.register('sw.js').then(reg => {
-        // 新版本装好后，如果已有旧页面在跑，静默刷新一次拿新内容（只刷一次，避免循环）
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          try {
-            if (sessionStorage.getItem('pk-sw-reloaded') === '1') return;
-            sessionStorage.setItem('pk-sw-reloaded', '1');
-            location.reload();
-          } catch (e){}
-        });
-        if (reg.waiting) reg.waiting.postMessage('skip');
-      }).catch(() => {});
-    }
-  } catch (e){}
+  // 首次打开后从浏览器的 HTTP 缓存保存当前页面。更新由浏览器接管。
+  if (window.isSecureContext && 'serviceWorker' in navigator) {
+    const worker = navigator.serviceWorker;
+    const firstVisit = !worker.controller;
+    worker.register('sw.js', {updateViaCache: 'none'}).then(async () => {
+      if (!firstVisit) return;
+      const {active} = await worker.ready;
+      active?.postMessage({type: 'cache-open-page', build: '624bf630'});
+    }).catch(() => {});
+  }
 
   /* ================= 宝可梦扩展：阵型 / 排行榜 / 实时匹配对战 =================
    依赖外层作用域：save、levelShown、VERS、MON
@@ -16275,6 +16286,8 @@ updateSharedDock(screen);
 setLang(detectLang(),false);paintLangButton();
 fitTitle();
 fitDock();
+showPackFallback();
+schedulePack3d();
 window.requestIdleCallback?.(prepareCardBackArt);
 
 })();

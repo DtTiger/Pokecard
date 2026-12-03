@@ -1,49 +1,84 @@
 /* Pokecard 离线缓存 —— 由 assemble.py 生成，请勿手改 */
-const CACHE = 'pokecard-a1c0369e';
-const CORE = ['./', './index.html'];
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {})
-    .then(() => self.skipWaiting()));
+const BUILD = '624bf630';
+const PAGE_PREFIX = 'pokecard-page-';
+const PAGE_CACHE = PAGE_PREFIX + BUILD;
+const ART_CACHE = 'pokecard-assets-v2';
+const PAGE = new URL(self.registration.scope);
+const INDEX = new URL('index.html', PAGE);
+const ART = new URL('art/', PAGE);
+const isLegacy = name => /^pokecard-[a-f0-9]{8}$/.test(name);
+const isHome = url => url.origin === PAGE.origin &&
+  (url.pathname === PAGE.pathname || url.pathname === INDEX.pathname);
+const isHtml = response => response.ok &&
+  response.headers.get('content-type')?.includes('text/html');
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    await caches.open(PAGE_CACHE);
+    const keys = await caches.keys();
+    const oldPages = keys.filter(name => name.startsWith(PAGE_PREFIX) && name !== PAGE_CACHE);
+    await Promise.all(oldPages.slice(0, -1).map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
-self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+
+self.addEventListener('message', event => {
+  const data = event.data;
+  if (data?.type !== 'cache-open-page' || data.build !== BUILD || !event.source?.url) return;
+  const url = new URL(event.source.url);
+  if (!isHome(url)) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(PAGE_CACHE);
+    if (await cache.match(PAGE.href)) return;
+    const response = await fetch(url, {mode: 'same-origin', cache: 'only-if-cached'});
+    if (isHtml(response)) await cache.put(PAGE.href, response);
+  })().catch(() => {}));
 });
-self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
-  if (req.mode === 'navigate') {
-    // 页面：直接给本地副本；半小时内不重复拉整页，过期了再在后台悄悄更新
-    e.respondWith((async () => {
-      const cached = await caches.match('./index.html');
-      if (!cached) {
-        const res = await fetch(req);
-        if (res && res.ok) caches.open(CACHE).then(c => c.put('./index.html', res.clone()));
-        return res;
-      }
-      const stamp = await caches.match('./__stamp');
-      const last = stamp ? Number(await stamp.text()) : 0;
-      if (Date.now() - last > 30 * 60 * 1000) {
-        caches.open(CACHE).then(async c => {
-          await c.put('./__stamp', new Response(String(Date.now())));
-          const res = await fetch(req).catch(() => null);
-          if (res && res.ok) await c.put('./index.html', res.clone());
-        });
-      }
-      return cached;
-    })());
-    return;
+
+async function previousCacheMatch(request, home) {
+  const keys = await caches.keys();
+  for (const name of keys.reverse()) {
+    const previousPage = home && name.startsWith(PAGE_PREFIX) && name !== PAGE_CACHE;
+    if (!previousPage && !isLegacy(name)) continue;
+    const key = home ? (previousPage ? PAGE.href : INDEX.href) : request;
+    const hit = await caches.match(key, {cacheName: name});
+    if (hit) return hit;
   }
-  // 卡图 / 脚本：缓存优先，拿到的新的就存下来
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-    if (res && res.ok && (res.type === 'basic' || res.type === 'default')) {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(req, copy));
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const home = request.mode === 'navigate' && isHome(url);
+  const art = url.origin === ART.origin && url.pathname.startsWith(ART.pathname);
+  if (!home && !art) return;
+
+  const key = home ? PAGE.href : request;
+  let write;
+  const reply = (async () => {
+    const cache = await caches.open(home ? PAGE_CACHE : ART_CACHE).catch(() => null);
+    const hit = await cache?.match(key).catch(() => null);
+    if (hit) return hit;
+    if (!home) {
+      const previous = await previousCacheMatch(request, false).catch(() => null);
+      if (previous) {
+        if (cache) write = cache.put(key, previous.clone());
+        return previous;
+      }
     }
-    return res;
-  })));
+    try {
+      const response = home ? await fetch(request, {cache: 'no-cache'}) : await fetch(request);
+      if (cache && (home ? isHtml(response) : response.ok && response.status !== 206)) {
+        write = cache.put(key, response.clone());
+      }
+      return response;
+    } catch (error) {
+      const previous = home && await previousCacheMatch(request, true).catch(() => null);
+      if (previous) return previous;
+      throw error;
+    }
+  })();
+  event.respondWith(reply);
+  event.waitUntil(reply.then(() => write).catch(() => {}));
 });

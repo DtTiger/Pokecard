@@ -1282,22 +1282,16 @@
     document.head.appendChild(st);
   } catch (e){}
 
-  /* ---------- 离线缓存：首页 + 卡图存本地，第二次打开秒开 ---------- */
-  try {
-    if (location.protocol.indexOf('http') === 0 && 'serviceWorker' in navigator){
-      navigator.serviceWorker.register('sw.js').then(reg => {
-        // 新版本装好后，如果已有旧页面在跑，静默刷新一次拿新内容（只刷一次，避免循环）
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          try {
-            if (sessionStorage.getItem('pk-sw-reloaded') === '1') return;
-            sessionStorage.setItem('pk-sw-reloaded', '1');
-            location.reload();
-          } catch (e){}
-        });
-        if (reg.waiting) reg.waiting.postMessage('skip');
-      }).catch(() => {});
-    }
-  } catch (e){}
+  // 首次打开后从浏览器的 HTTP 缓存保存当前页面。更新由浏览器接管。
+  if (window.isSecureContext && 'serviceWorker' in navigator) {
+    const worker = navigator.serviceWorker;
+    const firstVisit = !worker.controller;
+    worker.register('sw.js', {updateViaCache: 'none'}).then(async () => {
+      if (!firstVisit) return;
+      const {active} = await worker.ready;
+      active?.postMessage({type: 'cache-open-page', build: '__POKECARD_BUILD_ID__'});
+    }).catch(() => {});
+  }
 
   /*__BATTLE_UI__*/
 
