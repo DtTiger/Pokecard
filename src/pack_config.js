@@ -25,7 +25,7 @@ const PACK_CONF = {
   moon:    {name:'月亮球', ball:'moon',    type:'dark'},
   heavy:   {name:'沉重球', ball:'heavy',   type:'steel'},
   love:    {name:'甜蜜球', ball:'love',    type:'fairy'},
-  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,35,30,22,13], labels:['技能','道具']}
+  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,50,30,15,5], labels:['道具']}
 };
 
 // 18 种属性球

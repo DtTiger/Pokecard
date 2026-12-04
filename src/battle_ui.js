@@ -12,8 +12,7 @@
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 7;
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
-  /* 上阵限制：三只宝可梦的种族值总和不超过 1500（不再限制 UR 只数） */
-  const TEAM_BST_LIMIT = 1500;
+  const TEAM_BST_LIMIT = 1800;
   const BST_HINT = `阵容种族值总和不能超过 ${TEAM_BST_LIMIT}`;
   /* 对战结算：50% 概率额外掉 1 个特殊卡包（属性球 / 究极球，不含大师球） */
   const SPECIAL_RATE = .5;
@@ -30,7 +29,7 @@
   const MATCH_START_DELAY = 2000;
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
-  const T_LUNGE = 300, T_GAP = 240;
+  const T_LUNGE = 350, T_GAP = 290;
   const PROTECTION_LEVEL_CUTOFF = 50;
   const LEVEL_GAP_LIMIT = 50;
   const PROTECTION_SCALE = 1000;
@@ -182,12 +181,27 @@
       ? `if(!this.dataset.specialFallback){this.dataset.specialFallback=1;if(!this.src.endsWith('/${specialArt(c)}')){this.src='${specialArt(c)}';return;}}this.onerror=null;this.src='${defaultArt(c)}'`
       : `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
-  function cardOf(key, level, skillKey = '', itemKey = ''){
+  function cardOf(key, level, skillKey = '', itemKey = '', evolutionKey){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
     const m = S.info(key, level);
     if (!m || Number(m.id) !== keyId(key) || !Array.isArray(m.stats) || !Array.isArray(m.types)) return null;
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
-    return {...m, key, skillKey: isMoveKey(skillKey) ? skillKey : '', itemKey: isItemKey(itemKey) ? itemKey : '', skill, item};
+    let evolution = null;
+    if (item?.effectType === 'battleEvolution' && !m.isDiamond){
+      const eligible = form => form?.isDiamond && form.baseId === m.id && ['mega','gmax'].includes(form.formType);
+      const candidates = evolutionKey === undefined
+        ? save.keys.filter(k => {
+          const form = S.SPECIAL_BY_ID.get(keyId(k));
+          return form?.baseId === m.id && ['mega','gmax'].includes(form.formType);
+        }).sort((a,b) => S.SPECIAL_BY_ID.get(keyId(b)).bst - S.SPECIAL_BY_ID.get(keyId(a)).bst || keyId(a)-keyId(b) || a.localeCompare(b))
+        : [evolutionKey];
+      const formKey = candidates[0];
+      if (formKey && isMonKey(formKey)){
+        const form = S.info(formKey, m.enhancement);
+        if (eligible(form)) evolution = {...form, key:formKey};
+      }
+    }
+    return {...m, key, skillKey: isMoveKey(skillKey) ? skillKey : '', itemKey: isItemKey(itemKey) ? itemKey : '', skill, item, evolution};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
@@ -784,6 +798,7 @@
     ['default', '默认（开包顺序）'],
     ['bst-desc', '种族值 高→低'], ['bst-asc', '种族值 低→高'],
     ['atk-desc', '攻击/特攻 高→低'], ['atk-asc', '攻击/特攻 低→高'],
+    ['enhance-desc', '强化等级 高→低'], ['enhance-asc', '强化等级 低→高'],
     ['id-desc', '编号 大→小'], ['id-asc', '编号 小→大']
   ];
   let pickerSort = 'default';
@@ -867,7 +882,8 @@
       pickerSort = sort.value;
       try { localStorage.setItem('poke-picker-sort', pickerSort); } catch (e){}
     });
-    const sortFields = {bst: c => c.bst, atk: atkOf, id: c => c.id};
+    const dex = c => c.baseId ?? c.id;
+    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement || 0};
     wirePicker(term => {
       const shown = cards.filter(c => matchesName(c, term)
         && (!kind.value || kind.value === c.formType || kind.value === (isDiamond(c) ? 'diamond' : 'regular'))
@@ -876,7 +892,7 @@
         && (!type.value || c.types.includes(type.value)));
       const [field, direction] = pickerSort.split('-');
       const val = sortFields[field];
-      if (val) shown.sort((a, b) => (val(a) - val(b)) * (direction === 'asc' ? 1 : -1) || a.id - b.id || a.bst - b.bst);
+      if (val) shown.sort((a, b) => (val(a) - val(b)) * (direction === 'asc' ? 1 : -1) || dex(a) - dex(b) || a.key.localeCompare(b.key));
       return shown;
     }, c => {
       const used = pvp.lineup.includes(c.key) && c.key !== cur;
@@ -885,7 +901,7 @@
       return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used || over ? ' disabled' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
-          <span class="po-row"><span class="name">${nameplate(c, `No.${String(c.id).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
+          <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
           <span class="po-row">${combatStats(c)}${isDiamond(c) ? '<span class="po-tag">钻石</span>' : ''}
             ${c.types.map(typeTag).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
@@ -1041,7 +1057,7 @@
     const equip = pool => pool.length && Math.random() < 0.2
       ? pool.splice(Math.floor(Math.random() * pool.length), 1)[0].key : '';
     const bots = picks.length === TEAM_SIZE ? picks : fallbackMons;
-    const mons = bots.map(c => cardOf(c.key, 0, equip(skills), equip(items)) || c);
+    const mons = bots.map(c => cardOf(c.key, 0, equip(skills), equip(items), '') || c);
     const seed = Math.floor(Math.random() * 4294967296);
     return {id: '', name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)], level, mons, points: 0, bot: true, seed};
   }
@@ -1075,8 +1091,8 @@
 
     socket.onopen = () => {
       send({t: 'hello', id: pvp.id, name: nameOf(), level: payload.level, points: pvp.points});
-      const {lineup, enhancements, skills, items} = payload;
-      send({t: 'join', build: APP_BUILD, lineup, enhancements, skills, items});
+      const {lineup, enhancements, skills, items, evolutions} = payload;
+      send({t: 'join', build: APP_BUILD, lineup, enhancements, skills, items, evolutions});
       cb.onStatus('已连接服务器，正在排队…');
     };
     socket.onmessage = ev => {
@@ -1087,10 +1103,13 @@
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
         const foe = m.foe || {};
+        if (!Array.isArray(foe.evolutions) || foe.evolutions.length !== TEAM_SIZE){
+          return finish(cb.fail, Object.assign(new Error('对战服务需要更新'), {code:'relay-outdated'}));
+        }
         const relaysEnhancements = !!foe.enhancements && typeof foe.enhancements === 'object' && !Array.isArray(foe.enhancements);
-        const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items);
+        const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items), evolutions = slotKeys(foe.evolutions);
         const mons = lineup.map((key, i) =>
-          cardOf(key, enhancementLevel(foe.enhancements?.[key]), skills[i], items[i])).filter(Boolean);
+          cardOf(key, enhancementLevel(foe.enhancements?.[key]), skills[i], items[i], evolutions[i])).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         const id = String(foe.id || '');
         const firstSide = m.firstSide === 'me' || m.firstSide === 'foe' ? m.firstSide : id < pvp.id ? 'foe' : 'me';
@@ -1150,11 +1169,12 @@
     return healed;
   };
 
+  const evolvedCard = c => c.evolution ? {...c, ...c.evolution} : c;
   function combatTeam(mons, level, side){
-    const max = hpFor(level, mons);
+    const max = hpFor(level, mons.map(evolvedCard));
     const units = mons.map((c, i) => {
       const item = c.item || itemInfo(c.itemKey);
-      const unit = {c, i, side, item, skill: c.skill || moveInfo(c.skillKey), weakness: false,
+      const unit = {c: evolvedCard(c), i, side, item, skill: c.skill || moveInfo(c.skillKey), weakness: false,
                     boost: null, repeat: 0, lastMove: '', guardedOnce: false};
       if (effectOf(unit) === 'paradoxAbilityBoost'){
         let index = 1;
@@ -1168,7 +1188,7 @@
     return {max, hp: max, units, screen};
   }
 
-  function combatStat(unit, index, items){
+  function combatStat(unit, index, items, round){
     let value = unit.c.stats[index];
     const add = (item, factor, text, kind) => {
       value *= factor;
@@ -1179,6 +1199,19 @@
     }
     if (unit.weakness && (index === 1 || index === 3)) value *= 1.5;
     const effect = effectOf(unit);
+    const openingStat = {firstAttack:1,firstSpecial:3,firstDefense:2,firstSpecialDefense:4,firstSpeed:5};
+    if (round === 1 && openingStat[effect] === index) add(unit.item,itemValue(unit.item,1),`${STAT_CN[index]} 首轮提高`,index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
+    if ((index === 1 && (effect === 'attackMultiplier' || effect === 'lifeOrb')) || (index === 3 && effect === 'specialAttackMultiplier') ||
+        ((index === 1 || index === 3) && effect === 'lastAttackBoost')){
+      add(unit.item,itemValue(unit.item,1),`${STAT_CN[index]} 提高`,'boost');
+    }
+    if (effect === 'roundAttackGrowth' && round>1 && (index===1 || index===3)){
+      add(unit.item,1+(round-1)*itemValue(unit.item,.05),`${STAT_CN[index]} 累计提高 ${(round-1)*5}%`,'boost');
+    }
+    if (effect === 'slowDefenseBoost'){
+      if (index===2 || index===4) add(unit.item,itemValue(unit.item,1.4),`${STAT_CN[index]} 提高40%`,'guard');
+      if (index===5) add(unit.item,.8,'速度降低20%','order');
+    }
     if ((index === 1 && effect === 'choiceAttackMultiplier') || (index === 3 && effect === 'choiceSpAttackMultiplier')){
       const factor = itemValue(unit.item, 1.5);
       add(unit.item, factor, `${STAT_CN[index]} ×${factor}`, 'boost');
@@ -1194,10 +1227,10 @@
     return value;
   }
 
-  function actionOrder(units, firstSide, random){
+  function actionOrder(units, firstSide, random, round){
     return units.map(unit => {
       const items = [];
-      const speed = combatStat(unit, 5, items);
+      const speed = combatStat(unit, 5, items, round);
       const effect = effectOf(unit);
       let precedence = 0;
       if (effect === 'actFirstChance' && random() < itemValue(unit.item, 0.2)){
@@ -1208,8 +1241,10 @@
         items.push(trigger(unit, unit.item, '同先制度内最后行动', 'order'));
       }
       unit.acted = unit.flinched = false;
-      return {unit, items, speed, precedence, priority: Number(unit.skill?.priority) || 0, tie: hashStr(String(unit.c.key ?? unit.c.id ?? ''))};
-    }).sort((a, b) => b.priority - a.priority || b.precedence - a.precedence || b.speed - a.speed
+      const last = effect === 'lastAttackBoost';
+      if (last) items.push(trigger(unit,unit.item,'最后行动','order'));
+      return {unit, items, speed, precedence, last, priority: Number(unit.skill?.priority) || 0, tie: hashStr(String(unit.c.key ?? unit.c.id ?? ''))};
+    }).sort((a, b) => Number(a.last)-Number(b.last) || b.priority - a.priority || b.precedence - a.precedence || b.speed - a.speed
       || a.tie - b.tie || Number(b.unit.side === firstSide) - Number(a.unit.side === firstSide) || a.unit.i - b.unit.i);
   }
 
@@ -1226,7 +1261,9 @@
   }
 
   function halfHpBerry(unit, team, items){
-    if (effectOf(unit) !== 'healAtHalfHp' || !team.hp || team.hp * 2 > team.max) return 0;
+    const effect=effectOf(unit);
+    const threshold=effect==='healAtFortyHp' ? .4 : effect==='healAtHalfHp' ? .5 : 0;
+    if (!team.hp || team.hp > team.max*threshold) return 0;
     const item = unit.item;
     unit.item = null;
     const amount = healTeam(team, fractionOf(team.max, itemValue(item, 0.25)));
@@ -1255,11 +1292,12 @@
     const ev = {
       round, side: a.side, i: a.i, di: d.i, atkName: a.c.name, defName: d.c.name, atkType, moveName,
       physical, atk: a.c.stats[physical ? 1 : 3], def: d.c.stats[physical ? 2 : 4], mult, stab, crit: false,
-      miss: false, flinched: a.flinched, defReduction: 0, protection, guarded: false, shieldType: '',
+      miss: false, flinched: a.flinched, evolving: round===1 && !!a.c.evolution, defReduction: 0, protection, guarded: false, shieldType: '',
       itemTriggers, recoilDmg: 0, healDmg: 0, reflectDmg: 0, targetHealDmg: 0, dmg: 0
     };
     const record = (unit, text, kind, item = unit.item) => itemTriggers.push(trigger(unit, item, text, kind));
     const result = () => ({...ev, ...health(a.side === 'me' ? {me: attacker, foe: defender} : {me: defender, foe: attacker})});
+    if (ev.evolving){record(a,'完成进化，首轮不攻击','boost');return result();}
     if (a.flinched) return result();
 
     const attackEffect = effectOf(a), defendEffect = effectOf(d);
@@ -1279,8 +1317,8 @@
       return result();
     }
 
-    ev.atk = combatStat(a, physical ? 1 : 3, itemTriggers);
-    ev.def = combatStat(d, physical ? 2 : 4, itemTriggers);
+    ev.atk = combatStat(a, physical ? 1 : 3, itemTriggers, round);
+    ev.def = combatStat(d, physical ? 2 : 4, itemTriggers, round);
     const defenseBase = DEFENSE_CURVE + effectiveDefense(ev.def);
     const defenseFactor = DEFENSE_CURVE / defenseBase;
     const powerFactor = a.skill ? 0.5 + (Number(a.skill.power) || 80) / 160 : 1;
@@ -1298,7 +1336,6 @@
       case 'repeatMoveDamageStep':
         if (a.repeat) amplify(Math.min(2, Number((1 + a.repeat * itemValue(a.item, 0.2)).toFixed(4))));
         break;
-      case 'lifeOrb': amplify(itemValue(a.item, 1.3)); break;
       case 'multiHitMinimum': amplify(1.15); break;
       case 'criticalStage': {
         const stage = Math.max(0, Math.min(3, Math.floor(itemValue(a.item, 1))));
@@ -1319,6 +1356,10 @@
       record(unit, text, 'guard');
     };
     if (defender.screen && round <= 5) mitigate(defender.screen, 0.88, '全队减伤 12%');
+    if (defendEffect==='firstSuperEffectiveGuard' && mult>1 && !d.guardedOnce){
+      mitigate(d,itemValue(d.item,.5),'首次效果绝佳伤害减半');
+      d.guardedOnce=true;
+    }
     if (defendEffect === 'typeResistMultiplier' && d.item.effectTypeFilter === atkType && (mult > 1 || atkType === 'normal')){
       mitigate(d, itemValue(d.item, 0.5), '减半该属性伤害');
       d.item = null;
@@ -1360,7 +1401,7 @@
       const recoil = Number(a.skill?.recoil) || 0;
       if (recoil > 0) ev.recoilDmg = damageTeam(attacker, fractionOf(ev.dmg, recoil / 100));
       if (attackEffect === 'lifeOrb'){
-        const lost = damageTeam(attacker, fractionOf(attacker.max, 0.1));
+        const lost = damageTeam(attacker, fractionOf(attacker.max, 0.05));
         ev.recoilDmg += lost;
         if (lost) record(a, `损失 ${lost} HP`, 'recoil');
       }
@@ -1372,6 +1413,10 @@
       if (physical && defendEffect === 'contactDamageFraction'){
         ev.reflectDmg = damageTeam(attacker, fractionOf(attacker.max, itemValue(d.item, 1 / 6)));
         if (ev.reflectDmg) record(d, `反伤 ${ev.reflectDmg} HP`, 'reflect');
+      }
+      if (defendEffect === 'reflectDamage'){
+        ev.reflectDmg = damageTeam(attacker,fractionOf(ev.dmg,itemValue(d.item,.2)));
+        if (ev.reflectDmg) record(d,`反伤 ${ev.reflectDmg} HP`,'reflect');
       }
       if (physical && defendEffect === 'stickyBarb' && !a.item && attacker.hp){
         record(d, `转移给 ${a.c.name}`, 'transfer');
@@ -1422,7 +1467,7 @@
     const alive = () => teams.me.hp > 0 && teams.foe.hp > 0;
 
     for (let round = 1; round <= MAX_ROUND && alive(); round++){
-      const order = actionOrder(units, firstSide, random);
+      const order = actionOrder(units, firstSide, random, round);
       const events = [];
       for (const act of order){
         const a = act.unit;
@@ -1647,7 +1692,7 @@
     const level = MATCH_URL ? Math.max(1, Math.min(999, lvOf())) : lvOf();
     const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
     const payload = {level, lineup: mons.map(c => c.key), enhancements,
-                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey)};
+                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), evolutions: mons.map(c => c.evolution?.key || '')};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -1681,6 +1726,10 @@
         setStatus('暂时无法确认游戏版本，请取消后重试。');
         return;
       }
+      if (err?.code === 'relay-outdated'){
+        setStatus('对战服务尚未更新，请稍后重试。');
+        return;
+      }
       const note = err?.message === 'timeout' ? '暂未匹配到玩家，已安排练习对手' : '暂时连不上对战服务，已安排练习对手';
       onMatched(randomBot(level, mons), note);
     };
@@ -1701,9 +1750,10 @@
   }
 
   function buildBattle(myMons, foe, myLv){
-    const myMax = hpFor(myLv, myMons), foeMax = hpFor(foe.level, foe.mons);
     const res = simulate(myMons, foe.mons, myLv, foe.level, foe.firstSide, foe.seed);
-    body.innerHTML = `${topBars(myMons, foe, myLv)}${stageHTML(myMons, foe.mons, '')}
+    const myMax = res.start.me, foeMax = res.start.foe;
+    const myForms = myMons.map(evolvedCard), foeForms = foe.mons.map(evolvedCard);
+    body.innerHTML = `${topBars(myForms, {...foe, mons:foeForms}, myLv)}${stageHTML(myForms, foeForms, '')}
       <div class="po-log" id="poLog"></div>
       <button type="button" class="po-btn ghost mt-skip" id="poSkip">跳过动画</button>`;
 
@@ -1806,7 +1856,8 @@
         ev.mult > 0 && ev.protection && `等级免伤 ${protectionPercent(ev.protection)}`
       ].filter(Boolean);
       let attack = '';
-      if (ev.flinched) attack = `<b>${esc(ev.atkName)}</b> 畏缩，无法出手`;
+      if (ev.evolving) attack = '';
+      else if (ev.flinched) attack = `<b>${esc(ev.atkName)}</b> 畏缩，无法出手`;
       else if (!turnEnd){
         attack = `<b>${esc(ev.atkName)}</b> 使用 <b>${esc(ev.moveName)}</b>${ev.atkType ? ` · ${esc(typeName(ev.atkType))}` : ''}
           攻击 <b>${esc(ev.defName)}</b>` +
@@ -1874,7 +1925,7 @@
       const src = units[ev.side][ev.i % units[ev.side].length];
       const dst = enemyUnits.length ? enemyUnits[ev.di % enemyUnits.length] : null;
       logLine(ev, step.type === 'turnEnd');
-      if (step.type === 'turnEnd' || ev.flinched){
+      if (step.type === 'turnEnd' || ev.flinched || ev.evolving){
         meHp = ev.meHp; foeHp = ev.foeHp;
         paintHP();
         if (ev.flinched) floatText(src, '畏缩', '', 'pill', 8);

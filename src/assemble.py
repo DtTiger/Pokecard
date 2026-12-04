@@ -58,6 +58,13 @@ rosters = json.load(open(os.path.join(ROOT, 'data', 'rosters.json'), encoding='u
 special_forms = json.load(open(os.path.join(ROOT, 'data', 'special_forms.json'), encoding='utf-8'))
 moves_gt80 = json.load(open(os.path.join(ROOT, 'data', 'moves_gt80.json'), encoding='utf-8'))
 held_items = json.load(open(os.path.join(ROOT, 'data', 'held_items.json'), encoding='utf-8'))
+item_rules = json.loads((Path(ROOT) / 'data' / 'item_rules.json').read_text(encoding='utf-8'))
+assert item_rules.keys() <= {item['key'] for item in held_items}, 'unknown item in local table'
+held_items = [
+    {**item, **item_rules[item['key']], 'notes': '', 'obtainable': True}
+    if item['key'] in item_rules else {**item, 'obtainable': False}
+    for item in held_items
+]
 
 mon = []
 for key in sorted(pokedex, key=lambda k: int(k)):
@@ -224,7 +231,7 @@ assert html.count(tc_old) == 1, 'TIER_COLORS anchor not unique'
 html = html.replace(tc_old, tc_new, 1)
 
 rd_old = 'const REVEAL_DONE=[650,1250,2600,4700,7000];'
-rd_new = 'const REVEAL_DONE=[650,1250,2600,4700,7000,7400];'
+rd_new = 'const REVEAL_DONE=[650,1250,2600,4700,7000,10300];'
 assert html.count(rd_old) == 1, 'REVEAL_DONE anchor not unique'
 html = html.replace(rd_old, rd_new, 1)
 
@@ -252,13 +259,11 @@ diamond_branch = (
     "    band(dia,{duration:2.7,thick:1.45,amp:26,alpha:.92});\n"
     "    band(dia.slice().reverse(),{duration:2.9,thick:.62,amp:18,alpha:.5,delay:.25});\n"
     "    bubble(innerWidth/2,innerHeight+10,60,{colors:dia,spreadX:innerWidth*.55,size:[4,16],rise:[140,320],life:[2.2,3.4],window:2});\n"
-    "    splash('钻石','dia');\n"
-    "    flash.className='flash DIA';void flash.offsetWidth;flash.classList.add('go');\n"
-    "    at(2600,()=>{present();sfx('flip');});\n"
-    "    at(4100,()=>{sfx('reveal',5);const [x,y,r]=cardCenter();ripples(x,y,dia,7,big,2.6,.24);bubble(x,r.bottom,22,{colors:dia,spreadX:r.width*.8,size:[2,6],rise:[40,150],window:2});floatDots(x,y,5,90,r.width*1.4);});\n"
-    "    for(const d of [4200,4380,4560,4820,5100,5440])at(d,()=>sfx('bloop',4));\n"
-    "    at(5600,()=>{const end=performance.now()+2400;const drift=()=>{if(performance.now()>end||screen!=='result')return;floatDots(Math.random()*innerWidth,innerHeight*(.3+Math.random()*.6),5,2,40);revealTimers.push(setTimeout(drift,140));};drift();});\n"
-    "    at(8400,()=>{dimTo(0);rays.classList.remove('go');});\n"
+    "    at(2000,()=>{sfx('urDrop');splash('DIA','dia');flash.className='flash DIA';void flash.offsetWidth;flash.classList.add('go');});\n"
+    "    at(4000,()=>{card.classList.add('foil');present();});\n"
+    "    at(5100,()=>{sfx('urShimmer');card.classList.add('dissolve');});\n"
+    "    at(6400,()=>{card.classList.remove('foil','dissolve');sfx('urLand');const [x,y,r]=cardCenter();ripples(x,y,dia,7,big,2.6,.24);emit(x,y,90,{colors:dia,spread:TAU,speed:[45,220],life:[1.4,3.6],size:[1.5,4],jitter:r.width});});\n"
+    "    at(9300,()=>{dimTo(0);rays.classList.remove('go');});\n"
     "    return;\n"
     "  }\n"
 )

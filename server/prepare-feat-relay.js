@@ -1,0 +1,37 @@
+/* Prepare an upgraded relay without replacing the installed ECS configuration. */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const [installedPath, outputPath] = process.argv.slice(2);
+if (!installedPath || !outputPath || path.resolve(installedPath) === path.resolve(outputPath)) {
+  throw new Error('Usage: node prepare-feat-relay.js /path/to/installed/server.js /path/to/staged.js');
+}
+const reference = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8').replace(/\r\n/g, '\n');
+let source = fs.readFileSync(installedPath, 'utf8').replace(/\r\n/g, '\n');
+if (!source.includes('function checkPublishedBuild(){') || !source.includes("code: 'update-required'")) {
+  throw new Error('The installed server must already have the published-build check.');
+}
+
+function span(content, start, end){
+  const first = content.indexOf(start);
+  const last = content.indexOf(end, first + start.length);
+  if (first < 0 || last < 0 || content.indexOf(start, first + start.length) !== -1) {
+    throw new Error('Unexpected server structure near ' + start.trim());
+  }
+  return [first,last];
+}
+function update(start,end){
+  const [currentStart,currentEnd] = span(source,start,end);
+  const [nextStart,nextEnd] = span(reference,start,end);
+  source = source.slice(0,currentStart) + reference.slice(nextStart,nextEnd) + source.slice(currentEnd);
+}
+update('function safeLineup(list){','function boardList(){');
+update('function tryMatch(){','/* ---------------- HTTP');
+update("    } else if (msg.t === 'join'){","    } else if (msg.t === 'leave'){");
+
+if (!source.includes('const MAX_ENHANCEMENT =')){
+  source = source.replace('const TICK = 500;', 'const TICK = 500;\nconst MAX_ENHANCEMENT = 100;');
+  if (!source.includes('const MAX_ENHANCEMENT =')) throw new Error('Missing enhancement configuration anchor');
+}
+fs.writeFileSync(outputPath,source,{flag:'wx'});

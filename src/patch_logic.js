@@ -25,8 +25,6 @@
   const SPECIAL_BY_ID = new Map(SPECIAL.map(sp => [sp.id, sp]));
   const MOVE_BY_CARD_ID = new Map(MOVES.map(mv => [mv.cardId, mv]));
   const ITEM_BY_CARD_ID = new Map(ITEMS.map(it => [it.cardId, it]));
-  const MOVE_IDS = MOVES.map(mv => mv.cardId);
-  const ITEM_IDS = ITEMS.map(it => it.cardId);
   const DIAMOND_IDS = SPECIAL.map(sp => sp.id);
   const DIAMOND_BY_TYPE = {};
   for (const sp of SPECIAL) for (const t of sp.types) (DIAMOND_BY_TYPE[t] || (DIAMOND_BY_TYPE[t] = [])).push(sp.id);
@@ -440,25 +438,20 @@
   }
 
   /* ---------- 抽卡 ---------- */
-  const CANDY_TIER_WEIGHTS = [0, 50, 30, 15, 5];   // R:50 / SR:30 / SSR:15 / UR:5
-  const MOVES_BY_TIER = {};
   const ITEMS_BY_TIER = {};
-  for (const mv of MOVES) (MOVES_BY_TIER[mv.tier] || (MOVES_BY_TIER[mv.tier] = [])).push(mv.cardId);
-  for (const it of ITEMS) (ITEMS_BY_TIER[it.tier] || (ITEMS_BY_TIER[it.tier] = [])).push(it.cardId);
+  for (const it of ITEMS) if (it.obtainable) (ITEMS_BY_TIER[it.tier] || (ITEMS_BY_TIER[it.tier] = [])).push(it.cardId);
   function pickWeightedTier(weights){
     let sum = 0;
-    for (let t = 1; t <= 4; t++) sum += weights[t] || 0;
+    for (let t = 1; t <= 4; t++) if (ITEMS_BY_TIER[t]?.length) sum += weights[t] || 0;
     let x = Math.random() * sum, acc = 0;
-    for (let t = 1; t <= 4; t++){ acc += weights[t] || 0; if (x <= acc) return t; }
-    return 1;
+    for (let t = 1; t <= 4; t++) if (ITEMS_BY_TIER[t]?.length) { acc += weights[t] || 0; if (x < acc) return t; }
+    return 4;
   }
   function drawCandyCard(){
-    const isMove = Math.random() < 0.55;   // 55% 技能 / 45% 道具
-    const tier = pickWeightedTier(CANDY_TIER_WEIGHTS);
-    let pool = isMove ? (MOVES_BY_TIER[tier] || []) : (ITEMS_BY_TIER[tier] || []);
-    if (!pool.length) pool = isMove ? MOVE_IDS : ITEM_IDS;
+    const tier = pickWeightedTier(PACK_CONF.candy.weights);
+    const pool = ITEMS_BY_TIER[tier];
     const cardId = pool[Math.floor(Math.random() * pool.length)];
-    return isMove ? moveCard(cardId) : itemCard(cardId);
+    return itemCard(cardId);
   }
   const _drawFromPack = drawFromPack;
   drawFromPack = function(key, state, lv){
@@ -732,11 +725,11 @@
     const oldBox = card.querySelector('.pk-special-box');
     if (oldBox) oldBox.remove();
     const gradeBadge = card.querySelector('.name-grade.DIA');
-    if (gradeBadge) gradeBadge.textContent = '钻石';
+    if (gradeBadge) gradeBadge.textContent = 'DIA';
     addEnhancementBadge(byId('personName'), mon.enhancement);
     const serial = card.querySelector('.serial');
     if (serial) serial.textContent = mon.isDiamond
-      ? `NO. ${String(mon.id).padStart(5, '0')} · 钻石`
+      ? `NO. ${String(mon.baseId).padStart(4, '0')} · 钻石`
       : `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
     const origin = card.querySelector('.origin');
     if (origin) origin.innerHTML = mon.isDiamond
@@ -895,14 +888,18 @@
     ['tier-desc', '等级 高→低'],
     ['tier-asc', '等级 低→高'],
     ['bst-desc', '种族值/威力 高→低'],
-    ['bst-asc', '种族值/威力 低→高']
+    ['bst-asc', '种族值/威力 低→高'],
+    ['enhance-desc', '强化等级 高→低'],
+    ['enhance-asc', '强化等级 低→高']
   ];
   const SORT_TIP = {
     dex: '',
     'tier-desc': '按等级：钻石 → N，同档按编号',
     'tier-asc': '按等级：N → 钻石，同档按编号',
     'bst-desc': '按种族值/威力：从高到低',
-    'bst-asc': '按种族值/威力：从低到高'
+    'bst-asc': '按种族值/威力：从低到高',
+    'enhance-desc': '按强化等级：从高到低',
+    'enhance-asc': '按强化等级：从低到高'
   };
   const KIND_OPTIONS = [
     ['all', '全部'],
@@ -942,7 +939,7 @@
       const sp = SPECIAL_BY_ID.get(id);
       if (sp){
         m.name = sp.name; m.gen = sp.gen; m.types = sp.types; m.bst = sp.bst; m.tier = DIAMOND_TIER;
-        m.ver = (VERS[specialVersion(sp)] || {}).id || ''; m.kind = sp.formType;
+        m.ver = (VERS[specialVersion(sp)] || {}).id || ''; m.kind = sp.formType; m.dex = sp.baseId;
       }
     } else if (id >= 30001 && id <= 39999){
       const mv = MOVE_BY_CARD_ID.get(id);
@@ -954,22 +951,13 @@
     BINDER_META.set(key, m);
     return m;
   }
-  function sortMeta(key){
-    const m = binderMeta(key);
-    return { id: m.id, code: m.code, bst: m.bst, tier: m.tier };
-  }
   function sortBinderKeys(keys, mode){
-    const asc = mode.endsWith('asc');
-    const byTier = mode.startsWith('tier');
+    const [field,direction] = mode.split('-');
+    const value = (key,meta) => field === 'enhance' ? enhancementLevel(save.enhancements[key]) : meta[field];
     return keys.slice().sort((a, b) => {
-      const ma = sortMeta(a), mb = sortMeta(b);
-      if (byTier){
-        const t = (ma.tier - mb.tier) * (asc ? 1 : -1);
-        if (t) return t;
-        return ma.id - mb.id || ma.code - mb.code;     // 同档按编号
-      }
-      const d = (ma.bst - mb.bst) * (asc ? 1 : -1);
-      return d || ma.id - mb.id || ma.code - mb.code;
+      const ma = binderMeta(a), mb = binderMeta(b);
+      return (value(a,ma)-value(b,mb))*(direction==='asc'?1:-1) ||
+        (ma.dex??ma.id)-(mb.dex??mb.id) || ma.id-mb.id || ma.code-mb.code;
     });
   }
   function matchesBinderFilters(key){
@@ -978,7 +966,7 @@
       const q = dexName.trim().toLowerCase();
       if (q){
         if (/^\d+$/.test(q)){
-          if (String(m.id) !== String(Number(q))) return false;
+          if (Number(q) !== (m.dex ?? m.id)) return false;
         } else if (!m.name.toLowerCase().includes(q)) return false;
       }
     }
@@ -1094,7 +1082,7 @@
           addEnhancementBadge(strong, p.__mon.enhancement);
           small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
           cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
-          if (ser) ser.textContent = `NO. ${String(p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
+          if (ser) ser.textContent = `NO. ${String(p.__mon.baseId ?? p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
         } else if (p.__move){
           small.textContent = `${TYPE_CN[p.__move.type] || p.__move.type} · 威力 ${p.__move.power}`;
           cell.title = `${p.__move.name} · ${p.__move.damageClass === 'special' ? '特殊' : '物理'}招式`;
@@ -1186,7 +1174,7 @@
     // 池子标记（小尺寸缩略图不画，避免糊成一团）
     if (canvas.width < 260){ ctx.textAlign = 'left'; return; }
     const pool = conf.kind === 'candy'
-      ? ['技能', '道具']
+      ? ['道具']
       : conf.weights.map((w, i) => w ? ['N', 'R', 'SR', 'SSR', 'UR'][i] : null).filter(Boolean);
     const label = pool.join(' · ');
     let fs = label.length > 11 ? 5.6 : label.length > 8 ? 6.2 : 6.8;
@@ -2046,6 +2034,7 @@
       }
       .ur-splash.dia.go u{border-color:#d8faff;box-shadow:0 0 34px #6be4ff,inset 0 0 30px #b99dff;animation:ur-ring 1.3s cubic-bezier(.2,.8,.3,1) .32s both}
       .flash.DIA{background:radial-gradient(circle at 50% 45%,#ffffff,#84ebff99 45%,transparent 78%)}
+      .card.reveal-5 .card-body{animation:nova-spin 2s cubic-bezier(.14,.8,.2,1) backwards,sway 9s 2s ease-in-out infinite}
       #tierFilter{gap:5px!important}
       #tierFilter button[data-tier="5"]{padding-inline:9px}
 
