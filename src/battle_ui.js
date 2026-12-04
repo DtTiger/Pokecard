@@ -2258,15 +2258,16 @@
   if (location.search.indexOf('pokeDebug') >= 0){
     window.__pokeDebugSim = (meSpecs, foeSpecs, lv) => {
       const mk = list => (list || []).map(spec => {
-        const [k, it] = String(spec).split('|');
-        return cardOf(k, 0, '', it || '');
+        const [k, it, sk] = String(spec).split('|');   // 宝可梦键|道具键|技能键
+        return cardOf(k, 0, sk || '', it || '');
       }).filter(Boolean);
       const meCards = mk(meSpecs), foeCards = mk(foeSpecs);
       const res = simulate(meCards, foeCards, lv || 60, lv || 60);
       const texts = [];
       for (const e of res.turnEndEvents || []) for (const t of e.itemTriggers || []) texts.push(t.text);
       for (const r of res.rounds || []) for (const e of r.events || []) for (const t of e.itemTriggers || []) texts.push(t.text);
-      return {rounds: (res.rounds || []).length, result: res.result, texts: [...new Set(texts)],
+      return {rounds: (res.rounds || []).length, roundsPlayed: res.roundsPlayed, result: res.result, texts: [...new Set(texts)],
+        meHp: res.meHp, foeHp: res.foeHp, maxRound: MAX_ROUND,
         probe: meCards.map(c => ({key: c.key, item: c.itemKey, effect: c.item && c.item.effectType}))};
     };
   }

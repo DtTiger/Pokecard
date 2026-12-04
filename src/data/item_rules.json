@@ -1,9 +1,9 @@
 {
   "leftovers": {
     "tier": 4,
-    "originalEffect": "每轮结束时回复最大HP的1/10",
+    "originalEffect": "每回合结束时回复最大HP的3%",
     "effectType": "healMaxHpFraction",
-    "effectValue": 0.1
+    "effectValue": 0.03
   },
   "life-orb": {
     "tier": 4,
@@ -79,9 +79,9 @@
   },
   "sitrus-berry": {
     "tier": 2,
-    "originalEffect": "HP降至40%或更少时回复最大HP的20%，使用后道具消失",
+    "originalEffect": "HP降至40%或更少时回复最大HP的15%，使用后道具消失",
     "effectType": "healAtFortyHp",
-    "effectValue": 0.2
+    "effectValue": 0.15
   },
   "scope-lens": {
     "tier": 2,
