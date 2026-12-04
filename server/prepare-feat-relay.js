@@ -26,12 +26,19 @@ function update(start,end){
   const [nextStart,nextEnd] = span(reference,start,end);
   source = source.slice(0,currentStart) + reference.slice(nextStart,nextEnd) + source.slice(currentEnd);
 }
+update('/* ---------------- 玩家与匹配队列 ---------------- */','function safeLineup(list){');
 update('function safeLineup(list){','function boardList(){');
 update('function tryMatch(){','/* ---------------- HTTP');
-update("    } else if (msg.t === 'join'){","    } else if (msg.t === 'leave'){");
+update("  client.onmessage = async msg => {","    } else if (msg.t === 'leave'){");
+update("    } else if (msg.t === 'report'){","    } else if (msg.t === 'result'){");
 
 if (!source.includes('const MAX_ENHANCEMENT =')){
   source = source.replace('const TICK = 500;', 'const TICK = 500;\nconst MAX_ENHANCEMENT = 100;');
   if (!source.includes('const MAX_ENHANCEMENT =')) throw new Error('Missing enhancement configuration anchor');
+}
+if (!source.includes('\nloadPokecardMatchBans();\n')){
+  const startup = '\nloadBoard();\n';
+  if (!source.includes(startup)) throw new Error('Missing board initialization anchor');
+  source = source.replace(startup, startup + 'loadPokecardMatchBans();\n');
 }
 fs.writeFileSync(outputPath,source,{flag:'wx'});

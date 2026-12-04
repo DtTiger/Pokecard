@@ -119,44 +119,232 @@ function attachSocket(socket){
 }
 
 /* ---------------- 玩家与匹配队列 ---------------- */
-const players = new Map();       // id → {id, name, level, points}
-/* 榜单落盘：重启不丢分 */
+/* BEGIN SHARED NICKNAME POLICY */
+const RESET_NAME_PREFIX = '违规昵称';
+const isResetName = name => typeof name === 'string' && /^违规昵称[0-9]{4,16}$/.test(name);
+const NICKNAME_FOLD = {
+  違:'违', 規:'规', 稱:'称', 賣:'卖', 掛:'挂', 號:'号', 練:'练', 賬:'账', 帳:'账', 統:'统', 總:'总',
+  記:'记', 縣:'县', 軍:'军', 黨:'党', 長:'长', 筆:'笔', 腦:'脑', 種:'种', 媽:'妈', 黃:'黄', 賭:'赌',
+  騙:'骗', 殺:'杀', 販:'贩', 槍:'枪', 領:'领', 營:'营', 員:'员', 內:'内', 費:'费', 隊:'队',
+  彈:'弹', 審:'审', 運:'运', 團:'团', 戲:'戏'
+};
+const RESERVED_NICKNAME = [
+  '违规昵称', '管理员', '官方', '客服', '系统', '运营团队', '游戏运营', '审核员', '版主', '内部人员'
+];
+const BLOCKED_NICKNAME = [
+  '傻逼', '傻b', '煞笔', '沙比', '智障', '脑残', '杂种', '畜牲', '混蛋', '王八蛋', '去死', '死全家', '尼玛', '你妈',
+  '黄片', '裸聊', '约炮', '做爱', '性交', '色情', '嫖娼', '一夜情',
+  '杀人', '血洗', '炸死', '恐怖分子', '自杀', '贩毒', '毒品', '枪支', '炸弹', '赌博', '博彩', '诈骗',
+  '加微信', '微信号', '加qq', '代练', '代充', '出售账号', '免费领', '刷单', '返利', '外挂', '卖挂', '私服',
+  '主席', '总统', '总理', '书记', '部长', '省长', '县长', '政府', '公安', '警察', '解放军', '军队', '党委'
+];
+const STAFF_NICKNAME = /(?:^|[^a-z])(?:gm|admin|administrator|system|moderator)(?=[^a-z]|$)/;
+const ABUSIVE_NICKNAME = /(?:^|[^a-z])(?:fuck|shit|bitch|asshole|porn|nazi)(?=[^a-z]|$)/;
+
+function validateName(raw){
+  const name = typeof raw === 'string' ? raw.normalize('NFKC').trim() : '';
+  if (!name) return {ok: false, msg: '名字不能为空'};
+  if ([...name].length > 8) return {ok: false, msg: '最多 8 个字'};
+  if (!/^[\p{Script=Han}a-zA-Z0-9_·-]+$/u.test(name) || !/[\p{Script=Han}a-zA-Z0-9]/u.test(name)){
+    return {ok: false, msg: '只能用中文、字母、数字和 _ - ·，且至少包含一个文字或数字'};
+  }
+  const low = [...name.toLowerCase()].map(ch => NICKNAME_FOLD[ch] || ch).join('');
+  const flat = low.replace(/[_·-]/g, '');
+  if (RESERVED_NICKNAME.some(word => flat.includes(word)) || STAFF_NICKNAME.test(low) || STAFF_NICKNAME.test(flat)){
+    return {ok: false, msg: '这个名字可能被误认为官方或系统名称，请换一个'};
+  }
+  if (BLOCKED_NICKNAME.some(word => flat.includes(word)) || ABUSIVE_NICKNAME.test(low) || ABUSIVE_NICKNAME.test(flat)){
+    return {ok: false, msg: '昵称含不当内容，请换一个'};
+  }
+  return {ok: true, name};
+}
+/* END SHARED NICKNAME POLICY */
+
+const players = new Map();
+const nicknameOwners = new Map();
+const nicknameKey = name => typeof name === 'string' ? name.normalize('NFKC').toLowerCase() : '';
+let violationSeq = 0;
+let saveTimer = 0;
+const violationName = number => RESET_NAME_PREFIX + String(number).padStart(4, '0');
+const hasResetName = rec => isResetName(rec.name) && rec.name === violationName(rec.violationNumber);
+
+function availableNickname(base){
+  for (let digits = 3; digits <= 8; digits++){
+    const prefix = [...base].slice(0, 8 - digits).join('');
+    if (!validateName(prefix + '0'.repeat(digits)).ok) continue;
+    const size = 10 ** digits;
+    const offset = crypto.randomInt(size);
+    for (let i = 0; i < size; i++){
+      const suffix = String((offset + i) % size).padStart(digits, '0');
+      const name = prefix + suffix;
+      if (!nicknameOwners.has(nicknameKey(name))) return name;
+    }
+  }
+  throw new Error('No available nickname');
+}
+
+function assignNickname(rec, name, base){
+  const previous = nicknameKey(rec.name);
+  if (nicknameOwners.get(previous) === rec.id) nicknameOwners.delete(previous);
+  const changed = rec.name !== name || rec.nicknameBase !== base;
+  rec.name = name;
+  if (base !== undefined) rec.nicknameBase = base;
+  else delete rec.nicknameBase;
+  nicknameOwners.set(nicknameKey(name), rec.id);
+  return changed;
+}
+
+function setNickname(rec, raw){
+  // Older clients sometimes send the default placeholder for a locally cleared nickname.
+  if (hasResetName(rec) && (raw === undefined || raw === '训练家' || raw === rec.name)) return false;
+  const result = validateName(raw === undefined ? rec.name : raw);
+  if (result.ok){
+    const key = nicknameKey(result.name), current = nicknameKey(rec.name);
+    if (nicknameOwners.get(current) === rec.id){
+      if (rec.nicknameBase && (key === current || key === nicknameKey(rec.nicknameBase))) return false;
+      if (rec.name === result.name) return false;
+    }
+    const owner = nicknameOwners.get(key);
+    const duplicate = owner !== undefined && owner !== rec.id;
+    return assignNickname(rec, duplicate ? availableNickname(result.name) : result.name,
+      duplicate ? result.name : undefined);
+  }
+  rec.violationNumber ??= ++violationSeq;
+  return assignNickname(rec, violationName(rec.violationNumber));
+}
+
+function nicknameReply(rec){
+  return {id: rec.id, name: rec.name, nameReset: hasResetName(rec),
+    ...(rec.nicknameBase ? {nameAllocated: true} : {})};
+}
+
 function loadBoard(){
+  const used = new Set();
   try {
     const raw = JSON.parse(fs.readFileSync(BOARD_FILE, 'utf8'));
-    if (Array.isArray(raw)) for (const p of raw){
-      if (p && p.id) players.set(String(p.id), {
-        id: String(p.id), name: safeName(p.name), level: Number(p.level) || 1, points: Math.max(0, Number(p.points) || 0)
-      });
+    if (!Array.isArray(raw)) throw new Error('榜单格式无效');
+    let changed = false;
+    for (const p of raw){
+      if (!p || !p.id) continue;
+      const id = String(p.id);
+      const rec = {id, name: p.name, level: Number(p.level) || 1, points: Math.max(0, Number(p.points) || 0)};
+      if (Number.isSafeInteger(p.violationNumber) && p.violationNumber > 0 && !used.has(p.violationNumber)){
+        rec.violationNumber = p.violationNumber;
+        violationSeq = Math.max(violationSeq, p.violationNumber);
+        used.add(p.violationNumber);
+      } else if (p.violationNumber !== undefined){
+        changed = true;
+      }
+      const base = validateName(p.nicknameBase);
+      if (base.ok) rec.nicknameBase = base.name;
+      else if (p.nicknameBase !== undefined) changed = true;
+      players.set(id, rec);
     }
+    // Reserve all existing, valid display names before allocating suffixes for duplicates.
+    const unassigned = [];
+    for (const rec of players.values()){
+      const result = validateName(rec.name);
+      const name = hasResetName(rec) ? rec.name : result.ok ? result.name : null;
+      if (name === null || nicknameOwners.has(nicknameKey(name))){
+        unassigned.push(rec);
+        continue;
+      }
+      if (assignNickname(rec, name, rec.nicknameBase)) changed = true;
+    }
+    for (const rec of unassigned){
+      const requested = validateName(rec.name).ok ? rec.nicknameBase ?? rec.name : rec.name;
+      if (setNickname(rec, requested ?? '')) changed = true;
+    }
+    if (changed) writeBoard();
     console.log('[board] 载入 ' + players.size + ' 名玩家');
   } catch (e){
-    console.log('[board] 还没有存档，从空榜单开始');
+    if (e.code === 'ENOENT') console.log('[board] 还没有存档，从空榜单开始');
+    else console.error('[board] 载入失败', e.message);
   }
 }
-let saveTimer = 0;
+function writeBoard(){
+  const staged = BOARD_FILE + '.tmp';
+  try {
+    fs.writeFileSync(staged, JSON.stringify([...players.values()]), 'utf8');
+    fs.renameSync(staged, BOARD_FILE);
+  } catch (e){
+    console.error('[board] 写盘失败', e.message);
+  }
+}
 function saveBoard(){
   if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = 0;
-    try { fs.writeFileSync(BOARD_FILE, JSON.stringify([...players.values()]), 'utf8'); }
-    catch (e){ console.log('[board] 写盘失败', e.message); }
-  }, 800);
+  saveTimer = setTimeout(() => { saveTimer = 0; writeBoard(); }, 800);
 }
 /** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],evolutions:string[],enhancements:Record<string,number>|null,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
-const NAME_BAD = ['傻逼', '煞笔', '智障', '脑残', '杂种', '混蛋', '去死', '尼玛', '色情', '约炮', '杀人', '恐怖', '加微信', '代练', '外挂',
-  '主席', '总统', '总理', '书记', '政府', '公安', '警察', '解放军', '管理员', '官方', '客服', 'admin', 'gm', 'system'];
+/* BEGIN POKECARD MATCH BAN */
+const pokecardMatchBanFile = path.join(__dirname, 'match-bans.json');
+const pokecardMatchBanNames = new Set(['蒋中正', '蔣中正']);
+const pokecardMatchBanIds = new Set();
+const pokecardBannedName = name => typeof name === 'string' && pokecardMatchBanNames.has(name.normalize('NFKC').trim());
 
-function safeName(raw){
-  let name = String(raw == null ? '' : raw).trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 8);
-  if (!name) return '训练家';
-  const low = name.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
-  if (NAME_BAD.some(w => low.includes(w))) return '训练家';
-  return name;
+function savePokecardMatchBans(){
+  try {
+    const staged = pokecardMatchBanFile + '.tmp';
+    fs.writeFileSync(staged, JSON.stringify([...pokecardMatchBanIds]) + '\n', 'utf8');
+    fs.renameSync(staged, pokecardMatchBanFile);
+  } catch (error) {
+    console.error('[match-ban] 保存失败', error.message);
+  }
 }
+
+function loadPokecardMatchBans(){
+  try {
+    const ids = JSON.parse(fs.readFileSync(pokecardMatchBanFile, 'utf8'));
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && id)) throw new Error('无效的封禁存档');
+    for (const id of ids) pokecardMatchBanIds.add(id);
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error('[match-ban] 读取失败', error.message);
+  }
+  for (const player of players.values()) {
+    if (pokecardBannedName(player.name)) pokecardMatchBanIds.add(player.id);
+  }
+  savePokecardMatchBans();
+  console.log('[match-ban] 已绑定玩家标识 ' + pokecardMatchBanIds.size);
+}
+
+function rejectPokecardMatchBan(client){
+  client.send({t:'error', code:'match-banned', msg:'当前账号的匹配资格已被封禁'});
+}
+
+function isPokecardMatchBanned(player){
+  if (!player?.id) return false;
+  if (pokecardMatchBanIds.has(player.id)) return true;
+  if (!pokecardBannedName(player.name)) return false;
+  pokecardMatchBanIds.add(player.id);
+  savePokecardMatchBans();
+  return true;
+}
+
+function purgePokecardMatchBans(){
+  queue = queue.filter(item => {
+    if (!isPokecardMatchBanned(players.get(item.id) ?? item)) return true;
+    rejectPokecardMatchBan(item.client);
+    return false;
+  });
+}
+
+function rememberPokecardMatchBan(client, msg){
+  const id = msg.t === 'hello'
+    ? String(msg.id || '').slice(0, 32)
+    : String(msg.id || client.player?.id || '').slice(0, 32);
+  if (!id || pokecardMatchBanIds.has(id)) return;
+  const known = players.get(id);
+  const requested = !known || msg.nicknamePending !== false ? msg.name : undefined;
+  if (!pokecardBannedName(known?.name) && !pokecardBannedName(requested)) return;
+  pokecardMatchBanIds.add(id);
+  savePokecardMatchBans();
+  purgePokecardMatchBans();
+}
+/* END POKECARD MATCH BAN */
+
 function safeLineup(list){
   if (!Array.isArray(list)) return [];
   return list.slice(0, 3).map(k => typeof k === 'string' && /^\d{1,6}:\d{1,6}$/.test(k) ? k : '');
@@ -189,6 +377,7 @@ function broadcast(obj){
 }
 
 function tryMatch(){
+  purgePokecardMatchBans();
   const now = Date.now();
   if (!publishedBuild || now >= versionExpires) return;
   queue = queue.filter(item => {
@@ -207,7 +396,7 @@ function tryMatch(){
       const relaysEnhancements = a.enhancements !== null && b.enhancements !== null;
       const pack = (foe, firstSide) => ({
         t: 'matched', room, seed, firstSide,
-        foe: {id: foe.id, name: foe.name, level: foe.level, points: foe.points, lineup: foe.lineup,
+        foe: {id: foe.id, name: players.get(foe.id)?.name ?? foe.name, level: foe.level, points: foe.points, lineup: foe.lineup,
               skills: foe.skills, items: foe.items, evolutions: foe.evolutions,
               ...(relaysEnhancements ? {enhancements: foe.enhancements} : {})}
       });
@@ -259,7 +448,12 @@ server.on('upgrade', (req, socket) => {
     if (joined) queue = queue.filter(x => x !== joined);
   };
   client.onmessage = async msg => {
-    if (msg.t === 'join' || msg.t === 'report' || msg.t === 'result'){
+    if (msg.t === 'hello' || msg.t === 'report') rememberPokecardMatchBan(client, msg);
+    if (msg.t === 'join' && isPokecardMatchBanned(client.player)) {
+      rejectPokecardMatchBan(client);
+      return;
+    }
+    if (msg.t === 'join' || msg.t === 'report' || msg.t === 'result' || msg.t === 'nickname'){
       const request = msg.t === 'join' ? ++joinRequest : joinRequest;
       if (!validBuild(msg.build)){ requireUpdate(client); return; }
       const build = await checkPublishedBuild();
@@ -272,18 +466,26 @@ server.on('upgrade', (req, socket) => {
     }
     if (msg.t === 'hello'){
       const id = String(msg.id || '').slice(0, 32) || 'anon' + roomSeq;
-      const rec = {
-        id,
-        name: safeName(msg.name),
-        level: Math.max(1, Math.min(999, Number(msg.level) || 1)),
-        points: Math.max(0, Number(msg.points) || 0)
-      };
+      const rec = players.get(id) || {id, name: '训练家'};
+      const renamed = msg.nicknamePending !== false || !players.has(id)
+        ? setNickname(rec, msg.name) : false;
+      rec.level = Math.max(1, Math.min(999, Number(msg.level) || 1));
+      rec.points = Math.max(0, Number(msg.points) || 0);
       players.set(id, rec);
-      saveBoard();
+      if (renamed) writeBoard();
+      else saveBoard();
       client.player = rec;
-      client.send({t: 'ok', id});
+      client.send({t: 'ok', ...nicknameReply(rec)});
       broadcast({t: 'board', list: boardList()});
     } else if (msg.t === 'join'){
+      if (isPokecardMatchBanned(client.player)) {
+        rejectPokecardMatchBan(client);
+        return;
+      }
+      if (!client.player){
+        client.send({t:'error', code:'identity-required', msg:'匹配前需要提交玩家资料'});
+        return;
+      }
       const p = client.player || {id: 'u' + (roomSeq++), name: '训练家', level: 1, points: 0};
       client.player = p;
       const lineup = safeLineup(msg.lineup);
@@ -306,16 +508,22 @@ server.on('upgrade', (req, socket) => {
     } else if (msg.t === 'report'){
       const id = String(msg.id || (client.player && client.player.id) || '').slice(0, 32);
       if (id){
-        const rec = players.get(id) || {id, name: safeName(msg.name), level: 1, points: 0};
-        rec.name = safeName(msg.name || rec.name);
+        const rec = players.get(id) || {id, name: '训练家', level: 1, points: 0};
+        const renamed = msg.nicknamePending !== false || !players.has(id)
+          ? setNickname(rec, msg.name) : false;
         rec.level = Math.max(1, Math.min(999, Number(msg.level) || rec.level));
         rec.points = Math.max(0, Number(msg.points) || rec.points);
         players.set(id, rec);
         if (joined && joined.id === id) joined.points = rec.points;
-        saveBoard();
+        if (renamed) writeBoard();
+        else saveBoard();
         broadcast({t: 'board', list: boardList()});
-        client.send({t: 'reported'});
+        client.send({t: 'reported', ...nicknameReply(rec)});
       }
+    } else if (msg.t === 'nickname'){
+      const id = typeof msg.id === 'string' ? msg.id.slice(0, 32) : '';
+      const rec = players.get(id);
+      client.send(rec ? {t: 'nickname', ...nicknameReply(rec)} : {t: 'nickname', id});
     } else if (msg.t === 'result'){
       if (joined && players.has(joined.id)){
         const rec = players.get(joined.id);
@@ -340,6 +548,7 @@ setInterval(() => {
 }, TICK);
 
 loadBoard();
+loadPokecardMatchBans();
 server.listen(PORT, () => {
   console.log('pokemon pvp server listening on :' + PORT);
   console.log('健康检查 http://127.0.0.1:' + PORT + '/health');

@@ -93,6 +93,7 @@
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : newId(),
       name: typeof raw.name === 'string' ? raw.name : '',
+      nicknamePending: raw.nicknamePending === true,
       points: Number(raw.points) || 0,
       wins: Number(raw.wins) || 0,
       draws: Number(raw.draws) || 0,
@@ -111,15 +112,6 @@
   const pvp = loadPvp();
   const activeLineup = () => pvp.presets[pvp.activePreset];
   const savePvp = () => { try { localStorage.setItem(PVP_KEY, JSON.stringify(pvp)); } catch (e){} };
-  /* 老名字如果已经不合规（涉政 / 低俗 / 暴力等），读档时直接清空，自动回落到「训练家」 */
-  function sanitizeStoredName(){
-    if (!pvp.name) return false;
-    const check = validateName(pvp.name);
-    if (check.ok && check.name === pvp.name) return false;
-    pvp.name = '';
-    savePvp();
-    return true;
-  }
 
   /* ---------------- 每日对战奖励 ---------------- */
   const dailyKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -142,28 +134,30 @@
     return key;
   }
 
-  /* ---------------- 名称校验 ---------------- */
-  const NAME_BLOCK = [
-    '傻逼', '煞笔', '沙比', '智障', '脑残', '弱智', '杂种', '畜牲', '混蛋', '王八蛋', '去死', '死全家', '尼玛', '你妈',
-    '黄片', '裸聊', '约炮', '做爱', '性交', '色情', '嫖娼', '一夜情',
-    '杀人', '血洗', '炸死', '恐怖分子', '自杀', '贩毒', '毒品', '枪支',
-    '加微信', '微信号', '加qq', '代练', '出售账号', '免费领', '刷单', '返利', '外挂',
-    '主席', '总统', '总理', '书记', '部长', '省长', '市长', '县长', '政府', '公安', '警察', '解放军', '军队', '党委'
-  ];
-  const NAME_RESERVED = ['管理员', '官方', '客服', 'gm', 'admin', 'system', '系统'];
-  function validateName(raw){
-    const name = String(raw == null ? '' : raw).trim().replace(/\s+/g, ' ');
-    if (!name) return {ok: false, msg: '名字不能为空'};
-    if ([...name].length > 8) return {ok: false, msg: '最多 8 个字'};
-    if (!/^[\u4e00-\u9fa5a-zA-Z0-9_\-·]+$/.test(name)) return {ok: false, msg: '只能用中文、字母、数字和 _ - ·'};
-    const low = name.toLowerCase();
-    if (NAME_RESERVED.some(w => low.includes(w))) return {ok: false, msg: '这个名字有冒充嫌疑，换一个吧'};
-    const flat = low.replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
-    if (NAME_BLOCK.some(w => flat.includes(w))) return {ok: false, msg: '含涉政、低俗或暴力等不当内容，换一个吧'};
-    return {ok: true, name};
+  /*__NICKNAME_POLICY__*/
+  function displayName(raw){
+    if (isResetName(raw)) return raw;
+    const result = validateName(raw);
+    return result.ok ? result.name : '训练家';
   }
-  const nameOf = () => (validateName(pvp.name).ok ? pvp.name : '训练家');
-  try { if (sanitizeStoredName()) pokeToast('原昵称含不当内容，已重置为「训练家」'); } catch (e){}
+  const nameOf = () => displayName(pvp.name);
+  function acceptServerName(message, submitted){
+    if (message.id !== pvp.id || pvp.name !== submitted) return;
+    const reset = message.nameReset === true && isResetName(message.name);
+    if (!reset && !validateName(message.name).ok) return;
+    const changed = message.name !== pvp.name;
+    const pending = pvp.nicknamePending;
+    if (!changed && !pending) return;
+    pvp.name = message.name;
+    pvp.nicknamePending = false;
+    savePvp();
+    const label = body?.querySelector('#poTrainerName');
+    if (label) label.textContent = nameOf();
+    if (stack.at(-1)?.build === buildRank) paint();
+    if (changed && reset) pokeToast('昵称已重置，请设置合规昵称');
+    else if (changed && message.nameAllocated) pokeToast(`服务端已分配昵称 ${pvp.name}`);
+    else if (pending) pokeToast('名称已保存');
+  }
 
   /* ---------------- 卡 → 战斗数据 ---------------- */
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -1036,8 +1030,7 @@
     const map = new Map((pvp.board || []).map(e => [e.id, e]));
     for (const e of list){
       if (!e || !e.id) continue;
-      const n = validateName(e.name);
-      map.set(e.id, {id: String(e.id), name: n.ok ? n.name : '训练家',
+      map.set(e.id, {id: String(e.id), name: displayName(e.name),
                      points: Math.max(0, Number(e.points) || 0), level: Number(e.level) || 1});
     }
     pvp.board = [...map.values()].sort((a, b) => b.points - a.points).slice(0, 50);
@@ -1057,7 +1050,7 @@
     const list = boardRows();
     const myRank = list.findIndex(p => p.id === pvp.id) + 1;
     const rows = list.map((p, i) => `<div class="po-line ${p.id === pvp.id ? 'me' : ''}">
-      <span class="rank">${i + 1}</span><span class="name">${p.name}${p.id === pvp.id ? '（你）' : ''}</span>
+      <span class="rank">${i + 1}</span><span class="name">${esc(displayName(p.name))}${p.id === pvp.id ? '（你）' : ''}</span>
       <span class="po-muted" style="flex:none">Lv.${p.level}</span>
       <span class="pts">${p.points}</span></div>`).join('');
     body.innerHTML = `<div class="po-card">
@@ -1083,22 +1076,33 @@
   /* ---------------- 对战 ---------------- */
   let matchTimer = 0, stepTimer = 0;
 
-  /* 打完把积分上报给服务器（没有服务器就跳过，纯本地记分） */
-  function reportScore(){
+  function exchangeNickname(report){
     if (!MATCH_URL) return;
+    const submitted = pvp.name;
+    const request = report
+      ? {t:'report', build:APP_BUILD, id:pvp.id, name:submitted || undefined, nicknamePending:pvp.nicknamePending, level:lvOf(), points:pvp.points}
+      : {t:'nickname', build:APP_BUILD, id:pvp.id};
+    const reply = report ? 'reported' : 'nickname';
     try {
-      const s = new WebSocket(MATCH_URL);
-      const timeout = setTimeout(() => s.close(), 7000);
-      s.onclose = () => clearTimeout(timeout);
-      s.onopen = () => {
-        try { s.send(JSON.stringify({t:'report', build: APP_BUILD, id: pvp.id, name: nameOf(), level: lvOf(), points: pvp.points})); } catch (e){}
+      const socket = new WebSocket(MATCH_URL);
+      const timeout = setTimeout(() => socket.close(), 7000);
+      socket.onclose = () => clearTimeout(timeout);
+      socket.onopen = () => {
+        if (pvp.name !== submitted) { socket.close(); return; }
+        try { socket.send(JSON.stringify(request)); } catch (e){}
       };
-      s.onmessage = event => {
-        try { if (['reported', 'error'].includes(JSON.parse(event.data).t)) s.close(); } catch (e){}
+      socket.onmessage = event => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.t === reply && (report || !pvp.nicknamePending)) acceptServerName(message, submitted);
+          if (message.t === reply || message.t === 'error') socket.close();
+        } catch (e){}
       };
-      s.onerror = () => { try { s.close(); } catch (e){} };
+      socket.onerror = () => { try { socket.close(); } catch (e){} };
     } catch (e){}
   }
+  const reportScore = () => exchangeNickname(true);
+  const syncNickname = () => exchangeNickname(pvp.nicknamePending);
 
   function randomBot(level, fallbackMons){
     const pool = (typeof MON !== 'undefined' ? MON : window.__POKE_PATCH__?.mon || []).filter(m => m[4] >= 300 && m[4] <= 500);
@@ -1148,8 +1152,9 @@
     };
     const send = obj => { try { socket.send(JSON.stringify(obj)); } catch (e){} };
 
+    const submitted = pvp.name;
     socket.onopen = () => {
-      send({t: 'hello', id: pvp.id, name: nameOf(), level: payload.level, points: pvp.points});
+      send({t: 'hello', id: pvp.id, name: submitted || undefined, nicknamePending: pvp.nicknamePending, level: payload.level, points: pvp.points});
       const {lineup, enhancements, skills, items, evolutions} = payload;
       send({t: 'join', build: APP_BUILD, lineup, enhancements, skills, items, evolutions});
       cb.onStatus('已连接服务器，正在排队…');
@@ -1158,7 +1163,9 @@
       let m = null;
       try { m = JSON.parse(ev.data); } catch (e){ return; }
       if (!m || !m.t) return;
-      if (m.t === 'waiting'){
+      if (m.t === 'ok'){
+        acceptServerName(m, submitted);
+      } else if (m.t === 'waiting'){
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
         const foe = m.foe || {};
@@ -1172,7 +1179,7 @@
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         const id = String(foe.id || '');
         const firstSide = m.firstSide === 'me' || m.firstSide === 'foe' ? m.firstSide : id < pvp.id ? 'foe' : 'me';
-        finish(cb.ok, {id, name: validateName(foe.name).ok ? foe.name : '训练家',
+        finish(cb.ok, {id, name: displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
                        bot: false, relaysEnhancements, firstSide, seed: m.seed});
       } else if (m.t === 'board' && Array.isArray(m.list)){
@@ -1641,6 +1648,7 @@
     const result = validateName(name);
     if (result.ok){
       pvp.name = result.name;
+      pvp.nicknamePending = !!MATCH_URL;
       savePvp();
     }
     return result;
@@ -1681,7 +1689,8 @@
       }
       body.querySelector('#poTrainerName').textContent = result.name;
       close();
-      pokeToast('名称已保存');
+      if (MATCH_URL) reportScore();
+      else pokeToast('名称已保存');
     });
   }
 
@@ -1803,6 +1812,10 @@
       }, MATCH_START_DELAY);
     };
     const fallback = err => {
+      if (err?.code === 'match-banned'){
+        setStatus('当前账号的匹配资格已被封禁。');
+        return;
+      }
       if (err?.code === 'update-required'){
         setStatus('游戏版本已更新，正在检查并下载新版…');
         navigator.serviceWorker?.getRegistration().then(registration => registration?.update()).catch(() => {});
@@ -2179,9 +2192,15 @@
       fn();
     };
   }
-  const openBattle = guard(hasBattleTeam, TEAM_UNLOCK_HINT, () => go('对战', buildEntry));
+  const openBattle = guard(hasBattleTeam, TEAM_UNLOCK_HINT, () => {
+    go('对战', buildEntry);
+    syncNickname();
+  });
   const openLineup = guard(hasBattleTeam, TEAM_UNLOCK_HINT, () => go('阵型', buildLineup));
-  const openRank = guard(rankUnlocked, '2 级解锁排行榜', () => go('排行榜', buildRank));
+  const openRank = guard(rankUnlocked, '2 级解锁排行榜', () => {
+    go('排行榜', buildRank);
+    syncNickname();
+  });
 
   function installEntries(){
     if (!document.getElementById('pokeHomeIcons')){

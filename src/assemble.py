@@ -146,6 +146,10 @@ data_js = 'window.__POKE_PATCH__=' + json.dumps(
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()
 battle = open(os.path.join(ROOT, 'battle_ui.js'), encoding='utf-8').read()
 pack_config = (Path(ROOT) / 'pack_config.js').read_text(encoding='utf-8')
+relay_source = (Path(REPO) / 'server' / 'server.js').read_text(encoding='utf-8')
+nickname_policy = relay_source.split('/* BEGIN SHARED NICKNAME POLICY */', 1)[1].split('/* END SHARED NICKNAME POLICY */', 1)[0]
+assert battle.count('/*__NICKNAME_POLICY__*/') == 1 and 'function validateName(' in nickname_policy
+battle = battle.replace('/*__NICKNAME_POLICY__*/', nickname_policy.strip(), 1)
 logic = logic.replace('/*__BATTLE_UI__*/', battle)
 
 html = open(SRC, encoding='utf-8', errors='ignore').read()
