@@ -580,6 +580,29 @@
     "gen": 4
   },
   {
+    "id": 10061,
+    "baseId": 670,
+    "key": "floette-eternal",
+    "name": "永恒之花花叶蒂",
+    "formType": "variant",
+    "types": [
+      "fairy"
+    ],
+    "stats": [
+      74,
+      65,
+      67,
+      125,
+      128,
+      92
+    ],
+    "bst": 551,
+    "gen": 6,
+    "versions": [
+      "za"
+    ]
+  },
+  {
     "id": 10062,
     "baseId": 380,
     "key": "latias-mega",
@@ -956,6 +979,126 @@
     "gen": 3
   },
   {
+    "id": 10080,
+    "baseId": 25,
+    "key": "pikachu-rock-star",
+    "name": "摇滚皮卡丘",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "or",
+      "as"
+    ]
+  },
+  {
+    "id": 10081,
+    "baseId": 25,
+    "key": "pikachu-belle",
+    "name": "贵妇皮卡丘",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "or",
+      "as"
+    ]
+  },
+  {
+    "id": 10082,
+    "baseId": 25,
+    "key": "pikachu-pop-star",
+    "name": "偶像皮卡丘",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "or",
+      "as"
+    ]
+  },
+  {
+    "id": 10083,
+    "baseId": 25,
+    "key": "pikachu-phd",
+    "name": "博士皮卡丘",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "or",
+      "as"
+    ]
+  },
+  {
+    "id": 10084,
+    "baseId": 25,
+    "key": "pikachu-libre",
+    "name": "摔角手皮卡丘",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "or",
+      "as"
+    ]
+  },
+  {
     "id": 10087,
     "baseId": 323,
     "key": "camerupt-mega",
@@ -1040,6 +1183,571 @@
     "gen": 1
   },
   {
+    "id": 10093,
+    "baseId": 20,
+    "key": "raticate-totem-alola",
+    "name": "霸主拉达（阿罗拉）",
+    "formType": "variant",
+    "types": [
+      "dark",
+      "normal"
+    ],
+    "stats": [
+      75,
+      71,
+      70,
+      40,
+      80,
+      77
+    ],
+    "bst": 413,
+    "gen": 1,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10094,
+    "baseId": 25,
+    "key": "pikachu-original-cap",
+    "name": "皮卡丘（初始帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10095,
+    "baseId": 25,
+    "key": "pikachu-hoenn-cap",
+    "name": "皮卡丘（丰缘帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10096,
+    "baseId": 25,
+    "key": "pikachu-sinnoh-cap",
+    "name": "皮卡丘（神奥帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10097,
+    "baseId": 25,
+    "key": "pikachu-unova-cap",
+    "name": "皮卡丘（合众帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10098,
+    "baseId": 25,
+    "key": "pikachu-kalos-cap",
+    "name": "皮卡丘（卡洛斯帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10099,
+    "baseId": 25,
+    "key": "pikachu-alola-cap",
+    "name": "皮卡丘（阿罗拉帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10116,
+    "baseId": 658,
+    "key": "greninja-battle-bond",
+    "name": "牵绊变身甲贺忍蛙",
+    "formType": "variant",
+    "types": [
+      "water",
+      "dark"
+    ],
+    "stats": [
+      72,
+      95,
+      67,
+      103,
+      71,
+      122
+    ],
+    "bst": 530,
+    "gen": 6,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10117,
+    "baseId": 658,
+    "key": "greninja-ash",
+    "name": "小智版甲贺忍蛙",
+    "formType": "variant",
+    "types": [
+      "water",
+      "dark"
+    ],
+    "stats": [
+      72,
+      145,
+      67,
+      153,
+      71,
+      132
+    ],
+    "bst": 640,
+    "gen": 6,
+    "versions": [
+      "sun",
+      "moon"
+    ]
+  },
+  {
+    "id": 10121,
+    "baseId": 735,
+    "key": "gumshoos-totem",
+    "name": "霸主猫鼬探长",
+    "formType": "variant",
+    "types": [
+      "normal"
+    ],
+    "stats": [
+      88,
+      110,
+      60,
+      55,
+      60,
+      45
+    ],
+    "bst": 418,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10122,
+    "baseId": 738,
+    "key": "vikavolt-totem",
+    "name": "霸主锹农炮虫",
+    "formType": "variant",
+    "types": [
+      "bug",
+      "electric"
+    ],
+    "stats": [
+      77,
+      70,
+      90,
+      145,
+      75,
+      43
+    ],
+    "bst": 500,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10128,
+    "baseId": 754,
+    "key": "lurantis-totem",
+    "name": "霸主兰螳花",
+    "formType": "variant",
+    "types": [
+      "grass"
+    ],
+    "stats": [
+      70,
+      105,
+      90,
+      80,
+      90,
+      45
+    ],
+    "bst": 480,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10129,
+    "baseId": 758,
+    "key": "salazzle-totem",
+    "name": "霸主焰后蜥",
+    "formType": "variant",
+    "types": [
+      "poison",
+      "fire"
+    ],
+    "stats": [
+      68,
+      64,
+      60,
+      111,
+      60,
+      117
+    ],
+    "bst": 480,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10144,
+    "baseId": 778,
+    "key": "mimikyu-totem-disguised",
+    "name": "霸主谜拟丘（化形布）",
+    "formType": "variant",
+    "types": [
+      "ghost",
+      "fairy"
+    ],
+    "stats": [
+      55,
+      90,
+      80,
+      50,
+      105,
+      96
+    ],
+    "bst": 476,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10145,
+    "baseId": 778,
+    "key": "mimikyu-totem-busted",
+    "name": "霸主谜拟丘（现形布）",
+    "formType": "variant",
+    "types": [
+      "ghost",
+      "fairy"
+    ],
+    "stats": [
+      55,
+      90,
+      80,
+      50,
+      105,
+      96
+    ],
+    "bst": 476,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10146,
+    "baseId": 784,
+    "key": "kommo-o-totem",
+    "name": "霸主杖尾鳞甲龙",
+    "formType": "variant",
+    "types": [
+      "dragon",
+      "fighting"
+    ],
+    "stats": [
+      75,
+      110,
+      125,
+      100,
+      105,
+      85
+    ],
+    "bst": 600,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10147,
+    "baseId": 801,
+    "key": "magearna-original",
+    "name": "原本颜色玛机雅娜",
+    "formType": "variant",
+    "types": [
+      "steel",
+      "fairy"
+    ],
+    "stats": [
+      80,
+      95,
+      115,
+      130,
+      115,
+      65
+    ],
+    "bst": 600,
+    "gen": 7,
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10148,
+    "baseId": 25,
+    "key": "pikachu-partner-cap",
+    "name": "皮卡丘（就决定是你了之帽）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10149,
+    "baseId": 105,
+    "key": "marowak-totem",
+    "name": "霸主嘎啦嘎啦（阿罗拉）",
+    "formType": "variant",
+    "types": [
+      "fire",
+      "ghost"
+    ],
+    "stats": [
+      60,
+      80,
+      110,
+      50,
+      80,
+      45
+    ],
+    "bst": 425,
+    "gen": 1,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10150,
+    "baseId": 743,
+    "key": "ribombee-totem",
+    "name": "霸主蝶结萌虻",
+    "formType": "variant",
+    "types": [
+      "bug",
+      "fairy"
+    ],
+    "stats": [
+      60,
+      55,
+      60,
+      95,
+      70,
+      124
+    ],
+    "bst": 464,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10151,
+    "baseId": 744,
+    "key": "rockruff-own-tempo",
+    "name": "我行我素岩狗狗",
+    "formType": "variant",
+    "types": [
+      "rock"
+    ],
+    "stats": [
+      45,
+      65,
+      40,
+      30,
+      40,
+      60
+    ],
+    "bst": 280,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10153,
+    "baseId": 752,
+    "key": "araquanid-totem",
+    "name": "霸主滴蛛霸",
+    "formType": "variant",
+    "types": [
+      "water",
+      "bug"
+    ],
+    "stats": [
+      68,
+      70,
+      92,
+      50,
+      132,
+      42
+    ],
+    "bst": 454,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10154,
+    "baseId": 777,
+    "key": "togedemaru-totem",
+    "name": "霸主托戈德玛尔",
+    "formType": "variant",
+    "types": [
+      "electric",
+      "steel"
+    ],
+    "stats": [
+      65,
+      98,
+      63,
+      40,
+      73,
+      96
+    ],
+    "bst": 435,
+    "gen": 7,
+    "versions": [
+      "us",
+      "um"
+    ]
+  },
+  {
     "id": 10157,
     "baseId": 800,
     "key": "necrozma-ultra",
@@ -1061,6 +1769,76 @@
     "gen": 7
   },
   {
+    "id": 10158,
+    "baseId": 25,
+    "key": "pikachu-starter",
+    "name": "搭档皮卡丘",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      45,
+      80,
+      50,
+      75,
+      60,
+      120
+    ],
+    "bst": 430,
+    "gen": 1,
+    "versions": [
+      "lgp"
+    ]
+  },
+  {
+    "id": 10159,
+    "baseId": 133,
+    "key": "eevee-starter",
+    "name": "搭档伊布",
+    "formType": "variant",
+    "types": [
+      "normal"
+    ],
+    "stats": [
+      65,
+      75,
+      70,
+      65,
+      85,
+      75
+    ],
+    "bst": 435,
+    "gen": 1,
+    "versions": [
+      "lge"
+    ]
+  },
+  {
+    "id": 10160,
+    "baseId": 25,
+    "key": "pikachu-world-cap",
+    "name": "皮卡丘（世界帽子）",
+    "formType": "variant",
+    "types": [
+      "electric"
+    ],
+    "stats": [
+      35,
+      55,
+      40,
+      50,
+      50,
+      90
+    ],
+    "bst": 320,
+    "gen": 1,
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
     "id": 10190,
     "baseId": 890,
     "key": "eternatus-eternamax",
@@ -1080,6 +1858,31 @@
     ],
     "bst": 1125,
     "gen": 8
+  },
+  {
+    "id": 10192,
+    "baseId": 893,
+    "key": "zarude-dada",
+    "name": "阿爸萨戮德",
+    "formType": "variant",
+    "types": [
+      "dark",
+      "grass"
+    ],
+    "stats": [
+      105,
+      120,
+      105,
+      70,
+      95,
+      105
+    ],
+    "bst": 600,
+    "gen": 8,
+    "versions": [
+      "sword",
+      "shield"
+    ]
   },
   {
     "id": 10195,
@@ -1779,6 +2582,31 @@
     ],
     "bst": 502,
     "gen": 8
+  },
+  {
+    "id": 10272,
+    "baseId": 901,
+    "key": "ursaluna-bloodmoon",
+    "name": "赫月月月熊",
+    "formType": "variant",
+    "types": [
+      "ground",
+      "normal"
+    ],
+    "stats": [
+      113,
+      70,
+      120,
+      135,
+      65,
+      52
+    ],
+    "bst": 555,
+    "gen": 8,
+    "versions": [
+      "scarlet",
+      "violet"
+    ]
   },
   {
     "id": 10278,

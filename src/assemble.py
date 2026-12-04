@@ -139,7 +139,11 @@ art = {
 
 data_js = 'window.__POKE_PATCH__=' + json.dumps(
     {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art, 'statsByGen': stats_by_generation,
-     'specialVers': [{'id': 'za', 'name': '传说 Z-A', 'gen': 9, 'year': 2025, 'set': 'home', 'color': '#329266'}],
+     'specialVers': [
+         {'id': 'za', 'name': '传说 Z-A', 'gen': 9, 'year': 2025, 'set': 'home', 'color': '#329266'},
+         {'id': 'lgp', 'name': "Let's Go! 皮卡丘", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#f2c53d'},
+         {'id': 'lge', 'name': "Let's Go! 伊布", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#b57850'},
+     ],
      'special': special_forms, 'moves': moves_gt80, 'items': held_items, 'itemCopy': item_copy},
     ensure_ascii=False, separators=(',', ':')
 ) + ';\n'
@@ -258,7 +262,7 @@ html = html.replace(old_market_field,
 # ===== 第 6 档稀有度「钻石 (tier=5)」扩展 =====
 rar_old = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分之一', short:'前亿分之一'},\n];")
 rar_new = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分之一', short:'前亿分之一'},\n"
-           "  {key:'DIA', threshold:1, label:'钻石', rank:'钻石限定', short:'钻石'},\n];")
+           "  {key:'DR', threshold:1, label:'钻石', rank:'钻石限定', short:'钻石'},\n];")
 assert html.count(rar_old) == 1, 'RARITIES anchor not unique'
 html = html.replace(rar_old, rar_new, 1)
 
@@ -316,7 +320,7 @@ diamond_branch = (
     "    band(dia,{duration:2.7,thick:1.45,amp:26,alpha:.92});\n"
     "    band(dia.slice().reverse(),{duration:2.9,thick:.62,amp:18,alpha:.5,delay:.25});\n"
     "    bubble(innerWidth/2,innerHeight+10,60,{colors:dia,spreadX:innerWidth*.55,size:[4,16],rise:[140,320],life:[2.2,3.4],window:2});\n"
-    "    at(2000,()=>{sfx('urDrop');splash('DIA','dia');flash.className='flash DIA';void flash.offsetWidth;flash.classList.add('go');});\n"
+    "    at(2000,()=>{sfx('urDrop');splash('DR','dr');flash.className='flash DR';void flash.offsetWidth;flash.classList.add('go');});\n"
     "    at(4000,()=>{card.classList.add('foil');present();});\n"
     "    at(5100,()=>{sfx('urShimmer');card.classList.add('dissolve');});\n"
     "    at(6400,()=>{card.classList.remove('foil','dissolve');sfx('urLand');const [x,y,r]=cardCenter();ripples(x,y,dia,7,big,2.6,.24);emit(x,y,90,{colors:dia,spread:TAU,speed:[45,220],life:[1.4,3.6],size:[1.5,4],jitter:r.width});});\n"
@@ -353,13 +357,7 @@ bundle_path = Path('assets') / f'game.{build_id}.js'
 bundle = Path(REPO) / bundle_path
 bundle.parent.mkdir(exist_ok=True)
 bundle.write_bytes(game)
-# 清掉旧版本的包（只保留本次构建产物，避免仓库里堆满 3MB 的旧游戏脚本）
-for old in bundle.parent.glob('game.*.js'):
-    if old.name != bundle.name:
-        try:
-            old.unlink()
-        except OSError:
-            pass
+# 保留上一版脚本，供旧首页及离线缓存完成升级。
 integrity = 'sha384-' + base64.b64encode(hashlib.sha384(game).digest()).decode('ascii')
 boot = boot.replace('__POKECARD_ASSETS__', json.dumps({
     'path': bundle_path.as_posix(), 'mirror': cdn_url, 'integrity': integrity,

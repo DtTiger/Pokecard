@@ -22,7 +22,6 @@
   const MON_BY_ID = new Map(MON.map(m => [m[0], m]));
   const ROSTER_SET = {};
   for (const k in ROSTER) ROSTER_SET[k] = new Set(ROSTER[k]);
-  const RARITY_BANDS = [300, 400, 525, 600];
   const tierOf = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
   const DIAMOND_TIER = 5;
   /* 黄金大师球：100% 只出钻石卡（种族值越高越难抽，见 pickDia） */
@@ -35,7 +34,12 @@
   const MOVE_BY_CARD_ID = new Map(MOVES.map(mv => [mv.cardId, mv]));
   const englishItemWords = I18N.en.words;
   const titleCase = word => word.charAt(0).toUpperCase() + word.slice(1);
+  for (const key of specialShelfPacks){
+    const conf = PACK_CONF[key];
+    englishItemWords[conf.name] = conf.englishName;
+  }
   Object.assign(englishItemWords, {
+    '市场已刷新': 'Market refreshed',
     '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
     '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',
     '全通用': 'All versions', '分类': 'Category', '触发': 'Trigger', '通用': 'General',
@@ -65,19 +69,23 @@
     return {...item, description: text, triggerLabel: trigger};
   }
   const ITEM_BY_CARD_ID = new Map(ITEMS.map(item => [item.cardId, describeItem(item)]));
-  const DIAMOND_IDS = SPECIAL.map(sp => sp.id);
+  const specialTier = sp => sp.formType === 'variant' ? tierOf(sp.bst) : DIAMOND_TIER;
+  const DIAMOND_IDS = SPECIAL.filter(sp => specialTier(sp) === DIAMOND_TIER).map(sp => sp.id);
   const DIAMOND_BY_TYPE = {};
-  for (const sp of SPECIAL) for (const t of sp.types) (DIAMOND_BY_TYPE[t] || (DIAMOND_BY_TYPE[t] = [])).push(sp.id);
+  for (const id of DIAMOND_IDS){
+    for (const t of SPECIAL_BY_ID.get(id).types) (DIAMOND_BY_TYPE[t] ||= []).push(id);
+  }
   const VER_BY_ID = new Map(CARD_VERS.map((v, i) => [v.id, i]));
   const DIAMOND_VERS = { mega: ['x', 'y', 'or', 'as'], gmax: ['sword', 'shield'], ultra: ['us', 'um'] };
   function legacySpecialVersion(sp){
+    if (sp.formType === 'variant') return specialVersion(sp);
     const pool = DIAMOND_VERS[sp.formType] || ['x'];
     return VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? 0;
   }
   function specialVersion(sp){
     const pool = sp.versions;
-    return pool?.length ? VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? legacySpecialVersion(sp)
-      : legacySpecialVersion(sp);
+    if (pool?.length) return VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? 0;
+    return sp.formType === 'variant' ? 0 : legacySpecialVersion(sp);
   }
   function isMonKey(key){ const id = Number(String(key).split(':')[0]); return MON_BY_ID.has(id) || SPECIAL_BY_ID.has(id); }
   function isSpecialKey(key){ const id = Number(String(key).split(':')[0]); return SPECIAL_BY_ID.has(id); }
@@ -113,6 +121,23 @@
       return nat.up === i ? Math.floor(v * 1.1) : Math.floor(v * 0.9);
     });
   }
+  function enhancedStats(base, nat, level, key){
+    const stats = natureStats(base, nat);
+    if (!level) return stats;
+    const [first, second, ...others] = base.map((_, i) => i)
+      .sort((a, b) => base[b] - base[a] || a - b);
+    stats[first] += 2 * level;
+    stats[second] += 2 * level;
+    // 同一卡键的每级分配可重现，读档与联机双方用相同结果。
+    const rng = randomFor(hashStr(key), 2026);
+    for (let i = 0; i < level; i++){
+      const a = Math.floor(rng() * 4);
+      const b = Math.floor(rng() * 3);
+      stats[others[a]]++;
+      stats[others[b < a ? b : b + 1]]++;
+    }
+    return stats;
+  }
   function natureText(nat){
     return nat.up < 0 ? '无修正' : `${STAT_CN[nat.up]} +10%　${STAT_CN[nat.down]} -10%`;
   }
@@ -124,6 +149,13 @@
     for (const m of MON) if (set.has(m[0])) buckets[tierOf(monBst(m, v.gen))].push(m[0]);
     return buckets;
   });
+  const variantPoolVersions = {lgp: 'yellow', lge: 'yellow', za: 'violet'};
+  for (const form of SPECIAL.filter(sp => specialTier(sp) < DIAMOND_TIER)){
+    const vi = specialVersion(form), version = CARD_VERS[vi];
+    // 独立版本的形态一起进入同地区或世代的常规包池。
+    const poolIndex = vi < VERS.length ? vi : VER_BY_ID.get(variantPoolVersions[version.id]);
+    VPOOL[poolIndex][specialTier(form)].push(form.id);
+  }
 
   /* 卡包：只保留五种精灵球 */
   const BALLS = {
@@ -150,29 +182,19 @@
     moon:    {top:'#1b2a4a', bottom:'#f4f1ea', accent:'#f7e04a', deco:'crescent'},
     heavy:   {top:'#6b7280', bottom:'#e6e8ee', accent:'#c3ccdd', deco:'stripes'},
     love:    {top:'#f08ab0', bottom:'#f4f1ea', accent:'#ffffff', deco:'heart'},
+    gsBlue:  {top:'#3e8ac9', bottom:'#d5edff', accent:'#d4edff', deco:'gs'},
+    gsGold:  {top:'#bb8539', bottom:'#f1ebe1', accent:'#ffe0a0', deco:'gs'},
+    gsViolet:{top:'#8755c9', bottom:'#eadcf8', accent:'#ebd5ff', deco:'gs'},
+    gsGreen: {top:'#358768', bottom:'#d5f2df', accent:'#bff3cd', deco:'gs'},
     candy:   {top:'#48b8ff', bottom:'#e9f7ff', accent:'#b6f2ff', deco:'candy'}
   };
-  /* 属性池：某版本里属于该属性的宝可梦 */
-  const TYPE_POOL = VERS.map(v => {
-    const set = ROSTER_SET[v.dex] || new Set();
-    const byType = {};
-    for (const m of MON){
-      if (!set.has(m[0])) continue;
-      for (const t of m[2]) (byType[t] || (byType[t] = [])).push(m[0]);
-    }
-    return byType;
-  });
   /* 每版本 × 属性 × 稀有度的细分池子 */
-  const TPOOL_T = VERS.map((v, vi) => {
+  const TPOOL_T = VPOOL.map(pool => {
     const out = {};
-    for (const t in TYPE_POOL[vi]){
-      const buckets = [[], [], [], [], []];
-      for (const id of TYPE_POOL[vi][t]){
-        const m = MON_BY_ID.get(id);
-        if (m) buckets[tierOf(monBst(m, v.gen))].push(id);
-      }
-      out[t] = buckets;
-    }
+    pool.forEach((ids, tier) => ids.forEach(id => {
+      const types = SPECIAL_BY_ID.get(id)?.types ?? MON_BY_ID.get(id)[2];
+      for (const type of types) (out[type] ||= [[], [], [], [], []])[tier].push(id);
+    }));
     return out;
   });
   /* 属性球的稀有度构成 = 该属性池的真实分布（也直接用于包面标记） */
@@ -202,12 +224,12 @@
     const conf = PACK_CONF[key];
     const prev = PACK_KINDS[key] || {};
     PACK_KINDS[key] = Object.assign({}, prev, {
-      name: conf.name, weights: conf.weights.slice(), groups: null,
-      filter: null, lon: null, sky: null, shelf: null, famous: false, ball: conf.ball
+      name: conf.name, weights: conf.weights?.slice() ?? [], groups: null,
+      filter: null, lon: null, sky: null, shelf: conf.shelf ?? null, famous: false, ball: conf.ball
     });
   }
 
-  const PACK_GRADES = ['N', 'R', 'SR', 'SSR', 'UR', 'DIA'];
+  const PACK_GRADES = ['N', 'R', 'SR', 'SSR', 'UR', 'DR'];
   const pick = list => list[Math.floor(Math.random() * list.length)];
   function normalizePackWeights(weights){
     const total = weights.reduce((sum, value) => sum + value, 0);
@@ -238,7 +260,7 @@
     const odds = normalizePackWeights(weights);
     return odds ? {vi, buckets, odds} : null;
   }
-  const pokemonPackPools = new Map(Object.values(PACK_CONF).filter(conf => conf.kind !== 'candy').map(conf =>
+  const pokemonPackPools = new Map(Object.values(PACK_CONF).filter(conf => conf.kind !== 'candy' && !conf.slots).map(conf =>
     [conf, VERS.map((_, vi) => pokemonPackPool(conf, vi)).filter(Boolean)]));
 
   function monCard(id, vi, natIdx, level){
@@ -250,9 +272,10 @@
     const ver = VERS[vi] || VERS[0];
     const nat = natIdx == null ? natureOf(m[0], vi) : natureAt(natIdx);
     const code = vi * NAT_COUNT + nat.idx;
-    const enhancement = enhancementLevel(level ?? save.enhancements[m[0] + ':' + code]);
-    const base = monBase(m, ver.gen), bst = monBst(m, ver.gen);
-    const stats = natureStats(base, nat).map(score => score + enhancement);
+    const key = m[0] + ':' + code;
+    const enhancement = enhancementLevel(level ?? save.enhancements[key]);
+    const base = monBase(m, ver.gen), bst = monBst(m, ver.gen), tier = tierOf(bst);
+    const stats = enhancedStats(base, nat, enhancement, key);
     const attributes = stats.map((score, i) => ({
       name: STAT_CN[i], score, base: base[i],
       rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
@@ -265,10 +288,10 @@
       age: code, life: 720, remaining: Math.max(0, 720 - bst), maxAge: 720, bst,
       nation: '第' + m[5] + '世代', place: REGION[ver.dex] || '未知', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
-      attributes, tags: [], x: 0, score: bst, tier: tierOf(bst),
+      attributes, tags: [], x: 0, score: bst, tier,
       art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: m[0], name: m[1], types: m[2], base, stats, bst, gen: m[5],
-               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement }
+               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement, tier }
     };
   }
   function specialCard(sp, natIdx, level){
@@ -277,8 +300,10 @@
     const savedVi = legacySpecialVersion(sp);
     const nat = natIdx == null ? natureOf(sp.id, savedVi) : natureAt(natIdx);
     const code = savedVi * NAT_COUNT + nat.idx;
-    const enhancement = enhancementLevel(level ?? save.enhancements[sp.id + ':' + code]);
-    const stats = natureStats(sp.stats, nat).map(score => score + enhancement);
+    const key = sp.id + ':' + code;
+    const enhancement = enhancementLevel(level ?? save.enhancements[key]);
+    const stats = enhancedStats(sp.stats, nat, enhancement, key);
+    const tier = specialTier(sp), isDiamond = tier === DIAMOND_TIER;
     const attributes = stats.map((score, i) => ({
       name: STAT_CN[i], score, base: sp.stats[i],
       rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
@@ -289,13 +314,13 @@
       id: sp.id, name: sp.name, female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
       age: code, life: 720, remaining: Math.max(0, 720 - sp.bst), maxAge: 720, bst: sp.bst,
-      nation: '第' + ver.gen + '世代', place: '钻石限定', era: ver.name, role: '',
+      nation: '第' + ver.gen + '世代', place: isDiamond ? '钻石限定' : '特殊形态', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
-      attributes, tags: [], x: 0, score: sp.bst, tier: DIAMOND_TIER,
+      attributes, tags: [], x: 0, score: sp.bst, tier,
       art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: sp.id, name: sp.name, types: sp.types, base: sp.stats, stats, bst: sp.bst, gen: ver.gen,
-               flag: 'D', ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement,
-               isDiamond: true, formType: sp.formType, baseId: sp.baseId, tier: DIAMOND_TIER }
+               flag: isDiamond ? 'D' : MON_BY_ID.get(sp.baseId)?.[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement,
+               isDiamond, formType: sp.formType, baseId: sp.baseId, tier }
     };
   }
   function moveCard(cardId){
@@ -340,7 +365,7 @@
     Object.entries(P.art || {}).map(([set, ids]) => [set, new Set(ids)])
   );
   function artPath(mon){
-    if (mon.isDiamond) return `art/special/${mon.id}.webp`;
+    if (mon.formType) return `art/special/${mon.id}.webp`;
     const set = mon.ver?.set;
     const folder = versionArt[set]?.has(mon.id) ? set : 'default';
     return `art/${folder}/${mon.id}.webp`;
@@ -509,13 +534,77 @@
       odds[grade] += chance / pools.length;
     });
     const ur = odds[4];
-    // With very scarce UR, DIA stays below ~51% of UR; the curve approaches 0.5% in high-tier packs.
+    // With very scarce UR, DR stays below ~51% of UR; the curve approaches 0.5% in high-tier packs.
     if (conf.diaOnly) return [conf, [0, 0, 0, 0, 0, 1]];
     const diamond = DIAMOND_CAP * (1 + DIAMOND_UR_SCALE) * ur / (ur + DIAMOND_UR_SCALE);
     return [conf, [...odds.map(chance => chance * (1 - diamond)), diamond]];
   }));
+  const shelfDraws = Array.from({length: PACK_GRADES.length}, () => new Map());
+  const selectedDraws = new Map();
+  function addShelfDraw(id, vi, bst, tier){
+    function add(pool){
+      const versions = pool.get(id) ?? [];
+      versions.push({id, vi, bst, tier, dex: SPECIAL_BY_ID.get(id)?.baseId ?? id});
+      pool.set(id, versions);
+    }
+    add(shelfDraws[tier]);
+    if (bst >= 590 && bst <= 670) add(selectedDraws);
+  }
+  VPOOL.forEach((buckets, vi) => buckets.forEach((ids, tier) => ids.forEach(id => {
+    const bst = SPECIAL_BY_ID.get(id)?.bst ?? monBst(MON_BY_ID.get(id), VERS[vi].gen);
+    addShelfDraw(id, vi, bst, tier);
+  })));
+  for (const id of DIAMOND_IDS){
+    const sp = SPECIAL_BY_ID.get(id);
+    addShelfDraw(id, specialVersion(sp), sp.bst, DIAMOND_TIER);
+  }
+  const inverseBst = card => 1 / card.bst;
+  const shelfDrawTable = (pool, weight) => Array.from(pool.values(), versions => [
+    versions.reduce((sum, card) => sum + weight(card), 0) / versions.length,
+    versions
+  ]);
+  const shelfSsr = Array.from(shelfDraws[3].values());
+  const shelfUr = shelfDrawTable(shelfDraws[4], inverseBst);
+  const shelfMixed = [...shelfUr, ...shelfDrawTable(shelfDraws[DIAMOND_TIER], inverseBst)];
+  const shelfSelected = shelfDrawTable(selectedDraws, inverseBst);
+  function shelfSlotOdds(slot){
+    const table = slot === 'selected' ? shelfSelected : shelfMixed;
+    const weights = PACK_GRADES.map(() => 0);
+    for (const [weight, versions] of table){
+      const versionTotal = versions.reduce((sum, card) => sum + inverseBst(card), 0);
+      for (const card of versions) weights[card.tier] += weight * inverseBst(card) / versionTotal;
+    }
+    return normalizePackWeights(weights);
+  }
+  const slotOdds = {mixed: shelfSlotOdds('mixed'), selected: shelfSlotOdds('selected')};
+  for (const key of specialShelfPacks){
+    const conf = PACK_CONF[key];
+    const odds = PACK_GRADES.map((_, i) => conf.slots.reduce((sum, slot) =>
+      sum + (typeof slot === 'number' ? Number(slot === i) : slotOdds[slot][i]), 0) / conf.slots.length);
+    pokemonPackOdds.set(conf, odds);
+    PACK_KINDS[key].weights = odds;
+  }
   function packOdds(conf){
     return conf.kind === 'candy' ? [...candyOdds, 0] : pokemonPackOdds.get(conf);
+  }
+  function drawShelfCard(conf, drawn){
+    const slot = conf.slots[drawn.length];
+    let card;
+    if (slot === 3){
+      card = pick(pick(shelfSsr));
+    } else {
+      let table = slot === 4 ? shelfUr : shelfMixed;
+      if (slot === 'selected'){
+        const ids = new Set(drawn.map(key => {
+          const id = Number(key.split(':')[0]);
+          return SPECIAL_BY_ID.get(id)?.baseId ?? id;
+        }));
+        table = shelfSelected.filter(([, versions]) => !ids.has(versions[0].dex));
+      }
+      const versions = weighted(table, Math.random);
+      card = weighted(versions.map(card => [inverseBst(card), card]), Math.random);
+    }
+    return monCard(card.id, card.vi, Math.floor(Math.random() * NAT_COUNT));
   }
   /* 钻石池：权重 = 1 / 种族值 —— 种族值越高，开出概率越低 */
   const DIA_WEIGHTS = new WeakMap();
@@ -542,8 +631,9 @@
   }
 
   const _drawFromPack = drawFromPack;
-  drawFromPack = function(key, state, lv){
+  drawFromPack = function(key, state, lv, drawn = []){
     const k = String(key).split(':')[0], conf = PACK_CONF[k] || PACK_CONF.base;
+    if (conf.slots) return {person: drawShelfCard(conf, drawn), queue: []};
     if (conf.kind === 'candy'){
       const tier = rollPackGrade(candyOdds);
       return {person: itemCard(pick(ITEMS_BY_TIER[tier])), queue: []};
@@ -568,32 +658,43 @@
     return monCard(id, Math.max(0, Math.min(VERS.length - 1, vi)), nat, level);
   }
   loadPerson = key => pokemonFromKey(key);
+  pending = savedPending();
 
   /* 强化规则：抽到「同版本 + 同一种宝可梦」的重复卡时，从已有的同款里随机挑一张 +1
      （性格不同也算同款；例如已有 5 只「红版超梦」，再抽到红版超梦就随机强化其中一只） */
-  const splitKey = key => {
-    const [id, code] = String(key).split(':').map(Number);
-    return {id: id || 0, vi: Math.floor((code || 0) / NAT_COUNT)};
+  const enhancementGroup = key => {
+    const colon = key.indexOf(':');
+    return key.slice(0, colon) + ':' + Math.floor(Number(key.slice(colon + 1)) / NAT_COUNT);
   };
   const collectOriginal = collectCard;
-  collectCard = function(who, queue, received){
-    const key = personKey(who);
-    const mine = splitKey(key);
-    // 抽之前就持有的「同版本 + 同一种宝可梦」（性格不同也算同款）
-    const pool = save.keys.filter(k => {
-      const p = splitKey(k);
-      return p.id === mine.id && p.vi === mine.vi;
-    });
-    const first = collectOriginal(who, queue);
-    if (!received || !who.__mon || !pool.length) return first;
-    const target = pool[Math.floor(Math.random() * pool.length)];
+  collectCard = function(who, queue, received, batchCollection){
+    if (!received || !who.__mon) return collectOriginal(who, queue, received, batchCollection);
+    const key = personKey(who), group = enhancementGroup(key);
+    if (batchCollection && !batchCollection.groups){
+      const groups = batchCollection.groups = new Map();
+      for (const ownedKey of save.keys){
+        const ownedGroup = enhancementGroup(ownedKey);
+        if (!groups.has(ownedGroup)) groups.set(ownedGroup, []);
+        groups.get(ownedGroup).push(ownedKey);
+      }
+    }
+    const groups = batchCollection?.groups;
+    const pool = groups ? (groups.get(group) ?? []) : save.keys.filter(k => enhancementGroup(k) === group);
+    const previousCount = pool.length;
+    const first = collectOriginal(who, queue, received, batchCollection);
+    if (groups && first){
+      pool.push(key);
+      if (!previousCount) groups.set(group, pool);
+    }
+    if (!previousCount) return first;
+    const target = pool[Math.floor(Math.random() * previousCount)];
     const nextLevel = Math.min(MAX_ENHANCEMENT, enhancementLevel(save.enhancements[target]) + 1);
     save.enhancements[target] = nextLevel;
     if (target === key){
       const upgraded = pokemonFromKey(key, nextLevel);
       who.attributes = upgraded.attributes;
       who.__mon = upgraded.__mon;
-    } else {
+    } else if (!batchCollection) {
       try {
         const p = loadPerson(target);
         pokeToast(`强化 +${nextLevel}：${p.name}（${p.__mon.nature}）`);
@@ -605,10 +706,9 @@
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
   advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
 
-  /* 迁移旧货架：新 6 槽规则（前 4 槽属性球、第 5 槽 ultra/beast/master、第 6 槽 ultra/candy）。
-     旧货架不符合则平滑重掷，保留已领取状态。 */
+  /* 旧货架与新槽位规则不兼容时，保留已领取状态。 */
   const TYPE_BALL_SET = new Set(typeBallPacks);
-  const SHELF_SLOT4 = new Set(['ultra', 'beast', 'master']);
+  const SHELF_SLOT4 = new Set(['ultra', 'beast', 'master', ...specialShelfPacks]);
   const SHELF_SLOT5 = new Set(['ultra', 'candy']);
   const shelfValid = offers => {
     if (!Array.isArray(offers) || offers.length !== 6) return false;
@@ -619,10 +719,10 @@
     return true;
   };
   const readMarket = marketState;
-  marketState = function(now){
+  marketState = function(now = Date.now()){
     const state = readMarket(now);
     if (shelfValid(state.offers)) return state;
-    state.offers = rollPokemonShelf();
+    state.offers = rollShelf(state, now);
     storeSave();
     return state;
   };
@@ -748,6 +848,7 @@
   /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
   const _renderPerson = renderPerson;
   renderPerson = function(p, source, animate){
+    if (source !== 'binder') byId('binderNatureNav').hidden = true;
     _renderPerson(p, source, animate);
     try { decorateCard(p); } catch (err){}
   };
@@ -774,17 +875,13 @@
     if (!card) return;
     const oldBox = card.querySelector('.pk-special-box');
     if (oldBox) oldBox.remove();
-    const gradeBadge = card.querySelector('.name-grade.DIA');
-    if (gradeBadge) gradeBadge.textContent = 'DIA';
     addEnhancementBadge(byId('personName'), mon.enhancement);
     const serial = card.querySelector('.serial');
-    if (serial) serial.textContent = mon.isDiamond
-      ? `NO. ${String(mon.baseId).padStart(4, '0')} · 钻石`
-      : `NO. ${String(mon.id).padStart(4, '0')} · ${mon.ver.name}`;
+    if (serial) serial.textContent = `NO. ${String(mon.baseId ?? mon.id).padStart(4, '0')} · ${mon.isDiamond ? '钻石' : mon.ver.name}`;
     const origin = card.querySelector('.origin');
     if (origin) origin.innerHTML = mon.isDiamond
       ? `✦ 钻石限定 · ${FORM_LABEL_CN[mon.formType] || '特殊形态'}<br>第${mon.gen}世代 · ${mon.ver.name}`
-      : `第${mon.gen}世代 · ${REGION[mon.ver.dex] || ''}图鉴<br>${mon.ver.name} · ${mon.ver.year} 年`;
+      : `第${mon.gen}世代 · ${mon.formType ? '特殊形态' : (REGION[mon.ver.dex] || '') + '图鉴'}<br>${mon.ver.name} · ${mon.ver.year} 年`;
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>种族值</dt><dd><strong>${mon.bst}</strong></dd></div>
@@ -923,7 +1020,7 @@
 
   /* 供战斗模块复用同一套性格/能力值与图鉴元数据 */
   window.__pokeMon = {
-    STAT_CN, NATURES, TYPE_CN, TYPE_COLOR, VERS, REGION,
+    STAT_CN, NATURES, TYPE_CN, TYPE_COLOR, VERS, CARD_VERS, REGION,
     natureOf, natureStats, natureText, statRank, artPath,
     info: (key, level) => pokemonFromKey(key, level).__mon,
     isMonKey, isSpecialKey, isMoveKey, isItemKey,
@@ -936,38 +1033,33 @@
 
   /* ---------- 图鉴：名称/编号查找 + 类型/世代/版本/属性筛选 + 排序 ---------- */
   let dexName = '', dexKind = 'all', dexGen = '', dexVer = '', dexType = '';
-  /* 排序项：编号 / 等级 / 种族值 / HP / 防御 / 特防 / 速度 / 强化，后七项都是双向 */
-  const STAT_SORT_INDEX = {hp: 0, def: 2, spd: 4, spe: 5};
-  const STAT_SORT_NAME = {hp: 'HP', def: '防御', spd: '特防', spe: '速度'};
+  let ownedNatureGroups = new Map();
+  const binderGroupId = key => {
+    const meta = binderMeta(key);
+    return meta.base ? `${meta.id}:${meta.gen}:${meta.ver}` : key;
+  };
+  const STAT_SORT_INDEX = {hp: 0, atk: 1, def: 2, spa: 3, spd: 4, spe: 5};
   const BINDER_SORTS = [
-    ['dex', '编号（默认）'],
-    ['tier-desc', '等级 高→低'],
-    ['tier-asc', '等级 低→高'],
+    ['dex', '编号 小→大（默认）'],
+    ['dex-desc', '编号 大→小'],
     ['bst-desc', '种族值/威力 高→低'],
     ['bst-asc', '种族值/威力 低→高'],
-    ['hp-desc', 'HP 高→低'],
-    ['hp-asc', 'HP 低→高'],
-    ['def-desc', '防御 高→低'],
-    ['def-asc', '防御 低→高'],
-    ['spd-desc', '特防 高→低'],
-    ['spd-asc', '特防 低→高'],
-    ['spe-desc', '速度 高→低'],
-    ['spe-asc', '速度 低→高'],
+    ...Object.entries(STAT_SORT_INDEX).flatMap(([field, i]) => [
+      [field + '-desc', STAT_CN[i] + ' 高→低'], [field + '-asc', STAT_CN[i] + ' 低→高']
+    ]),
     ['enhance-desc', '强化等级 高→低'],
     ['enhance-asc', '强化等级 低→高']
   ];
   const SORT_TIP = {
     dex: '',
-    'tier-desc': '按等级：钻石 → N，同档按编号',
-    'tier-asc': '按等级：N → 钻石，同档按编号',
     'bst-desc': '按种族值/威力：从高到低',
     'bst-asc': '按种族值/威力：从低到高',
     'enhance-desc': '按强化等级：从高到低',
     'enhance-asc': '按强化等级：从低到高'
   };
-  for (const [field, cn] of Object.entries(STAT_SORT_NAME)){
-    SORT_TIP[field + '-desc'] = `按${cn}：从高到低（含性格与强化）`;
-    SORT_TIP[field + '-asc'] = `按${cn}：从低到高（含性格与强化）`;
+  for (const [field, i] of Object.entries(STAT_SORT_INDEX)){
+    SORT_TIP[field + '-desc'] = `按${STAT_CN[i]}：从高到低（含性格与强化）`;
+    SORT_TIP[field + '-asc'] = `按${STAT_CN[i]}：从低到高（含性格与强化）`;
   }
   const KIND_OPTIONS = [
     ['all', '全部'],
@@ -976,11 +1068,12 @@
     ['mega', 'Mega'],
     ['gmax', '极巨化'],
     ['ultra', '究极'],
+    ['variant', '其他特殊形态'],
     ['move', '技能卡'],
     ['item', '道具卡']
   ];
   const GEN_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  const VER_OPTIONS = VERS;
+  const VER_OPTIONS = CARD_VERS;
   const TYPE_OPTIONS = Object.keys(TYPE_CN);
   let binderSort = 'dex';
   try {
@@ -995,21 +1088,22 @@
     if (m) return m;
     const parts = String(key).split(':');
     const id = Number(parts[0]), code = Number(parts[1]) || 0;
-    m = { id: id || 0, code, name: '', kind: 'regular', gen: 0, ver: '', types: [], bst: 0, tier: 0 };
+    m = { id: id || 0, dex: id || 0, code, name: '', kind: 'regular', gen: 0, ver: '', types: [], bst: 0, tier: 0 };
     if (id >= 1 && id <= 1025){
       const mon = MON_BY_ID.get(id);
       if (mon){
-        const vi = Math.min(Math.floor(code / NAT_COUNT), VERS.length - 1);
-        m.name = mon[1]; m.gen = mon[5]; m.types = mon[2]; m.bst = mon[4]; m.tier = tierOf(mon[4]);
-        m.ver = (VERS[vi] || {}).id || '';
-        m.base = monBase(mon, (VERS[vi] || {}).gen);   // 供 HP / 防御 / 特防 / 速度 排序用
+        const vi = Math.min(Math.floor(code / NAT_COUNT), VERS.length - 1), ver = VERS[vi];
+        m.name = mon[1]; m.gen = mon[5]; m.types = mon[2];
+        m.bst = monBst(mon, ver.gen); m.tier = tierOf(m.bst);
+        m.ver = ver.id; m.base = monBase(mon, ver.gen);
       }
     } else if (id >= 10001 && id <= 29999){
       const sp = SPECIAL_BY_ID.get(id);
       if (sp){
-        m.name = sp.name; m.gen = sp.gen; m.types = sp.types; m.bst = sp.bst; m.tier = DIAMOND_TIER;
+        const ver = CARD_VERS[specialVersion(sp)];
+        m.name = sp.name; m.gen = ver.gen; m.types = sp.types; m.bst = sp.bst; m.tier = specialTier(sp);
         m.base = sp.stats;
-        m.ver = (VERS[specialVersion(sp)] || {}).id || ''; m.kind = sp.formType; m.dex = sp.baseId;
+        m.ver = ver.id; m.kind = sp.formType; m.dex = sp.baseId;
       }
     } else if (id >= 30001 && id <= 39999){
       const mv = MOVE_BY_CARD_ID.get(id);
@@ -1021,29 +1115,26 @@
     BINDER_META.set(key, m);
     return m;
   }
-  /* 单项六维：基础值 → 性格修正 → 强化 +N（HP 不吃性格） */
-  function statSortValue(key, meta, index){
-    if (!meta.base) return null;                       // 技能卡 / 道具卡没有六维
-    const nat = natureAt(meta.code % NAT_COUNT);
-    return natureStats(meta.base, nat)[index] + enhancementLevel(save.enhancements[key]);
+  function binderSortValue(key, meta, field){
+    const level = enhancementLevel(save.enhancements[key]);
+    if (field === 'enhance') return level;
+    const index = STAT_SORT_INDEX[field];
+    if (index === undefined) return meta[field];
+    return meta.base ? enhancedStats(meta.base, natureAt(meta.code % NAT_COUNT), level, key)[index] : null;
   }
   function sortBinderKeys(keys, mode){
     const [field,direction] = mode.split('-');
-    const statIndex = STAT_SORT_INDEX[field];
-    const value = (key, meta) => {
-      if (field === 'enhance') return enhancementLevel(save.enhancements[key]);
-      if (statIndex !== undefined) return statSortValue(key, meta, statIndex);
-      return meta[field];
-    };
-    return keys.slice().sort((a, b) => {
-      const ma = binderMeta(a), mb = binderMeta(b);
-      const va = value(a, ma), vb = value(b, mb);
-      if (statIndex !== undefined && (va == null) !== (vb == null)){
-        return va == null ? 1 : -1;                    // 宝可梦永远排在技能 / 道具卡前面
+    const sign = direction === 'desc' ? -1 : 1;
+    return keys.map(key => {
+      const meta = binderMeta(key);
+      return {key, meta, value: binderSortValue(key, meta, field)};
+    }).sort((a, b) => {
+      if ((a.value == null) !== (b.value == null)){
+        return a.value == null ? 1 : -1;
       }
-      return ((va ?? 0)-(vb ?? 0))*(direction==='asc'?1:-1) ||
-        (ma.dex??ma.id)-(mb.dex??mb.id) || ma.id-mb.id || ma.code-mb.code;
-    });
+      return ((a.value ?? 0) - (b.value ?? 0)) * sign ||
+        a.meta.dex - b.meta.dex || a.meta.id - b.meta.id || a.meta.code - b.meta.code;
+    }).map(entry => entry.key);
   }
   function matchesBinderFilters(key){
     const m = binderMeta(key);
@@ -1057,7 +1148,7 @@
     }
     if (dexKind && dexKind !== 'all'){
       if (dexKind === 'diamond'){
-        if (!(m.kind === 'mega' || m.kind === 'gmax' || m.kind === 'ultra')) return false;
+        if (m.tier !== DIAMOND_TIER) return false;
       } else if (m.kind !== dexKind) return false;
     }
     if (dexGen && m.gen !== Number(dexGen)) return false;
@@ -1068,14 +1159,14 @@
   function installDexFilters(){
     const view = byId('binderView');
     if (!view || view.querySelector('#poDexName')) return;
-    const host = byId('tierFilter');
+    const host = byId('binderControls');
     if (!host) return;
     const box = document.createElement('div');
     box.className = 'po-dex-search notr';
-    box.innerHTML = `<input id="poDexName" type="search" autocomplete="off" placeholder="名称或编号，例如 喷火龙 / 150"><button type="button" id="poDexClear">清除</button>`;
+    box.innerHTML = `<input id="poDexName" type="search" autocomplete="off" aria-label="按名称或编号搜索" placeholder="名称或编号"><button type="button" id="poDexClear" aria-label="清除搜索" hidden>${icon('close')}</button>`;
     const filters = document.createElement('div');
     filters.className = 'po-dex-filters notr';
-    const opt = (id, label, options, emptyLabel) => `<label><span>${label}</span><select id="${id}" aria-label="${label}">${emptyLabel != null ? `<option value="">${emptyLabel}</option>` : ''}${options.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>`;
+    const opt = (id, label, options, emptyLabel) => `<label><span>${label}</span><select id="${id}" aria-label="${label}">${emptyLabel != null ? `<option value="">${emptyLabel}</option>` : ''}${options.map(([v, l]) => `<option value="${v}">${safe(l)}</option>`).join('')}</select></label>`;
     filters.innerHTML =
       opt('poDexKind', '类型', KIND_OPTIONS, null) +
       opt('poDexGen', '世代', GEN_OPTIONS.map(g => [g, '第' + g + '世代']), '全部') +
@@ -1083,20 +1174,25 @@
       opt('poDexType', '属性', TYPE_OPTIONS.map(t => [t, TYPE_CN[t]]), '全部');
     const tools = document.createElement('label');
     tools.className = 'po-dex-sort notr';
-    tools.innerHTML = `<span>排序</span><select id="poDexSort" aria-label="图鉴排序方式">${BINDER_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select>`;
-    host.insertAdjacentElement('afterend', box);
-    box.insertAdjacentElement('afterend', filters);
-    filters.insertAdjacentElement('afterend', tools);
+    tools.innerHTML = `<select id="poDexSort" aria-label="图鉴排序方式">${BINDER_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select>`;
+    const queryRow = document.createElement('div');
+    queryRow.className = 'po-dex-query-row';
+    queryRow.append(box, tools);
+    host.prepend(queryRow, filters);
     const nameInput = box.querySelector('#poDexName');
-    nameInput.addEventListener('input', () => {
+    const clear = box.querySelector('#poDexClear');
+    const applySearch = () => {
       dexName = nameInput.value.trim();
-      try { binderPage = 0; } catch (e){}
+      clear.hidden = !nameInput.value;
+      binderPage = 0;
       renderBinder();
-    });
-    box.querySelector('#poDexClear').addEventListener('click', () => {
-      nameInput.value = ''; dexName = '';
-      try { binderPage = 0; } catch (e){}
-      renderBinder();
+    };
+    nameInput.addEventListener('input', event => { if (!event.isComposing) applySearch(); });
+    nameInput.addEventListener('compositionend', applySearch);
+    clear.addEventListener('click', () => {
+      nameInput.value = '';
+      applySearch();
+      nameInput.focus();
     });
     const bindSelect = (sel, setter) => {
       const el = filters.querySelector(sel);
@@ -1125,30 +1221,98 @@
     });
   }
 
+  const binderEnhancement = key => enhancementLevel(save.enhancements[key]);
+  const binderNatureId = key => binderMeta(key).code % NAT_COUNT;
+  function buildBinderRows(keys){
+    const coverByGroup = new Map();
+    for (const key of keys){
+      const group = binderGroupId(key);
+      const cover = coverByGroup.get(group);
+      if (!cover || binderEnhancement(key) > binderEnhancement(cover) ||
+          (binderEnhancement(key) === binderEnhancement(cover) && binderMeta(key).code < binderMeta(cover).code)){
+        coverByGroup.set(group, key);
+      }
+    }
+    return sortBinderKeys([...coverByGroup.values()], binderSort).map(key => ({
+      key, count: ownedNatureGroups.get(binderGroupId(key))?.size ?? 0
+    }));
+  }
+
+  const natureNav = byId('binderNatureNav');
+  const naturePosition = byId('binderNaturePosition');
+  const natureProgress = byId('binderNatureProgress');
+  const [prevNature, nextNature] = natureNav.querySelectorAll('button');
+  let detailNatures = [], natureIndex = 0;
+  function renderBinderNature(direction = 0){
+    const focus = natureNav.contains(document.activeElement) ? document.activeElement : null;
+    const p = loadCollectedPerson(detailNatures[natureIndex]);
+    resetCardSwipe();
+    renderPerson(p, 'binder');
+    natureNav.hidden = detailNatures.length < 2;
+    if (natureNav.hidden) return;
+    naturePosition.textContent = `${p.__mon.nature} · ${natureIndex + 1} / ${detailNatures.length}`;
+    natureProgress.max = detailNatures.length;
+    natureProgress.value = natureIndex + 1;
+    prevNature.disabled = natureIndex === 0;
+    nextNature.disabled = natureIndex === detailNatures.length - 1;
+    if (focus && !focus.disabled) focus.focus({preventScroll:true});
+    if (direction && !motion.matches && typeof card.animate === 'function'){
+      card.animate([{transform:`translateX(${direction * 16}px)`,opacity:.68},{transform:'none',opacity:1}],
+        {duration:185,easing:'cubic-bezier(.16,1,.3,1)'});
+    }
+  }
+  openBinderCard = key => {
+    const group = ownedNatureGroups.get(binderGroupId(key));
+    const others = [...(group?.values() ?? [])].filter(other => binderNatureId(other) !== binderNatureId(key)).sort((a,b) =>
+      binderEnhancement(b) - binderEnhancement(a) || binderMeta(a).code - binderMeta(b).code);
+    detailNatures = [key, ...others];
+    natureIndex = 0;
+    renderBinderNature();
+  };
+  binderSwipeEnabled = () => screen === 'result' && resultSource === 'binder' && !dialog.open && detailNatures.length > 1;
+  stepBinderNature = direction => {
+    const next = natureIndex + direction;
+    if (!binderSwipeEnabled() || next < 0 || next >= detailNatures.length) return false;
+    natureIndex = next;
+    sfx('flip');
+    renderBinderNature(direction);
+    return true;
+  };
+  natureNav.addEventListener('click', event => {
+    const button = event.target.closest('[data-nature-step]');
+    if (button && !button.disabled) stepBinderNature(Number(button.dataset.natureStep));
+  });
+  views.result.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (direction && stepBinderNature(direction)) event.preventDefault();
+  });
+
   const _renderBinder = renderBinder;
   renderBinder = function(){
     try { installDexFilters(); } catch (e){}
-    const kept = save.keys;
-    let keys = kept;
+    ownedNatureGroups = new Map();
+    for (const key of save.keys){
+      if (!binderMeta(key).base) continue;
+      const id = binderGroupId(key);
+      if (!ownedNatureGroups.has(id)) ownedNatureGroups.set(id, new Map());
+      const natures = ownedNatureGroups.get(id);
+      const nature = binderNatureId(key), previous = natures.get(nature);
+      if (!previous || binderEnhancement(key) > binderEnhancement(previous)) natures.set(nature, key);
+    }
     const filtered = dexName || (dexKind && dexKind !== 'all') || dexGen || dexVer || dexType;
-    if (filtered) keys = keys.filter(matchesBinderFilters);
-    // 原版是「取最后一页再倒序」，所以排序结果整体倒过来放，第 1 页才是排序后的第一格
-    if (binderSort !== 'dex') keys = sortBinderKeys(keys, binderSort).reverse();
-    if (keys === kept){ _renderBinder(); _renderBinderDecorate(); return; }
-    const shownCount = keys.length;
-    save.keys = keys;
-    try { _renderBinder(); } finally { save.keys = kept; }
+    const keys = filtered ? save.keys.filter(matchesBinderFilters) : save.keys;
+    const shownCount = _renderBinder(keys, buildBinderRows);
     _renderBinderDecorate();
-    try { updateBinderCount(); } catch (e){}
     const cnt = byId('binderCount');
     if (cnt){
       const bits = [];
-      if (shownCount !== kept.length) bits.push(`筛选出 ${shownCount} 张`);
+      if (shownCount !== save.keys.length) bits.push(`筛选出 ${shownCount} 张`);
       if (SORT_TIP[binderSort]) bits.push(SORT_TIP[binderSort]);
       if (bits.length) cnt.textContent += '　' + bits.join('　');
     }
     const list = byId('binderList');
-    if (list && !list.querySelector('.binder-card')){
+    if (list && !shownCount && filtered){
       list.innerHTML = `<p class="empty">没有符合条件的卡</p>`;
     }
   };
@@ -1249,7 +1413,7 @@
     ctx.strokeStyle = hexA(accent, .75); ctx.lineWidth = .7; ctx.stroke();
     ctx.fillStyle = hexA(accent, .9); ctx.fillRect(20, plateY + 3.2, 64, .6);
     // 名称
-    const title = conf.name;
+    const title = conf.englishName ? tr(conf.name) : conf.name;
     const n = [...title].length;
     const size = n <= 4 ? 14 : n <= 5 ? 12 : n <= 6 ? 10.6 : 9.4;
     ctx.textAlign = 'center';
@@ -1352,6 +1516,20 @@
       ctx.lineTo(cx + r * .27, cy - r * .62); ctx.lineTo(cx + r * .5, cy - r * .3); ctx.stroke();
       ctx.beginPath(); ctx.arc(cx - r * .5, cy - r * .12, r * .1, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(cx + r * .5, cy - r * .12, r * .1, 0, Math.PI * 2); ctx.fill();
+    } else if (deco === 'gs'){
+      const shell = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+      shell.addColorStop(0, mix(ball.top, '#ffffff', .55));
+      shell.addColorStop(.44, ball.top);
+      shell.addColorStop(.5, mix(ball.top, '#101012', .3));
+      shell.addColorStop(.51, ball.bottom);
+      shell.addColorStop(1, mix(ball.bottom, '#161322', .42));
+      ctx.fillStyle = shell;
+      ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      ctx.font = `900 ${r * .64}px system-ui,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#171322';
+      ctx.fillText('GS', cx, cy - r * .47);
     } else if (deco === 'dots'){
       ctx.globalAlpha = .95;
       [[-.42,-.42],[.4,-.5],[.02,-.7],[-.2,-.28],[.44,-.2]].forEach(([dx, dy]) => {
@@ -1412,6 +1590,29 @@
     ctx.restore();
   }
 
+  drawCardBack = function(canvas){
+    const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    const cx = w / 2, cy = h / 2;
+    const background = ctx.createRadialGradient(cx, cy, w * .1, cx, cy, h * .57);
+    background.addColorStop(0, '#a83a43');
+    background.addColorStop(.54, '#521c32');
+    background.addColorStop(1, '#201723');
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, w, h);
+    roundRect(ctx, w * .05, w * .05, w * .9, h - w * .1, w * .05);
+    ctx.lineWidth = w * .012;
+    ctx.strokeStyle = '#f6dec6';
+    ctx.stroke();
+    for (const radius of [.36, .42]){
+      ctx.beginPath();
+      ctx.arc(cx, cy, w * radius, 0, Math.PI * 2);
+      ctx.lineWidth = w * .004;
+      ctx.strokeStyle = '#f9d1ba5c';
+      ctx.stroke();
+    }
+    drawBall(ctx, cx, cy, w * .29, 'poke');
+  };
+
   /* 卡面属性小标签样式 */
   try {
     const st = document.createElement('style');
@@ -1438,28 +1639,53 @@
     .card .attributes{margin-top:1cqi}
     .radar-readout .nat-arrow{font-size:.62em;margin-left:.18em;vertical-align:.12em;line-height:1}
     .radar-readout .nat-arrow.up{color:#c0392b}.radar-readout .nat-arrow.down{color:#2f6fa8}
-    /* 图鉴 · 按编号查找 + 排序 */
-    .po-dex-search{display:flex;gap:8px;margin:10px 0 0}
-    .po-dex-search input{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
-      padding:0 12px;font:600 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box}
-    .po-dex-search input::placeholder{color:#9b95ab;font-weight:500;letter-spacing:.02em}
-    .po-dex-search button{height:38px;padding:0 14px;border-radius:10px;border:1px solid #221b2524;background:#ffffffb0;
-      font:800 11.5px var(--sans);color:#5c5566;flex:none}
-    .po-dex-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 0}
-    .po-dex-filters label{display:flex;align-items:center;gap:8px;min-width:0}
-    .po-dex-filters label>span{font:800 11px var(--sans);letter-spacing:.12em;color:#8d8499;flex:none;white-space:nowrap}
-    .po-dex-filters select{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
-      padding:0 10px;font:700 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box;
-      -webkit-appearance:none;appearance:none;
-      background-image:linear-gradient(45deg,transparent 50%,#6b6376 50%),linear-gradient(135deg,#6b6376 50%,transparent 50%);
-      background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
-    .po-dex-sort{display:flex;align-items:center;gap:8px;margin:8px 0 0}
-    .po-dex-sort span{font:800 11px var(--sans);letter-spacing:.16em;color:#8d8499;flex:none}
-    .po-dex-sort select{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid #221b2524;background:#fffdf8;
-      padding:0 10px;font:700 12.5px var(--sans);color:#221b25;letter-spacing:.04em;box-sizing:border-box;
-      -webkit-appearance:none;appearance:none;
-      background-image:linear-gradient(45deg,transparent 50%,#6b6376 50%),linear-gradient(135deg,#6b6376 50%,transparent 50%);
-      background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}`;
+    /* 图鉴 */
+    .binder-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+    #binderView .binder-head h2,#binderView .binder-tabs{margin:0}
+    #binderView .binder-tabs{padding:2px}
+    #binderView .binder-tabs button{font-size:11px;min-height:30px;padding:0 11px;letter-spacing:.03em}
+    .binder-controls{display:grid;gap:8px;margin-bottom:12px}
+    #binderView .tier-filter{flex-wrap:wrap;gap:6px;margin:0}
+    #binderView .tier-filter .rarity{min-height:30px;padding:4px 9px}
+    .po-dex-query-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px}
+    .po-dex-search{position:relative;min-width:0}
+    .po-dex-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+    .po-dex-filters label{display:grid;gap:3px;min-width:0}
+    .po-dex-filters label>span{font:700 11px var(--sans);color:#63596b}
+    .po-dex-search input,.po-dex-query-row select,.po-dex-filters select{
+      width:100%;min-width:0;height:35px;border-radius:9px;border:1px solid var(--faint);
+      padding:0 9px;background:#fffdf8;color:var(--ink);font:650 12px var(--sans);
+    }
+    .po-dex-search input{padding-right:33px}
+    .po-dex-search input::-webkit-search-cancel-button{appearance:none}
+    .po-dex-search input::placeholder{color:#746879}
+    .po-dex-search button{position:absolute;top:0;right:0;display:grid;place-items:center;width:34px;height:35px;color:#685c72}
+    .po-dex-search button svg{width:14px;height:14px}
+    .po-dex-query-row select,.po-dex-filters select{text-overflow:ellipsis}
+    .po-dex-query-row :focus-visible,.po-dex-filters :focus-visible{outline:2px solid #785d93;outline-offset:1px}
+    .binder-cell{position:relative;min-width:0;isolation:isolate;display:grid}
+    .binder-cell .binder-card{animation:none}
+    .binder-cell.is-stacked{padding:0 5px 5px 0}
+    .binder-cell.is-stacked::before,.binder-cell.is-deep::after{
+      content:"";position:absolute;inset:3px 2px 2px 3px;border-radius:11px;
+      background:var(--paper);border:1px solid #796a8580;pointer-events:none;z-index:-1;
+    }
+    .binder-cell.is-deep::after{inset:6px 0 0 6px;background:#d9cedd;z-index:-2}
+    .binder-nature-count{position:absolute;right:5px;bottom:5px;z-index:1;padding:2px 6px;
+      border:1px solid #e7d4a980;border-radius:7px;background:#271f30ed;color:#fff1cd;
+      font:750 11px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+    #resultView:has(.binder-nature-nav:not([hidden])) .card-stage{touch-action:pan-y}
+    .binder-nature-nav{position:sticky;z-index:5;bottom:max(8px,env(safe-area-inset-bottom));margin:8px auto 0;
+      width:95%;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:8px;align-items:center;
+      padding:4px;border:1px solid #cfc4d2;border-radius:14px;background:#faf6ed;box-shadow:0 5px 12px #221b251f}
+    .binder-nature-nav button{min-width:40px;min-height:40px;display:grid;place-items:center;border-radius:9px;color:#392d46}
+    .binder-nature-nav button:disabled{opacity:.35;cursor:default}
+    .binder-nature-nav button:focus-visible{outline:2px solid #74598e;outline-offset:0}
+    .binder-nature-position{display:grid;gap:4px;text-align:center;color:#392d46;font:700 12px var(--sans);font-variant-numeric:tabular-nums}
+    .binder-nature-position progress{appearance:none;width:100%;height:4px;border:0;border-radius:4px;background:#e1d9e3;color:#6f5387}
+    .binder-nature-position progress::-webkit-progress-bar{background:#e1d9e3;border-radius:4px}
+    .binder-nature-position progress::-webkit-progress-value{background:#6f5387;border-radius:4px}
+    .binder-nature-position progress::-moz-progress-bar{background:#6f5387;border-radius:4px}`;
     document.head.appendChild(st);
   } catch (err){}
 
@@ -1480,15 +1706,16 @@
     return _setLang(PK_LANGS.has(code) ? code : 'zh', save);
   };
 
-  /* ---------- 等级：累计经验制 + 压缩到 150 级 + 长条进度 ---------- */
-  const LV_MAX = 150;              // 压缩后的等级上限
-  const EX_CAP = 10780;            // 满级所需累计经验（旧 999 级约 9980，留 8% 余量）
-  const EX_POW = 0.6;              // 压缩指数：越大越"保低段"
+  /* ---------- 等级：沿用经验曲线，开放至 1000 级 ---------- */
+  const LV_MAX = 1000;
+  const EX_BASE_LEVEL = 150;
+  const EX_BASE = 10780;
+  const EX_POW = 0.6;
   const LEVEL_STEP_EXP = 10;       // 每 10 点经验 1 个宝箱（与改造前频率一致）
   // 第 L 级从「round 结果正好等于 L」的第一点经验开始（用 L-0.5 对齐，避免四舍五入错位）
   const expForLv = L => L <= 1 ? 0
-    : Math.ceil(EX_CAP * Math.pow(Math.min(LV_MAX, L - 0.5) / LV_MAX, 1 / EX_POW));
-  const lvForExp = E => Math.max(1, Math.min(LV_MAX, Math.round(LV_MAX * Math.pow(Math.max(0, E) / EX_CAP, EX_POW))));
+    : Math.ceil(EX_BASE * Math.pow((Math.min(LV_MAX, L) - 0.5) / EX_BASE_LEVEL, 1 / EX_POW));
+  const lvForExp = E => Math.max(1, Math.min(LV_MAX, Math.round(EX_BASE_LEVEL * Math.pow(Math.max(0, E) / EX_BASE, EX_POW))));
 
   function levelState(){
     if (!save.level) save.level = {lv: 1, charge: 0, tints: []};
@@ -1528,7 +1755,7 @@
   function syncLevel(tier){
     const L = levelState();
     const before = L.lv || 1;
-    L.lv = lvForExp(L.expTotal);                       // 压缩后的等级
+    L.lv = lvForExp(L.expTotal);
     const p = levelProgress();
     L.charge = Math.min(9, Math.round(p.ratio * 10));
     L.tints = Array(L.charge).fill(tier == null ? 0 : tier);
@@ -1575,7 +1802,7 @@
     `;
     document.head.appendChild(st);
   } catch (e){}
-  try { syncLevel(); storeSave(); } catch (e){}   // 旧档迁移（999 级 → 压缩后的等级）并立刻重绘
+  try { syncLevel(); storeSave(); } catch (e){}   // 按累计经验恢复等级并刷新界面
 
   /* ---------- 成就系统：彻底移除（含横幅 / 入口 / 页面 / 经验气泡） ---------- */
   function killAchievements(){
@@ -1694,6 +1921,7 @@
       t = document.createElement('div');
       t.id = 'pokeToast';
       t.className = 'notr';
+      t.setAttribute('role', 'status');
       t.style.cssText = 'position:fixed;left:50%;bottom:104px;transform:translate(-50%,8px);z-index:60;padding:9px 16px;border-radius:12px;background:#16151feb;border:1px solid #ffffff24;color:#f2eadb;font:600 12px/1.4 "PingFang SC",system-ui,sans-serif;letter-spacing:.04em;opacity:0;transition:.22s;pointer-events:none;white-space:nowrap;box-shadow:0 10px 24px -12px #000';
       document.body.appendChild(t);
     }
@@ -1702,7 +1930,13 @@
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
   }
+  document.addEventListener('marketrefresh', ev => {
+    const key = String(ev.detail).split(':')[0];
+    const message = tr('市场已刷新');
+    pokeToast(specialShelfPacks.includes(key) ? message + ' · ' + tr(PACK_CONF[key].name) : message);
+  });
   const BATCH_MIN_PACKS = 2;
+  const BATCH_MAX_PACKS = 1000;
   const packConfig = key => PACK_CONF[String(key).split(':')[0]];
   function listedPackOdds(conf){
     return normalizePackWeights(packOdds(conf).slice(0, DIAMOND_TIER));
@@ -1712,9 +1946,21 @@
     const current = save.currentPack;
     const type = packStockGroup(current);
     if (!packConfig(current)) return false;
-    const packs = Object.entries(save.packs).filter(([key, count]) => count > 0 && packStockGroup(key) === type);
-    const count = packs.reduce((sum, [, stock]) => sum + stock, 0);
+    const packs = [];
+    let count = 0;
+    const keys = [current, ...Object.keys(save.packs).filter(key => key !== current)];
+    for (const key of keys){
+      if (packStockGroup(key) !== type) continue;
+      const quantity = Math.min(save.packs[key], BATCH_MAX_PACKS - count);
+      if (quantity <= 0) continue;
+      packs.push([key, quantity]);
+      count += quantity;
+      if (count === BATCH_MAX_PACKS) break;
+    }
     if (count < BATCH_MIN_PACKS){ pokeToast('同类型至少有 2 包才能批量开'); return false; }
+    recoverPackInput();
+    clickBlocked = true;
+    dismissGuide();
     const cards = packs.reduce((sum, [key, stock]) => sum + packCards(key) * stock, 0);
     try { createPending(); } catch (e){
       console.error(e);
@@ -1732,39 +1978,48 @@
     return true;
   }
   (function(){
-    const wrap = byId('packWrap') || byId('pouch');
-    if (!wrap) return;
-    let timer = 0, sx = 0, sy = 0;
-    const clear = () => { clearTimeout(timer); timer = 0; };
-    wrap.addEventListener('pointerdown', ev => {
-      if (opening || swapping || chestBusy || dialog.open || screen !== 'home' || !ev.isPrimary || ev.button !== 0) return;
+    const holdMs = 440;
+    let hold = null, timer = 0;
+    function clear(){
+      clearTimeout(timer);
+      hold = null;
+    }
+    function openHeldPack(){
+      const current = hold?.current;
+      clear();
+      if (current === save.currentPack && !grip?.active && batchOpen()) navigator.vibrate?.(12);
+    }
+    pouch.addEventListener('pointerdown', ev => {
+      if (!ev.isPrimary){ clear(); return; }
+      if (opening || swapping || chestBusy || dialog.open || screen !== 'home' || ev.button !== 0) return;
       const current = save.currentPack;
       if (!hasPack() || !packConfig(current) || shownGroupCount(current) < BATCH_MIN_PACKS) return;
-      sx = ev.clientX; sy = ev.clientY;
       clear();
-      timer = setTimeout(() => {
-        timer = 0;
-        if (opening || swapping || chestBusy || dialog.open || current !== save.currentPack) return;
-        recoverPackInput();
-        clickBlocked = true;
-        if (batchOpen()) navigator.vibrate?.(12);
-      }, 520);
+      hold = {id: ev.pointerId, x: ev.clientX, y: ev.clientY, current, start: performance.now(),
+        slop: ev.pointerType === 'touch' ? 14 : dragThreshold};
+      timer = setTimeout(openHeldPack, holdMs);
     }, true);
-    wrap.addEventListener('pointermove', ev => {
-      if (timer && (Math.abs(ev.clientX - sx) > 10 || Math.abs(ev.clientY - sy) > 10)) clear();
+    const moved = ev => Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) >= hold.slop;
+    document.addEventListener('pointermove', ev => {
+      if (hold?.id === ev.pointerId && moved(ev)) clear();
     }, true);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => wrap.addEventListener(t, clear, true));
-    wrap.addEventListener('contextmenu', ev => ev.preventDefault());
-    try {
-      const home = byId('homeView'), stageBox = home && home.querySelector('.stage');
-      if (stageBox && !byId('batchHint')){
-        const hint = document.createElement('p');
-        hint.id = 'batchHint';
-        hint.textContent = '同类型满 2 包，长按全部开启';
-        hint.style.cssText = 'margin:0 0 6px;font-size:11px;color:#60556d;text-align:center';
-        stageBox.insertAdjacentElement('afterend', hint);
-      }
-    } catch (e){}
+    document.addEventListener('pointerup', ev => {
+      if (hold?.id !== ev.pointerId) return;
+      if (!moved(ev) && performance.now() - hold.start >= holdMs) openHeldPack();
+      else clear();
+    }, true);
+    document.addEventListener('pointercancel', ev => { if (hold?.id === ev.pointerId) clear(); }, true);
+    document.addEventListener('pointerdown', ev => { if (hold && hold.id !== ev.pointerId) clear(); }, true);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
+    window.addEventListener('blur', clear);
+    pouch.addEventListener('contextmenu', ev => ev.preventDefault());
+    const hint = document.createElement('button');
+    hint.type = 'button';
+    hint.id = 'batchHint';
+    hint.textContent = '批量开包 · 同类型满 2 包也可长按';
+    hint.style.cssText = 'align-self:center;padding:6px 10px;font-size:11px;color:#60556d;text-align:center';
+    hint.addEventListener('click', batchOpen);
+    stage.insertAdjacentElement('afterend', hint);
   })();
 
   /* ---------- 批量开包：普通档位直接显示，SSR / UR 等完整揭晓 ---------- */
@@ -1896,22 +2151,38 @@
       let migrated = false;
       try { migrated = localStorage.getItem('poke-key-v2') === '1'; } catch (e){}
       if (!migrated){
-        save.keys = save.keys.map(k => {
+        const migrateKey = k => {
           const [i, a] = String(k).split(':').map(Number);
           if (!(i >= 1 && i <= 1025) || !isFinite(a)) return k;
-          if (a < VERS.length) return i + ':' + (a * NAT_COUNT + hashStr(i + '@' + a) % NAT_COUNT);
+          if (a < VERS.length) return i + ':' + (a * NAT_COUNT + natureOf(i, a).idx);
           return k;
-        });
-        try { localStorage.setItem('poke-key-v2', '1'); } catch (e){}
+        };
+        const migrateRecord = record => Object.fromEntries(Object.entries(record).map(([key, value]) =>
+          [migrateKey(key), value]));
+        save.keys = [...new Set(save.keys.map(migrateKey))];
+        save.favorites = [...new Set(save.favorites.map(migrateKey))];
+        save.gifted = [...new Set(save.gifted.map(migrateKey))];
+        const levels = {};
+        for (const [key, level] of Object.entries(save.enhancements)){
+          const migratedKey = migrateKey(key);
+          levels[migratedKey] = Math.max(levels[migratedKey] || 0, level);
+        }
+        save.enhancements = levels;
+        save.cardWishes = migrateRecord(save.cardWishes);
+        save.nameOverrides = migrateRecord(save.nameOverrides);
       }
       save.keys = save.keys.filter(k => {
         const [i, a] = String(k).split(':').map(Number);
         if (i >= 1 && i <= 1025) return a >= 0 && Math.floor(a / NAT_COUNT) < VERS.length;
-        if (i >= 10001 && i <= 29999) return Number.isInteger(a) && a >= 0;   // 钻石特殊形态
+        if (i >= 10001 && i <= 29999) return Number.isInteger(a) && a >= 0;   // 特殊形态
         if (i >= 30001 && i <= 39999) return true;                            // 技能卡
         if (i >= 40001 && i <= 49999) return true;                            // 道具卡
         return false;
       });
+      if (!migrated){
+        storeSave();
+        if (!storageIssue) localStorage.setItem('poke-key-v2', '1');
+      }
     }
     if (pending && !pending.__mon && !pending.__move && !pending.__item){ pending = null; }
     if (save && save.pending && (!pending)) save.pending = null;
@@ -2007,9 +2278,8 @@
       const foot = document.querySelector('#sharedDock .home-foot');
       if (foot) foot.hidden = true;
     }
-    // 2. 图鉴筛选按钮 DIA 显示中文「钻石」
     const diaBtn = document.querySelector('#tierFilter button[data-tier="5"]');
-    if (diaBtn) diaBtn.textContent = '钻石';
+    if (diaBtn) diaBtn.title = '钻石';
     // 3. 确保每日礼物搬入主页快捷图标行左侧
     installGift();
   }
@@ -2085,43 +2355,41 @@
       .level-num{font-weight:900!important;color:#221b25}
       .level-num .pk-exp-num{color:#7c6d5c;opacity:.88!important;font-weight:750!important}
 
-      /* ===== 3. 钻石等级 (DIA) 专属晶钻棱镜全息视觉 ===== */
-      .rarity-frame.DIA{
-        --slab:linear-gradient(135deg,#e8fcff 0%,#bceeff 26%,#e3d9ff 54%,#c4f6ff 78%,#ffffff 100%);
-        --edge:#63d2ff;--edge2:#7b6cff;
-        box-shadow:0 0 0 1.5px #80e5ffaa,0 14px 30px -16px #38b6ff99,inset 0 1px 0 #fff
+      /* ===== 3. 钻石等级 (DR) ===== */
+      .rarity-frame.DR{
+        --slab:linear-gradient(135deg,#faf9fb 0%,#e4e2e9 45%,#fefdfd 75%,#dedce4 100%);
       }
-      .rarity.DIA{
+      .rarity.DR{
         color:#0d2c4d!important;
         background:linear-gradient(120deg,#e4fbff,#7de4ff 40%,#d6b8ff 72%,#ffffff)!important;
         box-shadow:inset 0 0 0 1px #5bc7f2,0 2px 8px -3px #38b6ffaa!important;
         font-weight:900!important;letter-spacing:.06em
       }
-      .card.DIA .record{
+      .card.DR .record{
         background:var(--paper-tex,none),linear-gradient(140deg,#f1fdff 0%,#e2f6ff 38%,#f3ebff 74%,#e8fbff 100%)!important
       }
-      .card.DIA .card-inner:after{
-        background:linear-gradient(112deg,transparent 26%,#ffffff8c 42%,#93eeff66 50%,#d9b8ff55 58%,transparent 72%)!important
+      .card.DR .card-inner:after{
+        background-image:linear-gradient(112deg,transparent 26%,#ffffff8c 42%,#ffffff4d 50%,#e7dcf055 58%,transparent 72%)
       }
-      .card.DIA .card-score{
+      .card.DR .card-score{
         background:linear-gradient(110deg,#0284c7,#38bdf8,#818cf8,#c084fc,#0284c7) 0 0/200% 100%!important;
         -webkit-background-clip:text!important;background-clip:text!important;color:transparent!important
       }
-      .card-stage.DIA .aura{
-        background:radial-gradient(circle,#7ce8ff88,#9d8cff44 48%,transparent 74%)!important
+      .card-stage.DR .aura{
+        background:radial-gradient(circle,#fff9,#e6d9f044 48%,transparent 74%)!important
       }
       .tp-diamond{
         background:linear-gradient(120deg,#dffbff,#84e6ff 48%,#d6c2ff)!important;
         color:#0d2c4d!important;box-shadow:inset 0 0 0 1px #5bc7f288!important
       }
-      .ur-splash.dia b{
+      .ur-splash.dr b{
         font-size:min(40vw,210px);
         background:linear-gradient(130deg,#ffffff,#84ebff 36%,#c9b8ff 70%,#ffffff);
         -webkit-background-clip:text;background-clip:text;color:transparent;
         filter:drop-shadow(0 0 14px #7ce8ff) drop-shadow(0 0 28px #7b6cff) drop-shadow(0 10px 18px #0c2440cc)
       }
-      .ur-splash.dia.go u{border-color:#d8faff;box-shadow:0 0 34px #6be4ff,inset 0 0 30px #b99dff;animation:ur-ring 1.3s cubic-bezier(.2,.8,.3,1) .32s both}
-      .flash.DIA{background:radial-gradient(circle at 50% 45%,#ffffff,#84ebff99 45%,transparent 78%)}
+      .ur-splash.dr.go u{border-color:#d8faff;box-shadow:0 0 34px #6be4ff,inset 0 0 30px #b99dff;animation:ur-ring 1.3s cubic-bezier(.2,.8,.3,1) .32s both}
+      .flash.DR{background:radial-gradient(circle at 50% 45%,#ffffff,#84ebff99 45%,transparent 78%)}
       .card.reveal-5 .card-body{animation:nova-spin 2s cubic-bezier(.14,.8,.2,1) backwards,sway 9s 2s ease-in-out infinite}
       #tierFilter{gap:5px!important}
       #tierFilter button[data-tier="5"]{padding-inline:9px}
@@ -2136,12 +2404,6 @@
       .pk-special-box p{margin:0;font-size:clamp(10.5px,3.6cqi,12.5px);color:#2b2230;font-weight:600}
       .pk-special-box .pk-sb-sub{margin-top:4px;font-size:clamp(9.5px,3.1cqi,11px);color:#706579;font-weight:500}
 
-      /* ===== 5. 图鉴筛选栏紧凑美学 ===== */
-      .po-dex-search{margin:8px 0 0!important}
-      .po-dex-search input,.po-dex-search button{height:34px!important}
-      .po-dex-filters{gap:6px!important;margin:6px 0 0!important}
-      .po-dex-filters select,.po-dex-sort select{height:32px!important;font-size:11.5px!important;background-position:calc(100% - 14px) 13px,calc(100% - 9px) 13px!important}
-      .po-dex-sort{margin:6px 0 8px!important}
     `;
     document.head.appendChild(st);
   } catch (e){}
@@ -2238,14 +2500,13 @@
       draw(key){ return drawFromPack(key || 'master:1').person; },
       dexOrder(mode, limit){
         const field = String(mode).split('-')[0];
-        const idx = STAT_SORT_INDEX[field];
         return sortBinderKeys(save.keys.slice(), mode).slice(0, limit || 10).map(key => {
           const meta = binderMeta(key);
-          return {key, name: meta.name, value: idx === undefined ? meta[field] : statSortValue(key, meta, idx)};
+          return {key, name: meta.name, value: binderSortValue(key, meta, field)};
         });
       },
       odds6(){
-        const grades = ['N','R','SR','SSR','UR','DIA'];
+        const grades = PACK_GRADES;
         return Object.values(PACK_CONF).map(conf => {
           const ch = packOdds(conf) || [];
           const row = {};
@@ -2260,7 +2521,7 @@
         for (let i = 0; i < (n || 1000); i++){ const p = drawFromPack(key).person; out[p.tier]++; }
         return out;
       },
-      weights(key){ const c = packConfig(key); return c ? c.weights.slice() : null; },
+      weights(key){ const c = packConfig(key); return c ? (c.weights ?? packOdds(c)).slice() : null; },
       odds(){ return Object.entries(PACK_CONF).map(([key, conf]) => ({key,name:conf.name,type:TYPE_CN[conf.type] || '',
         chances:listedPackOdds(conf), versions:pokemonPackPools.get(conf)?.length || 0,
         hasDiamond:packOdds(conf)[DIAMOND_TIER] > 0})); },

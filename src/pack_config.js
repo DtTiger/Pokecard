@@ -25,7 +25,11 @@ const PACK_CONF = {
   moon:    {name:'月亮球', ball:'moon',    type:'dark'},
   heavy:   {name:'沉重球', ball:'heavy',   type:'steel'},
   love:    {name:'甜蜜球', ball:'love',    type:'fairy'},
-  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,50,30,15,5], labels:['道具']}
+  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,50,30,15,5], labels:['道具']},
+  big:     {name:'大型组合包', englishName:'Big Pack', ball:'gsBlue', shelf:'blue', slots:[3,3,3,3,3,4,'mixed'], shelfWeight:60},
+  huge:    {name:'豪华组合包', englishName:'Huge Pack', ball:'gsGold', shelf:'purple', slots:[3,3,3,3,3,3,4,4,'mixed','mixed'], shelfWeight:20},
+  megaPack:{name:'超大组合包', englishName:'Mega Pack', ball:'gsViolet', shelf:'gold', slots:[3,3,3,3,3,3,3,4,4,4,4,'mixed','mixed','mixed','mixed'], shelfWeight:15},
+  selected:{name:'精选组合包', englishName:'Selected', ball:'gsGreen', shelf:'gold', slots:['selected','selected','selected'], shelfWeight:5}
 };
 
 // Display aliases share an inventory slot without altering saved pack sizes or queued cards.
@@ -38,17 +42,26 @@ function packStockGroup(key){
 
 // 18 种属性球
 const typeBallPacks = Object.keys(PACK_CONF).filter(k => Boolean(PACK_CONF[k].type));
-// 所有合法货架包：属性球 + ultra / beast / master / candy
-const pokemonShelfPacks = [...typeBallPacks, 'ultra', 'beast', 'master', 'candy'];
+const specialShelfPacks = Object.keys(PACK_CONF).filter(key => PACK_CONF[key].shelfWeight);
 const takeShelfPack = pool => pool.splice(Math.floor(Math.random() * pool.length), 1)[0] + ':1';
 
-function rollPokemonShelf(){
+function rollPokemonShelf(market, today, specialUnlocked){
+  if (market.specialDay !== today){
+    market.specialDay = today;
+    market.specialShown = [];
+  }
   // 前 4 个槽位：必定为属性球，无放回随机抽取 4 个
   const balls = typeBallPacks.slice();
   const offers = Array.from({length: 4}, () => takeShelfPack(balls));
-  // 第 5 个槽位：75% ultra / 20% beast / 5% master
-  const r4 = Math.random();
-  offers.push(r4 < .75 ? 'ultra:1' : r4 < .95 ? 'beast:1' : 'master:1');
+  const eligible = specialShelfPacks.filter(key => !market.specialShown.includes(key));
+  if (specialUnlocked && eligible.length && Math.random() < .25){
+    const kind = weighted(eligible.map(key => [PACK_CONF[key].shelfWeight, key]), Math.random);
+    market.specialShown.push(kind);
+    offers.push(kind + ':' + PACK_CONF[kind].slots.length);
+  } else {
+    const r = Math.random();
+    offers.push(r < .75 ? 'ultra:1' : r < .95 ? 'beast:1' : 'master:1');
+  }
   // 第 6 个槽位：75% ultra / 25% candy
   offers.push(Math.random() < .75 ? 'ultra:1' : 'candy:1');
   return offers;

@@ -175,17 +175,15 @@
     && (typeof S.isItemKey !== 'function' || S.isItemKey(key));
   const moveInfo = key => isMoveKey(key) && typeof S.moveInfo === 'function' ? S.moveInfo(key) || null : null;
   const itemInfo = key => isItemKey(key) && typeof S.itemInfo === 'function' ? S.itemInfo(key) || null : null;
-  const isDiamond = c => !!(c.isDiamond || c.formType || isSpecialKey(c.key));
+  const isDiamond = c => c.isDiamond === true;
   const defaultArt = c => `art/default/${Number(c.baseId || c.id)}.webp`;
   const specialArt = c => `art/special/${Number(c.id)}.webp`;
   function artOf(c){
     const path = typeof S.artPath === 'function' ? S.artPath(c) : '';
-    return esc(isDiamond(c) && (typeof path !== 'string' || !path.includes('/special/')) ? specialArt(c) : path || defaultArt(c));
+    return esc(path || (c.formType ? specialArt(c) : defaultArt(c)));
   }
   function fb(c){
-    return isDiamond(c)
-      ? `if(!this.dataset.specialFallback){this.dataset.specialFallback=1;if(!this.src.endsWith('/${specialArt(c)}')){this.src='${specialArt(c)}';return;}}this.onerror=null;this.src='${defaultArt(c)}'`
-      : `this.onerror=null;this.src='${defaultArt(c)}'`;
+    return `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
   function cardOf(key, level, skillKey = '', itemKey = '', evolutionKey){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
@@ -211,18 +209,14 @@
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
-  const teamHpBonus = mons => mons.reduce((sum, card) => sum + (card.enhancement || 0), 0);
-  /* 血量 = 系数 × 上阵三只 HP 属性之和（HP 属性已含性格与强化）
-     · 1 ~ 200 级：系数 = 1 + 等级 × 2 / 150
-     · 200 级以上：系数 = 1 + 400 / 150 + (等级 - 200) / 1000
-       （200 级处连续，之后每级只 +0.001，避免高等级打不完） */
-  const HP_LEVEL_RATE = 2, HP_LEVEL_DIV = 150;
-  const HP_KNEE = 200;
+  const teamHpBonus = mons => mons.reduce((sum, card) => sum + card.stats[0] - card.base[0], 0);
+  /* 血量 = 上阵三只实际 HP 之和 × 等级倍率。150–300 级保持 3 倍，其后线性升到 4 倍。 */
+  const HP_EARLY_LEVEL = 150, HP_LATE_LEVEL = 300;
   const teamHpStat = mons => mons.reduce((sum, card) => sum + (card.stats ? card.stats[0] : 0), 0);
   const hpScale = lv => {
-    const L = Math.max(1, lv);
-    if (L <= HP_KNEE) return 1 + L * HP_LEVEL_RATE / HP_LEVEL_DIV;
-    return 1 + (HP_KNEE * HP_LEVEL_RATE) / HP_LEVEL_DIV + (L - HP_KNEE) / 1000;
+    const level = Math.min(LV_MAX, Math.max(1, lv));
+    if (level <= HP_EARLY_LEVEL) return 1 + 2 * level / HP_EARLY_LEVEL;
+    return 3 + Math.max(0, level - HP_LATE_LEVEL) / (LV_MAX - HP_LATE_LEVEL);
   };
   const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span>${enhancementBadge(c.enhancement)}</span>`;
@@ -243,18 +237,18 @@
   try {
     const st = document.createElement('style');
     st.textContent = `
-    #pokeOverlay{--pp:#f4efe4;--pink:#221b25;--pmut:#7d7282;--pline:#221b2524;--pgold:#a7772f;
-      position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--pp);color:var(--pink);
-      font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;overflow:auto;overscroll-behavior:contain}
+    #pokeOverlay{--pp:#fffdf8;--pink:var(--ink);--pmut:#67596e;--pline:var(--faint);--pgold:var(--bronze);
+      position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--desk-surface);background-attachment:fixed;color:var(--pink);
+      font-family:var(--sans);overflow:auto;overscroll-behavior:contain}
     #pokeOverlay[hidden]{display:none!important}
-    .po-bar{position:sticky;top:0;z-index:9;height:54px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;
-      background:#f4efe4f2;backdrop-filter:blur(8px);border-bottom:1px solid var(--pline)}
-    .po-bar h2{margin:0;font-size:16px;font-weight:800;letter-spacing:.14em;flex:1}
-    .po-bar button{height:30px;min-width:30px;padding:0 12px;border-radius:15px;border:1px solid var(--pline);background:#ffffffb0;
-      font-size:12px;font-weight:700;color:inherit}
-    .po-body{flex:1;padding:14px 14px 44px;max-width:560px;width:100%;margin:0 auto;box-sizing:border-box}
-    .po-card{background:linear-gradient(180deg,#fffdf8,#f6f0e2);border:1px solid var(--pline);border-radius:14px;padding:12px;
-      box-shadow:0 12px 26px -22px #00000090}
+    .po-bar{position:sticky;top:0;z-index:9;min-height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;
+      width:100%;max-width:520px;margin:0 auto;background:#faf8f2;border-bottom:1px solid var(--pline)}
+    .po-bar h2{margin:0;font-size:22px;font-weight:800;letter-spacing:.06em;flex:1;min-width:0}
+    .po-bar button{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;min-width:34px;padding:0 8px;
+      border-radius:17px;border:1px solid var(--pline);background:#fff;font-size:12px;font-weight:750;color:inherit}
+    .po-bar button svg{width:16px;height:16px}
+    .po-body{flex:1;padding:12px 16px max(20px,env(safe-area-inset-bottom));max-width:520px;width:100%;margin:0 auto}
+    .po-card{background:var(--pp);border:1px solid var(--pline);border-radius:14px;padding:12px}
     .po-row{display:flex;align-items:center;gap:8px}
     .po-muted{color:var(--pmut);font-size:11.5px;letter-spacing:.03em}
     .po-tag{font-size:10px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:8px;background:#221b2510;color:#5c5566}
@@ -265,7 +259,7 @@
     .po-btn[disabled]{opacity:.45;filter:saturate(.5)}
     .po-lineup-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 8px}
     .po-lineup-presets button{min-height:36px;padding:5px 3px;font-size:12px}
-    .po-lineup-presets button[aria-pressed="true"]{background:#443155;border-color:#443155;color:#fff7e6}
+    .po-lineup-presets button[aria-pressed="true"]{background:linear-gradient(180deg,#292039,#4c3b5f);border-color:#715c43;color:#fff2c9}
     .po-lineup-presets button:focus-visible{outline:2px solid #77508e;outline-offset:2px}
     .po-team-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;padding:11px 13px}
     .po-team-summary b{font-size:13.5px;color:#221b25}
@@ -314,9 +308,14 @@
     .po-name-rule b{color:#b3541e;font-weight:800}
     @media(max-width:390px){.po-lineup-card .po-stats{grid-template-columns:minmax(0,1fr)}}
 
-    /* ---------- 对战首页高亮与放大 ---------- */
-    .po-hero{padding:14px 13px;background:linear-gradient(165deg,#fffefb,#f8f0df 58%,#f3e7cf);border-color:#c89c4f55;
-      box-shadow:0 16px 32px -24px #704e1899,inset 0 1px 0 #fff}
+    /* ---------- 对战首页 ---------- */
+    .po-trainer-card{margin-bottom:10px;background:var(--paper-tex,none),var(--pp)}
+    .po-team-sheet{margin-top:10px}
+    .po-team-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+    .po-team-head h3{margin:0;font-size:14px;font-weight:850}
+    .po-entry-actions{margin-top:12px}
+    .po-entry-actions .po-btn:not(.ghost){color:#fff2d0;background:linear-gradient(180deg,#3c304e,#231a31);
+      box-shadow:inset 0 0 0 1px #d9b97a82,0 8px 14px -10px #271c388c}
     .po-trainer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
     .po-trainer-id{display:flex;align-items:center;gap:6px;min-width:0}
     .po-trainer-name{font-size:17px;font-weight:900;letter-spacing:.02em;color:#1d1424}
@@ -330,12 +329,11 @@
     .po-kpi b{color:#1d1424;font-weight:900}
     .po-kpi.gold{background:linear-gradient(120deg,#fff6df,#fce9bc);border-color:#d8a34970;color:#7c4d0e}
     .po-kpi.gold b{color:#8a4300}
-    .po-hp-summary{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}
+    .po-hp-summary{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;margin-top:9px;
+      padding-top:8px;border-top:1px solid var(--pline)}
     .po-hp-big{font-size:15px;font-weight:900;color:#1d6e41;font-variant-numeric:tabular-nums;letter-spacing:.02em}
     .po-hp-big small{font-size:11px;font-weight:700;color:#5c5566;margin-right:4px}
     .po-hp-meta{font-size:10.5px;color:#706578;font-variant-numeric:tabular-nums}
-    .po-bst-foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px dashed #221b251c;font-size:12px;color:#5c5566}
-    .po-bst-foot b{font-size:13.5px;font-weight:900;font-variant-numeric:tabular-nums}
     .po-combat{display:flex;flex-wrap:wrap;gap:2px 8px;color:#5c5566;font-size:11px;line-height:1.45}
     .po-combat span{white-space:nowrap}
     .po-combat strong{color:var(--pink);font-weight:800;font-variant-numeric:tabular-nums}
@@ -359,10 +357,11 @@
     .po-hp{height:8px;border-radius:4px;background:#221b2514;overflow:hidden;margin-top:6px}
     .po-hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#3fae6a,#8fd8a8);transition:width .35s ease}
     .po-hp.foe i{background:linear-gradient(90deg,#c0392b,#f08a7a)}
-    .po-mons{display:flex;flex-direction:column;gap:7px}
+    .po-mons{display:flex;flex-direction:column}
     .po-mon{display:grid;grid-template-columns:46px 1fr;gap:3px 10px;align-items:center;padding:7px 9px;border-radius:11px;
-      background:linear-gradient(120deg,#fffef9,#faf4e6);border:1px solid #221b2516;box-shadow:0 6px 14px -14px #000}
-    .po-mon.is-dia{background:linear-gradient(120deg,#f9fdff,#eef6ff 60%,#f5efff);border-color:#74c5f588}
+      padding-inline:0;background:transparent}
+    .po-mon + .po-mon{border-top:1px solid var(--pline);border-radius:0}
+    .po-mon.is-dia .po-nm b{color:#3b346b}
     .po-mon img{width:46px;height:46px;object-fit:contain;grid-row:span 2;border-radius:9px;padding:2px;box-sizing:border-box;
       background:radial-gradient(circle at 50% 42%,#fff,#efe7d7 86%)}
     .po-mon .po-nm{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
@@ -422,8 +421,7 @@
 
     /* ---------- 竖版战场：对手在上，我方在下 ---------- */
     .mt-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:10px 11px;
-      border-radius:14px;background:linear-gradient(180deg,#fffdf8,#f5eedc);border:1px solid #c9a35d44;
-      box-shadow:0 12px 26px -22px #523b1299}
+      border-radius:14px;background:var(--pp);border:1px solid var(--pline)}
     .mt-who{display:flex;align-items:baseline;gap:5px;font-size:12px;font-weight:900;margin-bottom:5px;color:#1d1522}
     .mt-who small{font-size:9.5px;color:#7a5b28;font-weight:800;padding:0 5px;border-radius:6px;background:#221b250c}
     .mt-who.r{justify-content:flex-end}
@@ -445,11 +443,7 @@
 
     .mt-stage{position:relative;margin-top:10px;padding:28px 10px 14px;border-radius:16px;overflow:hidden;
       border:1px solid #b9934c48;display:flex;flex-direction:column;gap:8px;justify-content:center;
-      background:radial-gradient(90% 48% at 50% 0%,#fceee9 0%,#f7f0e2 46%,transparent 70%),
-        radial-gradient(90% 48% at 50% 100%,#e7f6ee 0%,#f2ebda 48%,#e9dfd0 100%);
-      box-shadow:inset 0 1px 0 #ffffffc0}
-    .mt-stage:before{content:"";position:absolute;inset:0;pointer-events:none;
-      background:repeating-linear-gradient(90deg,#221b2508 0 1px,transparent 1px 28px)}
+      background:var(--paper-tex,none),linear-gradient(180deg,#eee6ef 0%,#f5f0e6 48%,#ebe7dc 100%)}
     .mt-stage.quake{animation:mt-quake .26s ease}
     @keyframes mt-quake{0%,100%{transform:translate3d(0,0,0)}25%{transform:translate3d(-3px,2px,0)}60%{transform:translate3d(3px,-2px,0)}}
     .mt-row{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
@@ -596,8 +590,8 @@
     overlay.id = 'pokeOverlay';
     overlay.className = 'notr';
     overlay.hidden = true;
-    overlay.innerHTML = '<div class="po-bar"><button type="button" data-close>返回</button><h2></h2>'
-      + '<button type="button" class="po-help" id="poHelp" aria-label="规则说明" title="规则说明">?</button></div>'
+    overlay.innerHTML = `<div class="po-bar"><button type="button" data-close>${icon('back')}返回</button><h2></h2>
+      <button type="button" class="po-help" id="poHelp" aria-label="规则说明" title="规则说明">${icon('help')}</button></div>`
       + '<div class="po-body"></div>';
     document.body.appendChild(overlay);
     body = overlay.querySelector('.po-body');
@@ -624,8 +618,7 @@
     titleEl.textContent = top.title === '选择道具' ? tr(top.title) : top.title;
     body.innerHTML = '';
     top.build();
-    overlay.scrollTop = 0;
-    body.scrollTop = top.scroll || 0;
+    overlay.scrollTop = top.scroll || 0;
   }
   document.addEventListener('langchange', () => {
     const top = stack.at(-1);
@@ -633,7 +626,7 @@
   });
   function go(title, build, opts){
     const cur = stack[stack.length - 1];
-    if (cur) cur.scroll = body ? body.scrollTop : 0;
+    if (cur) cur.scroll = overlay?.scrollTop || 0;
     if (opts && opts.replace && cur) stack.pop();
     stack.push({title, build, scroll: 0});
     paint();
@@ -756,7 +749,7 @@
     const attackLabel = isPhysical(c) ? '攻击' : '特攻';
     return `<span class="po-combat"><span>${attackLabel} <strong>${atkOf(c)}</strong></span><span>速度 <strong>${c.stats[5]}</strong></span></span>`;
   }
-  const FORM_NAMES = {mega: 'Mega', gmax: '极巨化', ultra: '究极'};
+  const FORM_NAMES = {mega: 'Mega', gmax: '极巨化', ultra: '究极', variant: '其他特殊形态'};
   const versionName = c => c.ver?.name || versions()[c.vi]?.name || (typeof c.ver === 'string' ? c.ver : '');
 
   function monTile(c, i){
@@ -771,7 +764,7 @@
           <div style="min-width:0;flex:1">
             <div class="po-row"><span class="po-slot-badge">${i + 1}</span><b class="po-lineup-name">${nameplate(c)}</b></div>
             <div class="po-row" style="margin-top:3px">
-              ${dia ? `<span class="po-tag dia">钻石${c.formType ? ` · ${esc(FORM_NAMES[c.formType] || c.formType)}` : ''}</span>` : ''}
+              ${dia ? `<span class="po-tag dia" title="钻石稀有度">DR${c.formType ? ` · ${esc(FORM_NAMES[c.formType] || c.formType)}` : ''}</span>` : ''}
               ${versionName(c) ? `<span class="po-tag">${esc(versionName(c))}</span>` : ''}${c.types.map(t => typeTag(t)).join('')}
             </div>
           </div>
@@ -851,6 +844,8 @@
     ['default', '默认（开包顺序）'],
     ['bst-desc', '种族值 高→低'], ['bst-asc', '种族值 低→高'],
     ['atk-desc', '攻击/特攻 高→低'], ['atk-asc', '攻击/特攻 低→高'],
+    ['attack-desc', '攻击 高→低'], ['attack-asc', '攻击 低→高'],
+    ['spa-desc', '特攻 高→低'], ['spa-asc', '特攻 低→高'],
     ['hp-desc', 'HP 高→低'], ['hp-asc', 'HP 低→高'],
     ['def-desc', '防御 高→低'], ['def-asc', '防御 低→高'],
     ['spd-desc', '特防 高→低'], ['spd-asc', '特防 低→高'],
@@ -920,7 +915,6 @@
     <button type="button" class="po-mini-btn" style="margin-top:8px" data-picker-more hidden>显示更多</button>`;
 
   function buildPicker(slot){
-    const cards = ownedKeys().reverse().map(key => cardOf(key));
     const {lineup} = activeLineup();
     const cur = lineup[slot], othersBst = lineupBstExcept(slot);
     body.innerHTML = `${pickerSearch('poPickName', '按名称或编号查找')}
@@ -941,17 +935,21 @@
       try { localStorage.setItem('poke-picker-sort', pickerSort); } catch (e){}
     });
     const dex = c => c.baseId ?? c.id;
-    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement || 0,
-      hp: c => c.stats[0], def: c => c.stats[2], spd: c => c.stats[4], spe: c => c.stats[5]};
+    const cards = ownedKeys().reverse().map(key => cardOf(key));
+    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement,
+      hp: c => c.stats[0], attack: c => c.stats[1], def: c => c.stats[2], spa: c => c.stats[3],
+      spd: c => c.stats[4], spe: c => c.stats[5]};
     wirePicker(term => {
       const shown = cards.filter(c => matchesName(c, term)
-        && (!kind.value || kind.value === c.formType || kind.value === (isDiamond(c) ? 'diamond' : 'regular'))
+        && (!kind.value || kind.value === c.formType || (kind.value === 'diamond' && isDiamond(c))
+          || (kind.value === 'regular' && !c.formType))
         && (!gen.value || Number(gen.value) === c.gen)
         && (!ver.value || (c.vi == null ? versionName(c) === versions()[ver.value]?.name : Number(ver.value) === c.vi))
         && (!type.value || c.types.includes(type.value)));
-      const [field, direction] = pickerSort.split('-');
+      const [field, direction] = sort.value.split('-');
       const val = sortFields[field];
-      if (val) shown.sort((a, b) => (val(a) - val(b)) * (direction === 'asc' ? 1 : -1) || dex(a) - dex(b) || a.key.localeCompare(b.key));
+      if (val) shown.sort((a, b) => (val(a) - val(b)) * (direction === 'asc' ? 1 : -1)
+        || dex(a) - dex(b) || a.id - b.id || Number(a.key.split(':')[1]) - Number(b.key.split(':')[1]));
       return shown;
     }, c => {
       const used = lineup.includes(c.key) && c.key !== cur;
@@ -961,7 +959,7 @@
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
           <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
-          <span class="po-row">${combatStats(c)}${isDiamond(c) ? '<span class="po-tag">钻石</span>' : ''}
+          <span class="po-row">${combatStats(c)}${isDiamond(c) ? '<span class="po-tag dia" title="钻石稀有度">DR</span>' : ''}
             ${c.types.map(t => typeTag(t)).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }, key => {
@@ -1734,7 +1732,7 @@
       <div class="po-trainer-id">
         <span class="po-trainer-name" id="poTrainerName">${esc(nameOf())}</span>
         <span class="po-lv-badge">Lv.${lv}</span>
-        <button type="button" class="po-mini-btn po-edit-btn" id="poEditNameBtn" title="修改训练家名称" aria-label="修改训练家名称" aria-controls="poNameEditor" aria-expanded="false">✎</button>
+        <button type="button" class="po-mini-btn po-edit-btn" id="poEditNameBtn" title="修改训练家名称" aria-label="修改训练家名称" aria-controls="poNameEditor" aria-expanded="false">${icon('pencil')}</button>
       </div>
       <span class="po-kpi gold">积分 <b>${pvp.points}</b></span>
     </div>
@@ -1752,27 +1750,27 @@
       <p class="po-muted" id="poNameMsg" role="status"></p>
     </form>`;
     if (mons.length < TEAM_SIZE){
-      body.innerHTML = `${lineupControls()}<div class="po-card po-hero">${trainer}<p class="po-muted" style="margin-top:10px">${TEAM_READY_HINT}</p></div>
-        <div class="po-actions"><button type="button" class="po-btn" id="poToLineup2">去阵型</button></div>`;
+      body.innerHTML = `<div class="po-card po-trainer-card">${trainer}</div>${lineupControls()}
+        <div class="po-card"><p class="po-muted">${TEAM_READY_HINT}</p></div>
+        <div class="po-actions po-entry-actions"><button type="button" class="po-btn" id="poToLineup2">去阵型</button></div>`;
       bindNameEditor();
       bindLineupControls();
       body.querySelector('#poToLineup2').addEventListener('click', openLineup);
       return;
     }
-    body.innerHTML = `${lineupControls()}
-      <div class="po-card po-hero">${trainer}
-        <div class="po-hp" style="margin-top:11px"><i style="width:100%"></i></div>
+    body.innerHTML = `<div class="po-card po-trainer-card">${trainer}</div>${lineupControls()}
+      <section class="po-card po-team-sheet" aria-labelledby="poTeamTitle">
+        <div class="po-team-head">
+          <h3 id="poTeamTitle">出战阵容</h3>
+          <span class="po-bst-pill${bst > TEAM_BST_LIMIT ? ' over' : ''}">种族值 ${bst} / ${TEAM_BST_LIMIT}</span>
+        </div>
+        <div class="po-mons">${mons.map(monRow).join('')}</div>
         <div class="po-hp-summary">
           <span class="po-hp-big"><small>队伍总生命</small>${hpFor(lv, mons)}</span>
           <span class="po-hp-meta">HP ${teamHpStat(mons)} × ${hpScale(lv).toFixed(2)}（Lv.${lv}）${hpBonus ? ` · 强化+${hpBonus}` : ''}</span>
         </div>
-        <div class="po-mons" style="margin-top:10px">${mons.map(monRow).join('')}</div>
-        <div class="po-bst-foot">
-          <span>出战阵容种族值</span>
-          <b style="color:${bst > TEAM_BST_LIMIT ? '#c0392b' : '#1d1424'}">${bst} / ${TEAM_BST_LIMIT}</b>
-        </div>
-      </div>
-      <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
+      </section>
+      <div class="po-entry-actions"><button type="button" class="po-btn" id="poMatch">开始匹配</button></div>
       ${entryRewardLine()}
       <div class="po-actions">
         <button type="button" class="po-btn ghost" id="poToLineup">调整阵型</button>
@@ -1791,7 +1789,7 @@
     if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
     const totalBst = mons.reduce((n, c) => n + c.bst, 0);
     if (totalBst > TEAM_BST_LIMIT){ pokeToast(`${BST_HINT}（现在 ${totalBst}），去阵型换一只`); return; }
-    const level = MATCH_URL ? Math.max(1, Math.min(999, lvOf())) : lvOf();
+    const level = Math.max(1, Math.min(LV_MAX, lvOf()));
     const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
     const payload = {level, lineup: mons.map(c => c.key), enhancements,
                      skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), evolutions: mons.map(c => c.evolution?.key || '')};

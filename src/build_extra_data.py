@@ -47,6 +47,41 @@ MEGA_SUFFIX = {
     "tatsugiri-droopy-mega": "(下垂姿势)",
     "tatsugiri-stretchy-mega": "(平挺姿势)",
 }
+VARIANT_NAMES = {
+    "pikachu-starter": ("搭档皮卡丘", ("lgp",)),
+    "eevee-starter": ("搭档伊布", ("lge",)),
+    "pikachu-rock-star": ("摇滚皮卡丘", ("or", "as")),
+    "pikachu-belle": ("贵妇皮卡丘", ("or", "as")),
+    "pikachu-pop-star": ("偶像皮卡丘", ("or", "as")),
+    "pikachu-phd": ("博士皮卡丘", ("or", "as")),
+    "pikachu-libre": ("摔角手皮卡丘", ("or", "as")),
+    "pikachu-original-cap": ("皮卡丘（初始帽子）", ("sun", "moon")),
+    "pikachu-hoenn-cap": ("皮卡丘（丰缘帽子）", ("sun", "moon")),
+    "pikachu-sinnoh-cap": ("皮卡丘（神奥帽子）", ("sun", "moon")),
+    "pikachu-unova-cap": ("皮卡丘（合众帽子）", ("sun", "moon")),
+    "pikachu-kalos-cap": ("皮卡丘（卡洛斯帽子）", ("sun", "moon")),
+    "pikachu-alola-cap": ("皮卡丘（阿罗拉帽子）", ("sun", "moon")),
+    "pikachu-partner-cap": ("皮卡丘（就决定是你了之帽）", ("us", "um")),
+    "pikachu-world-cap": ("皮卡丘（世界帽子）", ("sword", "shield")),
+    "floette-eternal": ("永恒之花花叶蒂", ("za",)),
+    "greninja-battle-bond": ("牵绊变身甲贺忍蛙", ("sun", "moon")),
+    "greninja-ash": ("小智版甲贺忍蛙", ("sun", "moon")),
+    "rockruff-own-tempo": ("我行我素岩狗狗", ("us", "um")),
+    "ursaluna-bloodmoon": ("赫月月月熊", ("scarlet", "violet")),
+    "magearna-original": ("原本颜色玛机雅娜", ("sword", "shield")),
+    "zarude-dada": ("阿爸萨戮德", ("sword", "shield")),
+}
+TOTEM_KEYS = (
+    "raticate-totem-alola", "gumshoos-totem", "vikavolt-totem", "ribombee-totem",
+    "araquanid-totem", "lurantis-totem", "salazzle-totem", "marowak-totem",
+    "togedemaru-totem", "mimikyu-totem-disguised", "mimikyu-totem-busted", "kommo-o-totem",
+)
+TOTEM_SUFFIX = {
+    "raticate-totem-alola": "（阿罗拉）",
+    "marowak-totem": "（阿罗拉）",
+    "mimikyu-totem-disguised": "（化形布）",
+    "mimikyu-totem-busted": "（现形布）",
+}
 
 
 def read_json(path):
@@ -97,6 +132,8 @@ def form_type(key):
         return "gmax"
     if key == "necrozma-ultra":
         return "ultra"
+    if key in VARIANT_NAMES or key in TOTEM_KEYS:
+        return "variant"
     return ""
 
 
@@ -112,6 +149,9 @@ def fetch_form_index():
         url = page["next"]
     if forms.get("10157", {}).get("name") != "necrozma-ultra":
         raise ValueError("PokeAPI 清单缺少 10157 necrozma-ultra")
+    missing = (VARIANT_NAMES.keys() | set(TOTEM_KEYS)) - {entry["name"] for entry in forms.values()}
+    if missing:
+        raise ValueError(f"PokeAPI 清单缺少形态 {sorted(missing)}")
     return forms
 
 
@@ -129,6 +169,10 @@ def fetch_form_detail(entry):
 
 
 def form_name(key, base_name, kind):
+    if kind == "variant":
+        if key in VARIANT_NAMES:
+            return VARIANT_NAMES[key][0]
+        return "霸主" + base_name + TOTEM_SUFFIX.get(key, "")
     if key == "eternatus-eternamax":
         return "无极巨化无极汰那"
     if key == "necrozma-ultra":
@@ -145,8 +189,10 @@ def form_name(key, base_name, kind):
 
 def build_special_forms(pokedex, workers, refresh):
     cache = read_json(FORMS_CACHE) if FORMS_CACHE.is_file() else {}
-    cached_index = cache.get("index")
-    index = fetch_form_index() if refresh or not cached_index else cached_index
+    cached_index = cache.get("index", {})
+    required = VARIANT_NAMES.keys() | set(TOTEM_KEYS)
+    cached_names = {entry["name"] for entry in cached_index.values()}
+    index = fetch_form_index() if refresh or not required <= cached_names else cached_index
     previous = cache.get("details", {})
     details = {
         id_: previous[id_]
@@ -179,6 +225,8 @@ def build_special_forms(pokedex, workers, refresh):
             "types": detail["types"], "stats": stats, "bst": sum(stats),
             "gen": base["generation"],
         })
+        if kind == "variant":
+            forms[-1]["versions"] = VARIANT_NAMES[key][1] if key in VARIANT_NAMES else ("us", "um")
     for id_ in ULTRA_BEAST_IDS:
         base = pokedex[str(id_)]
         forms.append({

@@ -15,6 +15,8 @@ const BOARD_FILE = path.join(__dirname, 'board.json');
 const PORT = Number(process.argv[2] || process.env.PORT || 8788);
 const TICK = 500;
 const MAX_ENHANCEMENT = 100;
+const MAX_LEVEL = 1000;
+const normalizeLevel = (value, fallback = 1) => Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(value) || fallback)));
 const VERSION_URL = new URL(process.env.POKECARD_VERSION_URL || 'https://dttiger.github.io/Pokecard/version.json');
 const VERSION_TTL = 15000;
 const validBuild = build => typeof build === 'string' && /^[a-f0-9]{16}$/.test(build);
@@ -227,7 +229,7 @@ function loadBoard(){
     for (const p of raw){
       if (!p || !p.id) continue;
       const id = String(p.id);
-      const rec = {id, name: p.name, level: Number(p.level) || 1, points: Math.max(0, Number(p.points) || 0)};
+      const rec = {id, name: p.name, level: normalizeLevel(p.level), points: Math.max(0, Number(p.points) || 0)};
       if (Number.isSafeInteger(p.violationNumber) && p.violationNumber > 0 && !used.has(p.violationNumber)){
         rec.violationNumber = p.violationNumber;
         violationSeq = Math.max(violationSeq, p.violationNumber);
@@ -469,7 +471,7 @@ server.on('upgrade', (req, socket) => {
       const rec = players.get(id) || {id, name: '训练家'};
       const renamed = msg.nicknamePending !== false || !players.has(id)
         ? setNickname(rec, msg.name) : false;
-      rec.level = Math.max(1, Math.min(999, Number(msg.level) || 1));
+      rec.level = normalizeLevel(msg.level);
       rec.points = Math.max(0, Number(msg.points) || 0);
       players.set(id, rec);
       if (renamed) writeBoard();
@@ -511,7 +513,7 @@ server.on('upgrade', (req, socket) => {
         const rec = players.get(id) || {id, name: '训练家', level: 1, points: 0};
         const renamed = msg.nicknamePending !== false || !players.has(id)
           ? setNickname(rec, msg.name) : false;
-        rec.level = Math.max(1, Math.min(999, Number(msg.level) || rec.level));
+        rec.level = normalizeLevel(msg.level, rec.level || 1);
         rec.points = Math.max(0, Number(msg.points) || rec.points);
         players.set(id, rec);
         if (joined && joined.id === id) joined.points = rec.points;
