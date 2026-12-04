@@ -28,6 +28,14 @@ const PACK_CONF = {
   candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,50,30,15,5], labels:['道具']}
 };
 
+// Display aliases share an inventory slot without altering saved pack sizes or queued cards.
+function packStockGroup(key){
+  const kind = String(key).split(':')[0];
+  if (kind === 'poke') return 'base';
+  if (kind === 'gold') return 'goldFamous';
+  return kind;
+}
+
 // 18 种属性球
 const typeBallPacks = Object.keys(PACK_CONF).filter(k => Boolean(PACK_CONF[k].type));
 // 所有合法货架包：属性球 + ultra / beast / master / candy

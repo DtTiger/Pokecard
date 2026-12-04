@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """把原版 100.html 改造成宝可梦版：注入数据 + 逻辑补丁，其余原样保留。"""
 import argparse, base64, hashlib, json, os, re, shutil
+from collections import defaultdict
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))        # src/
@@ -56,6 +57,45 @@ VERS = [
 pokedex = json.load(open(os.path.join(ROOT, 'data', 'pokedex.json'), encoding='utf-8'))
 rosters = json.load(open(os.path.join(ROOT, 'data', 'rosters.json'), encoding='utf-8'))
 special_forms = json.load(open(os.path.join(ROOT, 'data', 'special_forms.json'), encoding='utf-8'))
+# PokéAPI pokemon_stats.csv, pokemon_stats_past.csv and pokemon_forms.csv.
+stat_history = json.loads((Path(ROOT) / 'data' / 'stat_history.json').read_text(encoding='utf-8'))
+current_stats = {int(id_): stats for id_, stats in stat_history['current'].items()}
+past_stats = defaultdict(list)
+for id_, end_gen, stat_id, value in stat_history['past']:
+    past_stats[id_].append((end_gen, stat_id, value))
+for rows in past_stats.values():
+    rows.sort(reverse=True)
+shape_groups = {
+    'xy': (6, ('x', 'y')),
+    'oras': (6, ('or', 'as')),
+    'usum': (7, ('us', 'um')),
+    'swsh': (8, ('sword', 'shield')),
+    'za': (9, ('za',)),
+}
+shape_versions = {}
+for group, ids in stat_history['specialVersionGroups'].items():
+    for id_ in ids:
+        shape_versions[id_] = shape_groups[group]
+
+
+def stats_for_generation(id_, base, generation):
+    stats = list(base)
+    for end_gen, stat_id, value in past_stats.get(id_, ()):
+        if generation <= end_gen and 1 <= stat_id <= 6:
+            stats[stat_id - 1] = value
+        elif generation == 1 and stat_id == 9:
+            stats[3] = stats[4] = value
+    # Gen I had one Special stat. Both battle stat slots use it, but BST counts it once.
+    return stats, sum(stats) - (stats[4] if generation == 1 else 0)
+
+
+for form in special_forms:
+    if form['id'] in shape_versions:
+        generation, versions = shape_versions[form['id']]
+        base = current_stats.get(form['id'], form['stats'])
+        form['stats'], form['bst'] = stats_for_generation(form['id'], base, generation)
+        form['versions'] = versions
+
 moves_gt80 = json.load(open(os.path.join(ROOT, 'data', 'moves_gt80.json'), encoding='utf-8'))
 held_items = json.load(open(os.path.join(ROOT, 'data', 'held_items.json'), encoding='utf-8'))
 item_rules = json.loads((Path(ROOT) / 'data' / 'item_rules.json').read_text(encoding='utf-8'))
@@ -66,14 +106,26 @@ held_items = [
     for item in held_items
 ]
 
+item_copy = json.loads((Path(ROOT) / 'data' / 'item_copy.json').read_text(encoding='utf-8'))
+assert {item['effectType'] for item in held_items} <= item_copy.keys(), 'missing bilingual item description'
+
 mon = []
+stats_by_generation = defaultdict(dict)
 for key in sorted(pokedex, key=lambda k: int(k)):
     sp = pokedex[key]
+    id_ = int(sp['id'])
     st = sp['stats']
+    base = current_stats.get(id_, [
+        st['hp'], st['attack'], st['defense'], st['special-attack'], st['special-defense'], st['speed']
+    ])
+    bst = sum(base)
+    for generation in range(sp['generation'], max(v[2] for v in VERS) + 1):
+        gen_stats, gen_bst = stats_for_generation(id_, base, generation)
+        if (gen_stats, gen_bst) != (base, bst):
+            stats_by_generation[generation][id_] = [gen_stats, gen_bst]
     mon.append([
-        int(sp['id']), sp['name'], sp['types'],
-        [st['hp'], st['attack'], st['defense'], st['special-attack'], st['special-defense'], st['speed']],
-        sp['bst'], sp['generation'],
+        id_, sp['name'], sp['types'], base,
+        bst, sp['generation'],
         'L' if sp.get('legendary') else ('M' if sp.get('mythical') else '')
     ])
 
@@ -86,8 +138,9 @@ art = {
 }
 
 data_js = 'window.__POKE_PATCH__=' + json.dumps(
-    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art,
-     'special': special_forms, 'moves': moves_gt80, 'items': held_items},
+    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art, 'statsByGen': stats_by_generation,
+     'specialVers': [{'id': 'za', 'name': '传说 Z-A', 'gen': 9, 'year': 2025, 'set': 'home', 'color': '#329266'}],
+     'special': special_forms, 'moves': moves_gt80, 'items': held_items, 'itemCopy': item_copy},
     ensure_ascii=False, separators=(',', ':')
 ) + ';\n'
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()

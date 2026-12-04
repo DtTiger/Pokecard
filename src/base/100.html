@@ -892,8 +892,6 @@ body:not([data-screen="home"]) .goal-strip{display:none}
 .entry.has-dot .entry-icon:before{display:none}
 .level-row{flex:none;display:flex;align-items:center;gap:8px;width:min(78%,300px);margin:10px 0 0}
 .level-num{font-size:13px;font-weight:750;letter-spacing:.08em;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
-.level-info{flex:none;width:18px;height:18px;padding:0;border:0;border-radius:50%;font:italic 700 11px/18px Georgia,serif;color:#8a5a1c;background:none;box-shadow:inset 0 0 0 1.2px #b98e4c;-webkit-tap-highlight-color:transparent;position:relative}
-.level-info:after{content:"";position:absolute;inset:-10px}
 .level-bar{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px;height:10px}
 .level-bar i{border-radius:3px;background:#221b2516;box-shadow:inset 0 1px 1px #0000001a;transition:background .2s}
 .level-bar i.on{background:linear-gradient(180deg,#f6d67a,#c9963c);box-shadow:inset 0 1px 0 #fff8,0 0 6px #f0c86099}
@@ -906,11 +904,6 @@ body:not([data-screen="home"]) .goal-strip{display:none}
 body.fresh .level-row{visibility:hidden}
 .charge-fx{position:fixed;inset:0;width:100vw;height:100vh;z-index:40;pointer-events:none}
 .charge-fx[hidden]{display:none}
-.dialog-body .odds-sub{margin:-6px 0 12px;font-size:12px;color:#7a7080}
-.odds{display:flex;flex-direction:column;gap:8px}
-.odds-row{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:12px;background:#221b250a}
-.odds-row .rarity{font-size:11px;padding:.45em .9em;border-radius:99px;min-width:44px;text-align:center}
-.dialog-body .odds-row b{font-size:15px;font-weight:750;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
 .trophy-row.none>.cup{filter:grayscale(1) opacity(.35)}
 .trophy-row.done{opacity:1}.trophy-row.done .t-goal{color:#8a5a1c}
 
@@ -963,19 +956,10 @@ body.fresh .level-row{visibility:hidden}
 .lu-new{font-size:68px;line-height:1;font-weight:750;background:linear-gradient(180deg,#fff6c8,#f6c84e 50%,#c9891a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px #f6c84e80);animation:lu-pop .7s .15s var(--ease) both}
 @keyframes lu-pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.18);opacity:1}100%{transform:none}}
 .lu-levels i{font-style:normal;font-size:16px;font-weight:750;color:#e6c27a;margin-left:-4px}
-.lu-rows{display:flex;flex-direction:column;gap:7px;margin-bottom:20px}
-.lu-row{display:grid;grid-template-columns:54px 1fr 18px 1fr;align-items:center;gap:8px;padding:9px 14px 9px 10px;border-radius:14px;background:#ffffff0f;box-shadow:inset 0 0 0 1px #ffffff14;animation:lu-row .5s calc(.35s + var(--i)*80ms) var(--ease) both;font-variant-numeric:tabular-nums}
-@keyframes lu-row{from{opacity:0;transform:translateX(-18px)}}
-.lu-row .rarity{font-size:11px;padding:.45em 0;border-radius:99px;text-align:center}
-.lu-a{font-size:12.5px;color:#f3ead680;text-align:right}
-.lu-row svg{width:16px;height:10px;color:#f3ead666}
-.lu-b{font-size:16px;font-weight:750;text-align:left;color:#f3ead6}
-.lu-row.up .lu-b{color:#8ff08a;text-shadow:0 0 10px #5fd06a80}.lu-row.up svg{color:#8ff08a}
-.lu-row.down .lu-b{color:#f3ead6b0}
 .lu-ok{position:relative;overflow:hidden;width:100%;height:48px;border:0;border-radius:24px;font-size:16px;font-weight:750;letter-spacing:.3em;text-indent:.3em;color:#3a2206;background:linear-gradient(180deg,#ffefb0,#f0b83c);box-shadow:inset 0 1px 0 #fffc,0 10px 22px -10px #f0b83c}
 .lu-ok:after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,#fff0 35%,#ffffffa0 50%,#fff0 65%) -160% 0/260% 100% no-repeat;animation:tile-sheen 2.8s 1s ease-in-out infinite}
 .lu-ok:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.lu-rays,.lu-levels svg,.lu-new,.lu-row,.lu-ok:after{animation:none}}
+@media (prefers-reduced-motion:reduce){.lu-rays,.lu-levels svg,.lu-new,.lu-ok:after{animation:none}}
 
 .pile-count{right:auto;left:calc(50% + min(26vw,120px));bottom:16%;padding:4px 12px;font-size:14px}
 
@@ -1064,7 +1048,7 @@ body:not([data-screen="home"]) .game-update{display:none}
 /* Chest collection lock: invisible, no changes to the artwork. */
 body.chest-collecting::after{content:"";position:fixed;inset:0;z-index:2147483646;pointer-events:auto;touch-action:none;cursor:wait}
 /* Home taps must target the stable button, not the moving artwork inside it. */
-.home-entries .entry>*,#levelChest>*,#levelInfo>*,#soundButton>*,.foot-left button>*{pointer-events:none}
+.home-entries .entry>*,#levelChest>*,#soundButton>*,.foot-left button>*{pointer-events:none}
 /* language */
 .topbar{position:relative}
 
@@ -1105,7 +1089,6 @@ html:not(:lang(zh)):not(:lang(zh-Hant)):not(:lang(ja)):not(:lang(ko)) .entry{let
 
 /* rainbow exp cells look like the UR chip: holo colours sliding, with a sweep of light */
 .level-bar i.on.ur{background:linear-gradient(105deg,transparent 30%,#ffffffb8 46%,#ffffff40 52%,transparent 66%) 0 0/300% 100% no-repeat,var(--holo) 0 0/200% 100%;animation:chip-flow-ur 2.6s linear infinite}
-.odds-note{margin:14px 0 0;font-size:11px;line-height:1.5;color:var(--dim);text-align:center}
 /* scripts whose letters join or stack must not be spaced apart */
 html:lang(hi) *,html:lang(ar) *,html:lang(th) *{letter-spacing:0!important}
 /* Arabic: a mixed number-and-word line reads right to left */
@@ -1242,7 +1225,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
       <h1 id="gameTitle"><span class="number">1 in&nbsp;</span>100 Billion</h1>
       <p class="tagline" id="gameTagline">Draw one of every human who ever lived!</p>
     </div>
-    <div class="level-row" id="levelRow"><b class="level-num" id="levelNum"></b><button type="button" class="level-info" id="levelInfo" aria-label="抽卡几率">i</button><div class="level-bar" id="levelBar" aria-hidden="true"></div><button type="button" class="level-chest" id="levelChest" aria-label="宝箱"><svg viewBox="0 0 32 30" aria-hidden="true"><defs>
+    <div class="level-row" id="levelRow"><b class="level-num" id="levelNum"></b><div class="level-bar" id="levelBar" aria-hidden="true"></div><button type="button" class="level-chest" id="levelChest" aria-label="宝箱"><svg viewBox="0 0 32 30" aria-hidden="true"><defs>
 <linearGradient id="chE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f3270"/><stop offset=".6" stop-color="#241c47"/><stop offset="1" stop-color="#140f28"/></linearGradient>
 <linearGradient id="chL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a57a8"/><stop offset=".6" stop-color="#3a2d6c"/><stop offset="1" stop-color="#2a2052"/></linearGradient>
 <linearGradient id="chG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".3" stop-color="#f1c75e"/><stop offset=".65" stop-color="#b07a26"/><stop offset="1" stop-color="#f3d27a"/></linearGradient>
@@ -9774,7 +9757,7 @@ I18N.en={ready:true,words:{
   '图鉴':'Collection','奖杯':'Trophies','市场':'Market','已开启':'Opened','包':'packs',
   '返回':'Back','返回开包':'Back','返回图鉴':'Collection','下一包':'Next pack','下一张':'Next card','刷新':'Refresh',
   '全部':'All','已收藏':'Favorites','收藏':'Favorite','取消收藏':'Unfavorite','升级':'Level up','游戏菜单':'Game menu','关闭音效':'Sound off','开启音效':'Sound on',
-  '抽卡几率':'Drop rates','升级后提升':'Improves as you level up','太棒了！':'Awesome!','点击开包，或向右拖动封口':'Tap to open, or drag the seal right',
+  '太棒了！':'Awesome!','点击开包，或向右拖动封口':'Tap to open, or drag the seal right',
   '我的卡包':'My packs','入口':'Menu','抽到的人生档案':'Your draw','收藏档案':'Collection','翻页':'Pages','上一页':'Previous page','下一页':'Next page',
   '免费领取':'Free','已领取':'Claimed','领取':'Claim',
   '查看更多':'More','暂无排名':'No rank yet','全人类排名':'Rank among all humans',
@@ -12539,7 +12522,7 @@ function finishPack(batch){
       if(save.parked)delete save.parked[key];
     }
   }else if(save.packs[packKey]&&--save.packs[packKey]===0)delete save.packs[packKey];
-  if(!save.packs[save.currentPack])save.currentPack=ownedPacks()[0]??'base:1';
+  if(!save.packs[save.currentPack])save.currentPack=nextOwnedPack();
   save.pending=null;
   {const people=[person,...revealQueue];trophyOnPack(packKey,people);pityAfterPack(people);addCharge(people.map(p=>p.tier));}
   storeSave();counters();
@@ -13020,23 +13003,43 @@ byId('marketView').addEventListener('click',event=>{
 const tray=byId('tray'),trayWrap=byId('trayWrap');
 var chestIncoming={}; // packs out of a chest that are still in the air
 const shownCount=key=>Math.max(0,(save.packs[key]??0)-(chestIncoming[key]??0));
-const packCountLabel=key=>'×'+shownCount(key);
+function shownGroupCount(key){
+  const group=packStockGroup(key);
+  return Object.keys(save.packs).reduce((sum,k)=>packStockGroup(k)===group?sum+shownCount(k):sum,0);
+}
+const packCountLabel=key=>'×'+shownGroupCount(key);
 function ownedPacks(){const keys=Object.keys(save.packs).filter(key=>save.packs[key]>0);return keys.includes('base:1')?['base:1',...keys.filter(k=>k!=='base:1')]:keys;}
 const hasPack=()=>save.packs[save.currentPack]>0;
+function nextOwnedPack(){
+  const owned=ownedPacks(), group=packStockGroup(save.currentPack);
+  return owned.find(key=>packStockGroup(key)===group)??owned[0]??'base:1';
+}
+function setTrayPack(slot,key){
+  const canvas=slot.querySelector('canvas');
+  slot.dataset.pack=canvas.dataset.mini=key;
+  slot.dataset.stockGroup=packStockGroup(key);
+  const mini=[...miniPack.items].find(m=>m.canvas===canvas);
+  if(mini&&mini.key!==key){mini.key=key;mini.drawnAt=null;}
+  else if(!mini&&save.packs[key])mountMiniPack(canvas,key);
+}
 function renderTray(){
-  const others=ownedPacks().filter(key=>key!==save.currentPack),wanted=new Set(others);
-  const existing=new Map([...tray.children].map(slot=>[slot.dataset.pack,slot]));
+  const currentGroup=packStockGroup(save.currentPack), groups=new Map();
+  for(const key of ownedPacks()){
+    const group=packStockGroup(key);
+    if(group!==currentGroup&&!groups.has(group))groups.set(group,key);
+  }
+  const others=[...groups];
+  const existing=new Map([...tray.children].map(slot=>[slot.dataset.stockGroup,slot]));
   let added=false;
   trayWrap.hidden=false;trayWrap.classList.toggle('tray-none',!others.length);
   // A removed pack is the only canvas we discard. Existing canvases keep their GPU-rendered pixels.
-  for(const [key,slot] of existing){if(wanted.has(key))continue;
+  for(const [key,slot] of existing){if(groups.has(key))continue;
     const canvas=slot.querySelector('canvas');unmountMiniPack(canvas);slot.remove();existing.delete(key);
   }
   for(let i=0;i<others.length;i++){
-    const key=others[i];let slot=existing.get(key);
+    const [group,key]=others[i];let slot=existing.get(group);
     if(!slot){
-      slot=document.createElement('button');slot.type='button';slot.className='tray-pack tray-new';slot.setAttribute('role','listitem');slot.dataset.pack=key;
-      slot.setAttribute('aria-label',packKind(key).name+' '+packCards(key)+'张');
+      slot=document.createElement('button');slot.type='button';slot.className='tray-pack tray-new';slot.setAttribute('role','listitem');slot.dataset.pack=key;slot.dataset.stockGroup=group;
       slot.innerHTML=`<span class="tray-art"><canvas data-mini="${key}" aria-hidden="true"></canvas></span><b class="tray-count"></b>`;
       // Existing slots never restart their entrance. New ones keep the original animation.
       slot.addEventListener('animationend',e=>{if(e.target===slot&&e.animationName==='tray-pack-in')slot.classList.remove('tray-new');});
@@ -13045,8 +13048,10 @@ function renderTray(){
       mountMiniPack(slot.querySelector('canvas'),key,i*1.7,i%2?.07:-.07);added=true;
     }else if(tray.children[i]!==slot){tray.insertBefore(slot,tray.children[i]||null);}
     if(slot.style.getPropertyValue('--i')!==String(i))slot.style.setProperty('--i',i);
-    const count=slot.querySelector('.tray-count'),label=packCountLabel(key),visibility=shownCount(key)?'':'hidden';
+    if(slot.dataset.pack!==key)setTrayPack(slot,key);
+    const count=slot.querySelector('.tray-count'),label=packCountLabel(key),visibility=shownGroupCount(key)?'':'hidden';
     if(count.textContent!==label)count.textContent=label;
+    slot.setAttribute('aria-label',packKind(key).name+' '+label);
     if(slot.style.visibility!==visibility)slot.style.visibility=visibility;
   }
   // No warming/texture upload/thumbnail reconstruction just because the player returns home.
@@ -13055,19 +13060,21 @@ function renderTray(){
 }
 // how many of the floating pack are left, shown beside it
 function renderPile(){
-  const key=save.currentPack,total=shownCount(key),chip=byId('pileCount');
+  const key=save.currentPack,total=shownGroupCount(key),chip=byId('pileCount');
   chip.hidden=false;if(chip.textContent!=='×'+total)chip.textContent='×'+total;stage.classList.toggle('no-packs',total<1);
 }
 function syncCurrentPack(){
-  if(!save.packs[save.currentPack]){const next=ownedPacks()[0]??'base:1';if(next!==save.currentPack){save.currentPack=next;storeSave();}} // the next pack in the tray takes the empty spot
+  if(!save.packs[save.currentPack]){const next=nextOwnedPack();if(next!==save.currentPack){save.currentPack=next;storeSave();}} // the next pack in the tray takes the empty spot
   if(pack3d.packKey!==save.currentPack){pack3d.packKey=save.currentPack;paintPackTextures();wakePack();}
   renderTray();
 }
 let swapping=false;
 tray.addEventListener('click',event=>{
   const item=event.target.closest('[data-pack]');
-  if(!item||!shownCount(item.dataset.pack)||swapping||opening||grip||progress>0)return;
-  const key=item.dataset.pack,old=save.currentPack,trayCanvas=item.querySelector('canvas');
+  if(!item||!shownGroupCount(item.dataset.pack)||swapping||opening||grip||progress>0)return;
+  const key=ownedPacks().find(k=>packStockGroup(k)===item.dataset.stockGroup&&shownCount(k)>0);
+  if(!key)return;
+  const old=save.currentPack,trayCanvas=item.querySelector('canvas');
   swapping=true;sfx('flip');
   try{
   const fromMini=[...miniPack.items].find(m=>m.canvas===trayCanvas)||{phase:0,roll:0},trayRect=trayCanvas.getBoundingClientRect();
@@ -13076,14 +13083,14 @@ tray.addEventListener('click',event=>{
   if(pending){parkPending();storeSave();}
   const reveal=()=>{
     stage.classList.remove('swapping');trayCanvas.style.visibility='';swapping=false;
-    if(!save.packs[old])renderTray();
+    renderTray();
   };
   // the clicked slot becomes the outgoing pack, in place, so nothing else in the tray moves
-  item.dataset.pack=old;trayCanvas.dataset.mini=old;
-  item.querySelector('.tray-count').textContent=packCountLabel(old);
-  item.setAttribute('aria-label',packKind(old).name+' '+packCards(old)+'张');
-  if(fromMini.canvas){fromMini.key=old;fromMini.drawnAt=null;kickMini();}
-  else if(save.packs[old])mountMiniPack(trayCanvas,old);
+  setTrayPack(item,old);
+  const label=packCountLabel(old);
+  item.querySelector('.tray-count').textContent=label;
+  item.setAttribute('aria-label',packKind(old).name+' '+label);
+  kickMini();
   pack3d.packKey=key;paintPackTextures();wakePack();renderPile();
   const toMini=fromMini;
   const ok=!motion.matches&&pack3d.ok&&runPackSwap({outKey:old,inKey:key,bigCanvas:pack3d.canvas,trayCanvas,trayRect,fromMini:{...fromMini},toMini,
@@ -13093,7 +13100,7 @@ tray.addEventListener('click',event=>{
 });
 syncCurrentPack();updateMarketDot();
 
-/* ---------- level: cards and trophies charge a ten-cell bar; every level improves the odds of the ordinary packs ---------- */
+/* ---------- level: cards and trophies charge the level bar ---------- */
 const levelRow=byId('levelRow'),levelBar=byId('levelBar'),levelNum=byId('levelNum');
 levelBar.innerHTML='<i></i>'.repeat(LEVEL_CELLS);
 save.level.tints??=[];
@@ -13345,12 +13352,7 @@ function recoverChargeFx(){
   blockForLevel(false);
   try{shownFromSave();renderLevel();checkTrophies();levelUpDialog();}catch(e){console.warn('Level visual recovery interrupted',e);}
 }
-function oddsPct(weights,i){
-  const p=100*weights[i]/weights.reduce((a,b)=>a+b,0);
-  const rounded=p.toFixed(4);
-  return p>0&&rounded==='0.0000'?'&lt;0.0001%':rounded+'%';
-}
-// the level-up window: where the player was, where they are, and what each rarity's odds became
+// Show the level transition.
 let levelFrom=null,levelSoon=null,levelDialogFrom=null,levelDialogTo=null;
 const levelDialog=byId('levelDialog');
 function levelUpDialog(){
@@ -13359,12 +13361,9 @@ function levelUpDialog(){
   if(from===null||to<=from){if(!open)blockForLevel(false);return;}
   if(open&&to===levelDialogTo)return; // already showing this
   levelDialogFrom=from;levelDialogTo=to;
-  const before=levelWeights(from),after=levelWeights(to);
   byId('levelDialogBody').innerHTML=`<div class="lu-rays" aria-hidden="true"></div>
     <p class="lu-title">升级</p>
     <div class="lu-levels"><span class="lu-old">${from}</span><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M2 8h30M26 2l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lu-new">${to}</span><i>级</i></div>
-    <div class="lu-rows">${RARITIES.map((r,i)=>{const a=oddsPct(before,i),b=oddsPct(after,i),up=after[i]/after.reduce((x,y)=>x+y,0)>before[i]/before.reduce((x,y)=>x+y,0);
-      return `<div class="lu-row${a===b?' same':up?' up':' down'}" style="--i:${i}"><span class="rarity ${r.key}">${r.key}</span><span class="lu-a">${a}</span><svg viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h11M9 1.500l4 3.500-4 3.500" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="lu-b">${b}</b></div>`;}).join('')}</div>
     <button type="button" class="lu-ok" id="levelDialogOk">太棒了！</button>`;
   if(!open){levelDialog.hidden=false;void levelDialog.offsetWidth;levelDialog.classList.add('in');sfx('levelParty');}
   byId('levelDialogOk').focus({preventScroll:true});
@@ -13373,12 +13372,6 @@ levelDialog.addEventListener('click',event=>{
   if(!event.target.closest('#levelDialogOk')&&event.target.closest('#levelDialogBody'))return;
   sfx('nav');levelDialogFrom=levelDialogTo=null;levelDialog.classList.remove('in');levelDialog.hidden=true;blockForLevel(false);
 });
-function showOdds(){
-  const weights=levelWeights(save.level.lv);
-  sfx('nav');
-  openDialog('抽卡几率',`<p class="odds-sub">升级后提升</p><div class="odds">${RARITIES.map((r,i)=>`<div class="odds-row"><span class="rarity ${r.key}">${r.key}</span><b>${oddsPct(weights,i)}</b></div>`).join('')}</div><p class="odds-note">注意：清理浏览器记录可能会导致游戏进度丢失！</p>`);
-}
-byId('levelInfo').addEventListener('click',showOdds);
 renderLevel();
 
 /* ---------- level chest: one per level, each holds one random pack ---------- */
@@ -13432,8 +13425,9 @@ function chestDraw(L,rect,aspect,pose,f){
 }
 // where a pack lands: the floating pack when it is the one on show, otherwise its tray slot
 function chestTarget(key){
-  if(key!==save.currentPack){
-    const canvas=tray.querySelector(`[data-pack="${CSS.escape(key)}"] canvas`);
+  const group=packStockGroup(key);
+  if(group!==packStockGroup(save.currentPack)){
+    const canvas=tray.querySelector(`[data-stock-group="${CSS.escape(group)}"] canvas`);
     if(canvas){const r=canvas.getBoundingClientRect(),mini=[...miniPack.items].find(m=>m.canvas===canvas)||{phase:0,roll:0};return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},pose:t=>miniPose(t,mini,0),slot:canvas.closest('[data-pack]')};}
   }
   const r=pack3d.canvas.getBoundingClientRect();return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},pose:t=>bigPose(t),big:true};
@@ -13508,7 +13502,8 @@ function chestLaunch(key){
   const flight={key,tier,halo:null,img:null,tex:null,start:performance.now(),from};
   chestWithFx(flight,()=>{emit(cx,cr.y+cr.height*.4,20+tier*14,{colors:DOT_COLORS[tier],angle:-Math.PI/2,spread:1.6,speed:[60,240+tier*60],life:[.5,1.1],size:[1.2,3.2],gravity:260,drag:1.8});
   if(tier)ripples(cx,cr.y+cr.height/2,TIER_COLORS[tier],tier,30+tier*12,.6,.1);});
-  if(key!==save.currentPack&&!tray.querySelector(`[data-pack="${CSS.escape(key)}"]`))renderTray(); // a new kind gets its (still empty) slot now
+  const group=packStockGroup(key);
+  if(group!==packStockGroup(save.currentPack)&&!tray.querySelector(`[data-stock-group="${CSS.escape(group)}"]`))renderTray(); // a new kind gets its (still empty) slot now
   const L=motion.matches?null:chestLayer();
   if(motion.matches){chestReleaseFlight(flight);chestLand(key,chestTarget(key),tier);chestIdle();return;}
   if(L){const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);if(L.canvas.width!==w||L.canvas.height!==h){L.canvas.width=w;L.canvas.height=h;}L.canvas.style.filter=swapShadow(1);L.canvas.hidden=false;}

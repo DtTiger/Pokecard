@@ -49,9 +49,9 @@
   },
   "expert-belt": {
     "tier": 3,
-    "originalEffect": "效果绝佳的攻击/特攻提高5%",
+    "originalEffect": "效果绝佳的攻击/特攻提高25%",
     "effectType": "superEffectiveDamageMultiplier",
-    "effectValue": 1.05
+    "effectValue": 1.25
   },
   "rocky-helmet": {
     "tier": 3,
@@ -96,7 +96,7 @@
     "effectValue": 1.25
   },
   "muscle-band": {
-    "tier": 2,
+    "tier": 1,
     "originalEffect": "攻击提高10%",
     "effectType": "attackMultiplier",
     "effectValue": 1.1

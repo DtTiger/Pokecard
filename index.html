@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="tab-layout">
 <head>
-<meta name="pokecard-build" content="c64b70aa8c73ac29">
+<meta name="pokecard-build" content="330866206cede83c">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070d">
@@ -885,8 +885,6 @@ body:not([data-screen="home"]) .goal-strip{display:none}
 .entry.has-dot .entry-icon:before{display:none}
 .level-row{flex:none;display:flex;align-items:center;gap:8px;width:min(78%,300px);margin:10px 0 0}
 .level-num{font-size:13px;font-weight:750;letter-spacing:.08em;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
-.level-info{flex:none;width:18px;height:18px;padding:0;border:0;border-radius:50%;font:italic 700 11px/18px Georgia,serif;color:#8a5a1c;background:none;box-shadow:inset 0 0 0 1.2px #b98e4c;-webkit-tap-highlight-color:transparent;position:relative}
-.level-info:after{content:"";position:absolute;inset:-10px}
 .level-bar{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px;height:10px}
 .level-bar i{border-radius:3px;background:#221b2516;box-shadow:inset 0 1px 1px #0000001a;transition:background .2s}
 .level-bar i.on{background:linear-gradient(180deg,#f6d67a,#c9963c);box-shadow:inset 0 1px 0 #fff8,0 0 6px #f0c86099}
@@ -899,11 +897,6 @@ body:not([data-screen="home"]) .goal-strip{display:none}
 body.fresh .level-row{visibility:hidden}
 .charge-fx{position:fixed;inset:0;width:100vw;height:100vh;z-index:40;pointer-events:none}
 .charge-fx[hidden]{display:none}
-.dialog-body .odds-sub{margin:-6px 0 12px;font-size:12px;color:#7a7080}
-.odds{display:flex;flex-direction:column;gap:8px}
-.odds-row{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:12px;background:#221b250a}
-.odds-row .rarity{font-size:11px;padding:.45em .9em;border-radius:99px;min-width:44px;text-align:center}
-.dialog-body .odds-row b{font-size:15px;font-weight:750;letter-spacing:.02em;color:var(--ink);font-variant-numeric:tabular-nums}
 .trophy-row.none>.cup{filter:grayscale(1) opacity(.35)}
 .trophy-row.done{opacity:1}.trophy-row.done .t-goal{color:#8a5a1c}
 
@@ -956,19 +949,10 @@ body.fresh .level-row{visibility:hidden}
 .lu-new{font-size:68px;line-height:1;font-weight:750;background:linear-gradient(180deg,#fff6c8,#f6c84e 50%,#c9891a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px #f6c84e80);animation:lu-pop .7s .15s var(--ease) both}
 @keyframes lu-pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.18);opacity:1}100%{transform:none}}
 .lu-levels i{font-style:normal;font-size:16px;font-weight:750;color:#e6c27a;margin-left:-4px}
-.lu-rows{display:flex;flex-direction:column;gap:7px;margin-bottom:20px}
-.lu-row{display:grid;grid-template-columns:54px 1fr 18px 1fr;align-items:center;gap:8px;padding:9px 14px 9px 10px;border-radius:14px;background:#ffffff0f;box-shadow:inset 0 0 0 1px #ffffff14;animation:lu-row .5s calc(.35s + var(--i)*80ms) var(--ease) both;font-variant-numeric:tabular-nums}
-@keyframes lu-row{from{opacity:0;transform:translateX(-18px)}}
-.lu-row .rarity{font-size:11px;padding:.45em 0;border-radius:99px;text-align:center}
-.lu-a{font-size:12.5px;color:#f3ead680;text-align:right}
-.lu-row svg{width:16px;height:10px;color:#f3ead666}
-.lu-b{font-size:16px;font-weight:750;text-align:left;color:#f3ead6}
-.lu-row.up .lu-b{color:#8ff08a;text-shadow:0 0 10px #5fd06a80}.lu-row.up svg{color:#8ff08a}
-.lu-row.down .lu-b{color:#f3ead6b0}
 .lu-ok{position:relative;overflow:hidden;width:100%;height:48px;border:0;border-radius:24px;font-size:16px;font-weight:750;letter-spacing:.3em;text-indent:.3em;color:#3a2206;background:linear-gradient(180deg,#ffefb0,#f0b83c);box-shadow:inset 0 1px 0 #fffc,0 10px 22px -10px #f0b83c}
 .lu-ok:after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,#fff0 35%,#ffffffa0 50%,#fff0 65%) -160% 0/260% 100% no-repeat;animation:tile-sheen 2.8s 1s ease-in-out infinite}
 .lu-ok:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.lu-rays,.lu-levels svg,.lu-new,.lu-row,.lu-ok:after{animation:none}}
+@media (prefers-reduced-motion:reduce){.lu-rays,.lu-levels svg,.lu-new,.lu-ok:after{animation:none}}
 
 .pile-count{right:auto;left:calc(50% + min(26vw,120px));bottom:16%;padding:4px 12px;font-size:14px}
 
@@ -1057,7 +1041,7 @@ body:not([data-screen="home"]) .game-update{display:none}
 /* Chest collection lock: invisible, no changes to the artwork. */
 body.chest-collecting::after{content:"";position:fixed;inset:0;z-index:2147483646;pointer-events:auto;touch-action:none;cursor:wait}
 /* Home taps must target the stable button, not the moving artwork inside it. */
-.home-entries .entry>*,#levelChest>*,#levelInfo>*,#soundButton>*,.foot-left button>*{pointer-events:none}
+.home-entries .entry>*,#levelChest>*,#soundButton>*,.foot-left button>*{pointer-events:none}
 /* language */
 .topbar{position:relative}
 
@@ -1098,7 +1082,6 @@ html:not(:lang(zh)):not(:lang(zh-Hant)):not(:lang(ja)):not(:lang(ko)) .entry{let
 
 /* rainbow exp cells look like the UR chip: holo colours sliding, with a sweep of light */
 .level-bar i.on.ur{background:linear-gradient(105deg,transparent 30%,#ffffffb8 46%,#ffffff40 52%,transparent 66%) 0 0/300% 100% no-repeat,var(--holo) 0 0/200% 100%;animation:chip-flow-ur 2.6s linear infinite}
-.odds-note{margin:14px 0 0;font-size:11px;line-height:1.5;color:var(--dim);text-align:center}
 /* scripts whose letters join or stack must not be spaced apart */
 html:lang(hi) *,html:lang(ar) *,html:lang(th) *{letter-spacing:0!important}
 /* Arabic: a mixed number-and-word line reads right to left */
@@ -1235,7 +1218,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
       <h1 id="gameTitle"><span class="number">宝可梦</span>全图鉴</h1>
       <p class="tagline" id="gameTagline">开卡包、补全图鉴、组建对战阵容。</p>
     </div>
-    <div class="level-row" id="levelRow"><b class="level-num" id="levelNum"></b><button type="button" class="level-info" id="levelInfo" aria-label="抽卡几率">i</button><div class="level-bar" id="levelBar" aria-hidden="true"></div><button type="button" class="level-chest" id="levelChest" aria-label="宝箱"><svg viewBox="0 0 32 30" aria-hidden="true"><defs>
+    <div class="level-row" id="levelRow"><b class="level-num" id="levelNum"></b><div class="level-bar" id="levelBar" aria-hidden="true"></div><button type="button" class="level-chest" id="levelChest" aria-label="宝箱"><svg viewBox="0 0 32 30" aria-hidden="true"><defs>
 <linearGradient id="chE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f3270"/><stop offset=".6" stop-color="#241c47"/><stop offset="1" stop-color="#140f28"/></linearGradient>
 <linearGradient id="chL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a57a8"/><stop offset=".6" stop-color="#3a2d6c"/><stop offset="1" stop-color="#2a2052"/></linearGradient>
 <linearGradient id="chG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".3" stop-color="#f1c75e"/><stop offset=".65" stop-color="#b07a26"/><stop offset="1" stop-color="#f3d27a"/></linearGradient>
@@ -1320,7 +1303,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 </div>
 <script>
 (() => {
-  const {path, mirror, integrity} = {"path": "assets/game.c64b70aa8c73ac29.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-iWKJ3GRDiYzUc9pZfAKHBX3rofB4KhLNEgDvHWCdSKOYcUO1GJ5eNIrWl5lgCaBA"};
+  const {path, mirror, integrity} = {"path": "assets/game.330866206cede83c.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-/IPlRrZ5akgkAX8XfdBqT9IwKLrJfbagL4LG1secs2rWaN4wJpdRbCG5sI3o0aFb"};
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
 

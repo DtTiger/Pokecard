@@ -39,14 +39,10 @@
     const gap = Math.max(0, Math.min(LEVEL_GAP_LIMIT, attackerLevel - defenderLevel));
     return gap * PROTECTION_PER_LEVEL;
   }
-  const DEFENSE_LIMIT = 200;
-  const DEFENSE_CURVE = 200;
-  const effectiveDefense = defense => Math.max(0, Math.min(defense, DEFENSE_LIMIT));
+  const DEFENSE_PIVOT = 200;
+  const defenseMultiplier = defense => DEFENSE_PIVOT / (DEFENSE_PIVOT + Math.max(0, defense));
   const percent = ratio => `${Math.round(ratio * 1000) / 10}%`;
-  function defensePercent(defense){
-    const points = effectiveDefense(defense);
-    return percent(points / (DEFENSE_CURVE + points));
-  }
+  const defensePercent = defense => percent(1 - defenseMultiplier(defense));
   const protectionPercent = protection => percent(protection / PROTECTION_SCALE);
   const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e){ return false; } })();
   const BOT_NAMES = ['小林', '阿彻', '红莲', '青岚', '沙罗', '白露', '苍真', '小满', '游星', '千夜', '疾风', '月见', '铁心', '远野', '霜见', '长风'];
@@ -85,6 +81,11 @@
   /* ---------------- 存档 ---------------- */
   const emptyLineup = () => Array(TEAM_SIZE).fill('');
   const slotKeys = list => emptyLineup().map((_, i) => Array.isArray(list) && typeof list[i] === 'string' ? list[i] : '');
+  const LINEUP_PRESETS = 3;
+  const normalizeLineup = (raw, index) => ({
+    lineup: slotKeys(raw?.lineup), skills: slotKeys(raw?.skills), items: slotKeys(raw?.items),
+    lineupInitialized: index !== 0 || raw?.lineupInitialized === true
+  });
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function loadPvp(){
     let raw = {};
@@ -96,10 +97,10 @@
       wins: Number(raw.wins) || 0,
       draws: Number(raw.draws) || 0,
       losses: Number(raw.losses) || 0,
-      lineup: slotKeys(raw.lineup),
-      skills: slotKeys(raw.skills),
-      items: slotKeys(raw.items),
-      lineupInitialized: raw.lineupInitialized === true,
+      activePreset: Number.isInteger(raw.activePreset) && raw.activePreset >= 0 && raw.activePreset < LINEUP_PRESETS
+        ? raw.activePreset : 0,
+      presets: Array.from({length: LINEUP_PRESETS}, (_, index) =>
+        normalizeLineup(raw.presets?.[index] || (index === 0 ? raw : null), index)),
       board: Array.isArray(raw.board) ? raw.board.slice(0, 50) : [],
       history: Array.isArray(raw.history) ? raw.history.slice(-20) : [],
       daily: raw.daily && typeof raw.daily === 'object'
@@ -107,7 +108,8 @@
         : {day: '', battles: 0, masters: 0}
     };
   }
-  let pvp = loadPvp();
+  const pvp = loadPvp();
+  const activeLineup = () => pvp.presets[pvp.activePreset];
   const savePvp = () => { try { localStorage.setItem(PVP_KEY, JSON.stringify(pvp)); } catch (e){} };
 
   /* ---------------- 每日对战奖励 ---------------- */
@@ -157,7 +159,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   }[ch]));
-  const versions = () => Array.isArray(S.VERS) && S.VERS.length ? S.VERS : window.__POKE_PATCH__?.vers || [];
+  const versions = () => S.CARD_VERS || S.VERS || window.__POKE_PATCH__?.vers || [];
   const keyId = key => typeof key === 'string' && /^\d{1,6}:\d{1,6}$/.test(key) ? Number(key.split(':')[0]) : 0;
   const isSpecialKey = key => keyId(key) >= 10001 && keyId(key) <= 29999
     && (typeof S.isSpecialKey !== 'function' || S.isSpecialKey(key));
@@ -225,10 +227,10 @@
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
   const typeCN = c => c.types.map(typeName).join('/');
-  function typeTag(type){
+  function typeTag(type, label = typeName(type)){
     const color = S.TYPE_COLOR?.[type];
     const style = /^#[\da-f]{3,8}$/i.test(color) ? ` style="--po-type-color:${color}"` : '';
-    return `<span class="po-tag po-type"${style}>${esc(typeName(type))}</span>`;
+    return `<span class="po-tag po-type"${style}>${esc(label)}</span>`;
   }
 
   /* ---------------- 样式 ---------------- */
@@ -255,6 +257,10 @@
       box-shadow:0 12px 24px -16px #b8873f}
     .po-btn.ghost{color:#221b25;background:#ffffffb8;border:1px solid var(--pline);box-shadow:none}
     .po-btn[disabled]{opacity:.45;filter:saturate(.5)}
+    .po-lineup-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 8px}
+    .po-lineup-presets button{min-height:36px;padding:5px 3px;font-size:12px}
+    .po-lineup-presets button[aria-pressed="true"]{background:#443155;border-color:#443155;color:#fff7e6}
+    .po-lineup-presets button:focus-visible{outline:2px solid #77508e;outline-offset:2px}
     .po-team-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;padding:11px 13px}
     .po-team-summary b{font-size:13.5px;color:#221b25}
     .po-bst-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:10px;background:#221b250e;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;color:#5c4525}
@@ -597,12 +603,16 @@
     ensureOverlay();
     overlay.hidden = false;
     document.documentElement.style.overflow = 'hidden';
-    titleEl.textContent = top.title;
+    titleEl.textContent = top.title === '选择道具' ? tr(top.title) : top.title;
     body.innerHTML = '';
     top.build();
     overlay.scrollTop = 0;
     body.scrollTop = top.scroll || 0;
   }
+  document.addEventListener('langchange', () => {
+    const top = stack.at(-1);
+    if (top && (top.build === buildLineup || top.title === '选择道具')) paint();
+  });
   function go(title, build, opts){
     const cur = stack[stack.length - 1];
     if (cur) cur.scroll = body ? body.scrollTop : 0;
@@ -631,18 +641,19 @@
   }
   const hasBattleTeam = () => ownedKeys(TEAM_SIZE).length === TEAM_SIZE;
   const bstOfKey = key => { const c = key ? cardOf(key) : null; return c ? c.bst : 0; };
-  const lineupBst = (keys = pvp.lineup) => keys.reduce((n, key) => n + bstOfKey(key), 0);
-  const lineupBstExcept = (exceptSlot) => pvp.lineup.reduce((n, key, i) => (i === exceptSlot ? n : n + bstOfKey(key)), 0);
+  const lineupBst = (keys = activeLineup().lineup) => keys.reduce((n, key) => n + bstOfKey(key), 0);
+  const lineupBstExcept = (exceptSlot) => activeLineup().lineup.reduce((n, key, i) => (i === exceptSlot ? n : n + bstOfKey(key)), 0);
 
   function ensureLineup(){
+    const team = activeLineup();
     const owned = new Set(save.keys);
     const used = new Set();
-    const next = pvp.lineup.map(k => {
+    const next = team.lineup.map(k => {
       if (!owned.has(k) || used.has(k) || !cardOf(k)) return '';
       used.add(k);
       return k;
     });
-    let initialized = pvp.lineupInitialized;
+    let initialized = team.lineupInitialized;
     if (!initialized){
       const first = ownedKeys(TEAM_SIZE);
       if (first.length === TEAM_SIZE){
@@ -664,18 +675,21 @@
       else next[worst] = '';
     }
     const validated = (list, isKey, info) => slotKeys(list).map((key, i) =>
-      next[i] && next[i] === pvp.lineup[i] && owned.has(key) && isKey(key)
+      next[i] && next[i] === team.lineup[i] && owned.has(key) && isKey(key)
         && (typeof info !== 'function' || info.call(S, key)) ? key : '');
-    const skills = validated(pvp.skills, isMoveKey, S.moveInfo), items = validated(pvp.items, isItemKey, S.itemInfo);
+    const skills = validated(team.skills, isMoveKey, S.moveInfo), items = validated(team.items, isItemKey, S.itemInfo);
     const changed = (list, before) => list.some((key, i) => key !== before?.[i]);
-    if (initialized !== pvp.lineupInitialized || changed(next, pvp.lineup)
-        || changed(skills, pvp.skills) || changed(items, pvp.items)){
-      Object.assign(pvp, {lineup: next, lineupInitialized: initialized, skills, items});
+    if (initialized !== team.lineupInitialized || changed(next, team.lineup)
+        || changed(skills, team.skills) || changed(items, team.items)){
+      Object.assign(team, {lineup: next, lineupInitialized: initialized, skills, items});
       savePvp();
     }
     return next;
   }
-  const slotCard = (key, i) => cardOf(key, undefined, pvp.skills[i], pvp.items[i]);
+  const slotCard = (key, i) => {
+    const {skills, items} = activeLineup();
+    return cardOf(key, undefined, skills[i], items[i]);
+  };
   const lineupCards = () => ensureLineup().map(slotCard).filter(Boolean);
   const equipment = {
     skills: {label: '技能', info: moveInfo, owned: () => typeof S.ownedMoves === 'function' ? S.ownedMoves() : []},
@@ -684,7 +698,7 @@
 
   function changeEquipment(kind, slot, key){
     if (!Number.isInteger(slot) || slot < 0 || slot >= TEAM_SIZE || !ensureLineup()[slot]) return false;
-    const list = pvp[kind];
+    const list = activeLineup()[kind];
     if (key !== '' && (!save.keys.includes(key) || !equipment[kind].info(key)
       || (list[slot] !== key && list.includes(key)))) return false;
     list[slot] = key;
@@ -692,7 +706,7 @@
     return true;
   }
 
-  const itemEffect = item => item.originalEffect || item.notes || '';
+  const itemEffect = item => tr(item.description || '战斗中无效果。');
   const skillClass = skill => skill.damageClass === 'physical' ? '物理' : '特殊';
   function itemIcon(item){
     const path = item.iconPath || (/^[\w-]+$/.test(item.itemKey || item.key || '') && `art/items/${item.itemKey || item.key}.webp`);
@@ -730,6 +744,7 @@
   function monTile(c, i){
     if (!c) return `<button type="button" class="po-line po-slot-empty" data-slot="${i}">＋ 添加第 ${i + 1} 位出战宝可梦</button>`;
     const skill = c.skill, item = c.item, dia = isDiamond(c);
+    const itemName = item ? tr(item.name) : '';
     const physical = skill ? skill.damageClass === 'physical' : isPhysical(c);
     return `<article class="po-card po-lineup-card${dia ? ' is-dia' : ''}" data-lineup-slot="${i}">
       <div class="po-lineup-main">
@@ -756,19 +771,37 @@
         <button type="button" class="po-equip-slot skill ${skill ? 'filled' : 'empty'}" data-skill-slot="${i}" aria-label="第 ${i + 1} 位技能槽${skill ? ` · ${esc(skill.name)}` : ''}">
           ${skill ? `<span class="po-equip-label">技能槽</span><strong>${esc(skill.name)}</strong><small>${typeTag(skill.type)} · 威力 ${esc(skill.power)}</small>` : '<strong>＋ 技能槽</strong><small>点击装备</small>'}
         </button>
-        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="第 ${i + 1} 位道具槽${item ? ` · ${esc(item.name)}` : ''}">
-          ${item ? `<span class="po-equip-label">道具槽</span><span class="po-row">${itemIcon(item)}<strong>${esc(item.name)}</strong></span>
-            <small class="po-equip-effect" title="${esc(itemEffect(item))}">${esc(itemEffect(item))}</small>` : '<strong>＋ 道具槽</strong><small>点击装备</small>'}
+        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="${esc(tr('道具槽'))} ${i + 1}${item ? ` · ${esc(itemName)}` : ''}">
+          ${item ? `<span class="po-equip-label">${esc(tr('道具槽'))}</span><span class="po-row">${itemIcon(item)}<strong>${esc(itemName)}</strong></span>
+            <small class="po-equip-effect" title="${esc(itemEffect(item))}">${esc(itemEffect(item))}</small>` : `<strong>${esc(tr('＋ 道具槽'))}</strong><small>${esc(tr('点击装备'))}</small>`}
         </button>
       </div>
     </article>`;
+  }
+
+  function lineupControls(){
+    return `<div class="po-lineup-presets" role="group" aria-label="出战阵容">${pvp.presets.map((_, index) =>
+      `<button type="button" class="po-mini-btn" data-lineup-preset="${index}" aria-pressed="${index === pvp.activePreset}">阵容 ${index + 1}</button>`
+    ).join('')}</div>`;
+  }
+  function bindLineupControls(){
+    body.querySelectorAll('[data-lineup-preset]').forEach(button => {
+      button.addEventListener('click', () => {
+        const index = Number(button.dataset.lineupPreset);
+        if (index === pvp.activePreset) return;
+        pvp.activePreset = index;
+        savePvp();
+        paint();
+        body.querySelector('[data-lineup-preset][aria-pressed="true"]')?.focus({preventScroll:true});
+      });
+    });
   }
 
   function buildLineup(){
     const slots = ensureLineup().map(slotCard);
     const bst = lineupBst(), over = bst > TEAM_BST_LIMIT;
     const pct = Math.min(100, bst / TEAM_BST_LIMIT * 100);
-    body.innerHTML = `<div class="po-card">
+    body.innerHTML = `${lineupControls()}<div class="po-card">
         <div class="po-team-summary" style="padding:0">
           <b>出战阵容 · 3 槽位配置</b>
           <span class="po-bst-pill${over ? ' over' : ''}">种族值 ${bst} / ${TEAM_BST_LIMIT}</span>
@@ -776,12 +809,14 @@
         <div class="po-bst-bar${over ? ' over' : ''}"><i style="width:${pct}%"></i></div>
       </div>
       <div class="po-list">${slots.map(monTile).join('')}</div>`;
+    bindLineupControls();
     body.querySelectorAll('[data-slot]').forEach(btn => btn.addEventListener('click', () => {
       go('选择宝可梦', () => buildPicker(Number(btn.dataset.slot)));
     }));
     body.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', () => {
       const slot = Number(btn.dataset.remove);
-      pvp.lineup[slot] = pvp.skills[slot] = pvp.items[slot] = '';
+      const team = activeLineup();
+      team.lineup[slot] = team.skills[slot] = team.items[slot] = '';
       savePvp();
       paint();
     }));
@@ -864,7 +899,8 @@
 
   function buildPicker(slot){
     const cards = ownedKeys().reverse().map(key => cardOf(key));
-    const cur = pvp.lineup[slot], othersBst = lineupBstExcept(slot);
+    const {lineup} = activeLineup();
+    const cur = lineup[slot], othersBst = lineupBstExcept(slot);
     body.innerHTML = `${pickerSearch('poPickName', '按名称或编号查找')}
       <div class="po-pick-filters">
         ${pickerSelect('poPickKind', '类型', FORM_OPTIONS)}
@@ -895,7 +931,7 @@
       if (val) shown.sort((a, b) => (val(a) - val(b)) * (direction === 'asc' ? 1 : -1) || dex(a) - dex(b) || a.key.localeCompare(b.key));
       return shown;
     }, c => {
-      const used = pvp.lineup.includes(c.key) && c.key !== cur;
+      const used = lineup.includes(c.key) && c.key !== cur;
       const total = othersBst + c.bst, over = total > TEAM_BST_LIMIT;
       const status = used ? '已在阵容中' : over ? `总和 ${total} 超限` : c.nature;
       return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used || over ? ' disabled' : ''}>
@@ -906,7 +942,7 @@
             ${c.types.map(typeTag).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }, key => {
-      pvp.lineup[slot] = key;
+      lineup[slot] = key;
       savePvp();
       back();
     });
@@ -931,7 +967,7 @@
   function buildEquipmentPicker(kind, slot){
     const isSkill = kind === 'skills', {label} = equipment[kind];
     const cards = ownedEquipment(kind);
-    const cur = pvp[kind][slot];
+    const equipped = activeLineup()[kind], cur = equipped[slot];
     const prefix = isSkill ? 'poSkill' : 'poItem';
     body.innerHTML = `${pickerSearch(`${prefix}Name`, `按${label}名称查找`)}
       <div class="po-pick-filters">
@@ -943,7 +979,7 @@
         ['default', '默认'], ['power-desc', '威力 高→低'], ['power-asc', '威力 低→高'], ['id', '编号 小→大']
       ], false, 'default') : ''}
       <div class="po-row" style="margin-top:8px"><span class="po-muted">第 ${slot + 1} 位${label}槽</span>
-        <button type="button" class="po-mini-btn" data-unequip${cur ? '' : ' disabled'}>卸下${label}</button></div>
+        <button type="button" class="po-mini-btn" data-unequip${cur ? '' : ' disabled'}>${isSkill ? '卸下技能' : esc(tr('卸下道具'))}</button></div>
       ${pickerResults}`;
     const type = body.querySelector(`#${prefix}Type`);
     const group = body.querySelector(isSkill ? '#poSkillClass' : '#poItemCategory');
@@ -962,14 +998,14 @@
         (a.power - b.power) * (sort.value === 'power-asc' ? 1 : -1) || keyId(a.key) - keyId(b.key));
       return shown;
     }, c => {
-      const used = c.key !== cur && pvp[kind].includes(c.key);
+      const used = c.key !== cur && equipped.includes(c.key);
       return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used ? ' disabled' : ''}>
         ${isSkill ? '' : itemIcon(c)}<span class="po-picker-card"><span class="po-row">
-          <span class="name">${esc(c.name)}${c.key === cur ? '（当前）' : ''}</span>
-          ${used ? '<span class="po-muted">已在其它槽位装备</span>' : ''}
+          <span class="name">${esc(isSkill ? c.name : tr(c.name))}</span>${c.key === cur ? `<small>${esc(tr('（当前）'))}</small>` : ''}
+          ${used ? `<span class="po-muted">${esc(tr('已在其它槽位装备'))}</span>` : ''}
         </span><span class="po-row po-muted">${isSkill
           ? `${typeTag(c.type)} · ${skillClass(c)} · 威力 ${esc(c.power)}`
-          : `${esc(c.category)} ${c.effectTypeFilter ? typeTag(c.effectTypeFilter) : ''} ${esc(itemEffect(c))}`}</span></span></button>`;
+          : `<span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter, tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c))}</span>`}</span></span></button>`;
     }, equip);
   }
 
@@ -1044,7 +1080,8 @@
 
   function randomBot(level, fallbackMons){
     const pool = (typeof MON !== 'undefined' ? MON : window.__POKE_PATCH__?.mon || []).filter(m => m[4] >= 300 && m[4] <= 500);
-    const versionCount = versions().length || 1, natureCount = S.NATURES?.length || 25;
+    const versionCount = S.VERS?.length || window.__POKE_PATCH__?.vers?.length || 1;
+    const natureCount = S.NATURES?.length || 25;
     const picks = [];
     while (picks.length < TEAM_SIZE && pool.length){
       const [mon] = pool.splice(Math.floor(Math.random() * pool.length), 1);
@@ -1174,7 +1211,9 @@
     const max = hpFor(level, mons.map(evolvedCard));
     const units = mons.map((c, i) => {
       const item = c.item || itemInfo(c.itemKey);
-      const unit = {c: evolvedCard(c), i, side, item, skill: c.skill || moveInfo(c.skillKey), weakness: false,
+      const card = evolvedCard(c), skill = c.skill || moveInfo(c.skillKey);
+      const physical = skill ? skill.damageClass === 'physical' : isPhysical(card);
+      const unit = {c: card, i, side, item, skill, physical, weakness: false,
                     boost: null, repeat: 0, lastMove: '', guardedOnce: false};
       if (effectOf(unit) === 'paradoxAbilityBoost'){
         let index = 1;
@@ -1229,8 +1268,11 @@
 
   function actionOrder(units, firstSide, random, round){
     return units.map(unit => {
-      const items = [];
-      const speed = combatStat(unit, 5, items, round);
+      // Resolve all stat-changing effects together before anyone takes an action.
+      unit.statTriggers = unit.c.stats.map(() => []);
+      unit.roundStats = unit.c.stats.map((base, index) => index === 0
+        ? base : combatStat(unit, index, unit.statTriggers[index], round));
+      const speed = unit.roundStats[5], items = unit.statTriggers[5];
       const effect = effectOf(unit);
       let precedence = 0;
       if (effect === 'actFirstChance' && random() < itemValue(unit.item, 0.2)){
@@ -1285,14 +1327,16 @@
   function attackEvent(round, act, d, attacker, defender, protection, random){
     const a = act.unit;
     const itemTriggers = act.items.slice();
-    const physical = a.skill ? a.skill.damageClass === 'physical' : isPhysical(a.c);
+    const physical = a.physical;
+    const attackIndex = physical ? 1 : 3, defenseIndex = physical ? 2 : 4;
     const {type: atkType, mult} = chosenAttack(a, d);
     const stab = !!a.skill && a.c.types.includes(atkType);
     const moveName = a.skill?.name || '基础攻击';
     const ev = {
       round, side: a.side, i: a.i, di: d.i, atkName: a.c.name, defName: d.c.name, atkType, moveName,
-      physical, atk: a.c.stats[physical ? 1 : 3], def: d.c.stats[physical ? 2 : 4], mult, stab, crit: false,
-      miss: false, flinched: a.flinched, evolving: round===1 && !!a.c.evolution, defReduction: 0, protection, guarded: false, shieldType: '',
+      physical, atk: a.roundStats[attackIndex], def: d.roundStats[defenseIndex], mult, stab, crit: false,
+      miss: false, flinched: a.flinched, evolving: round===1 && !!a.c.evolution,
+      theoreticalDamage: 0, itemReduction: 0, defReduction: 0, protection, guarded: false, shieldType: '',
       itemTriggers, recoilDmg: 0, healDmg: 0, reflectDmg: 0, targetHealDmg: 0, dmg: 0
     };
     const record = (unit, text, kind, item = unit.item) => itemTriggers.push(trigger(unit, item, text, kind));
@@ -1317,13 +1361,9 @@
       return result();
     }
 
-    ev.atk = combatStat(a, physical ? 1 : 3, itemTriggers, round);
-    ev.def = combatStat(d, physical ? 2 : 4, itemTriggers, round);
-    const defenseBase = DEFENSE_CURVE + effectiveDefense(ev.def);
-    const defenseFactor = DEFENSE_CURVE / defenseBase;
+    itemTriggers.push(...a.statTriggers[attackIndex], ...d.statTriggers[defenseIndex]);
     const powerFactor = a.skill ? 0.5 + (Number(a.skill.power) || 80) / 160 : 1;
-    let damage = ev.atk * mult * DEFENSE_CURVE * (PROTECTION_SCALE - protection) / (defenseBase * PROTECTION_SCALE);
-    damage *= powerFactor * (stab ? 1.15 : 1);
+    let damage = ev.atk * mult * powerFactor * (stab ? 1.15 : 1);
     const amplify = factor => {
       damage *= factor;
       record(a, `伤害 ×${factor}`, 'boost');
@@ -1348,6 +1388,7 @@
       }
     }
 
+    ev.theoreticalDamage = damage;
     let itemDefense = 1;
     let itemGuard = itemTriggers.some(t => t.side === d.side && t.kind === 'guard');
     const mitigate = (unit, factor, text) => {
@@ -1370,8 +1411,14 @@
       if (defendEffect === 'clearNegativeStages') d.item = null;
     }
 
-    ev.defReduction = 1 - defenseFactor * itemDefense;
-    let hit = damage > 0 ? Math.max(1, Math.floor(damage * itemDefense)) : 0;
+    ev.itemReduction = 1 - itemDefense;
+    const defenseFactor = defenseMultiplier(ev.def);
+    ev.defReduction = 1 - defenseFactor;
+    const afterItem = damage * itemDefense;
+    const afterDefense = afterItem * defenseFactor;
+    const finalDamage = afterDefense * (1 - protection / PROTECTION_SCALE);
+    // Keep floating-point noise from turning a mathematically integral hit into one point less.
+    let hit = finalDamage > 0 ? Math.max(1, Math.floor(finalDamage + 1e-9)) : 0;
     if (hit >= defender.hp){
       const sash = defendEffect === 'surviveAtFullHp' && defender.hp === defender.max;
       const band = defendEffect === 'surviveLethalHitChance' && random() < itemValue(d.item, 0.1);
@@ -1382,7 +1429,7 @@
         if (sash) d.item = null;
       }
     }
-    ev.guarded = itemGuard || ev.defReduction >= 0.30 || mult <= 0.5;
+    ev.guarded = itemGuard || 1 - defenseFactor * itemDefense >= 0.30 || mult <= 0.5;
     ev.shieldType = itemGuard ? 'item' : mult <= 0.5 ? 'resist' : ev.guarded ? 'guard' : '';
     ev.dmg = damageTeam(defender, hit);
 
@@ -1640,13 +1687,14 @@
       <p class="po-muted" id="poNameMsg" role="status"></p>
     </form>`;
     if (mons.length < TEAM_SIZE){
-      body.innerHTML = `<div class="po-card po-hero">${trainer}<p class="po-muted" style="margin-top:10px">${TEAM_READY_HINT}</p></div>
+      body.innerHTML = `${lineupControls()}<div class="po-card po-hero">${trainer}<p class="po-muted" style="margin-top:10px">${TEAM_READY_HINT}</p></div>
         <div class="po-actions"><button type="button" class="po-btn" id="poToLineup2">去阵型</button></div>`;
       bindNameEditor();
+      bindLineupControls();
       body.querySelector('#poToLineup2').addEventListener('click', openLineup);
       return;
     }
-    body.innerHTML = `
+    body.innerHTML = `${lineupControls()}
       <div class="po-card po-hero">${trainer}
         <div class="po-hp" style="margin-top:11px"><i style="width:100%"></i></div>
         <div class="po-hp-summary">
@@ -1665,7 +1713,8 @@
         <summary><span>规则说明</span><i aria-hidden="true"></i></summary>
         <div class="po-rule">
           每回合最多出手一次，攻击正对面的宝可梦。先比较招式先制，再由速度和相关道具决定顺序。装备技能时按招式使用攻击或特攻，本系招式伤害 ×1.15。基础攻击取「攻击 / 特攻」较高项。
-          防御降低物理伤害，特防降低特殊伤害。减伤收益递减，<b>${DEFENSE_LIMIT} 点达到 ${defensePercent(DEFENSE_LIMIT)} 减伤上限</b>。
+          回合开始时确定道具加成后的攻防与速度。命中时先结算理论伤害、再用道具特效减伤，接着计算防御或特防和等级减伤，最后取整。
+          防御降低物理伤害，特防降低特殊伤害。${DEFENSE_PIVOT} 点减伤 ${defensePercent(DEFENSE_PIVOT)}，超过 ${DEFENSE_PIVOT} 点后仍有收益。
           受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
           属性免疫时无效，其余命中至少造成 1 点伤害。
           <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
@@ -1678,6 +1727,7 @@
         <button type="button" class="po-btn ghost" id="poToRank">排行榜</button>
       </div>`;
     bindNameEditor();
+    bindLineupControls();
     body.querySelector('#poMatch').addEventListener('click', startMatch);
     body.querySelector('#poToLineup').addEventListener('click', openLineup);
     body.querySelector('#poToRank').addEventListener('click', openRank);
@@ -1852,7 +1902,9 @@
       const eff = effLabel(ev.mult);
       const flags = [
         ev.stab && '本系 ×1.15', ev.crit && '会心 ×1.5',
-        ev.defReduction > 0 && `减伤 ${percent(ev.defReduction)}`,
+        ev.theoreticalDamage > 0 && `理论伤害 ${Number(ev.theoreticalDamage.toFixed(2))}`,
+        ev.itemReduction > 0 && `道具特效减伤 ${percent(ev.itemReduction)}`,
+        ev.defReduction > 0 && `防御减伤 ${percent(ev.defReduction)}`,
         ev.mult > 0 && ev.protection && `等级免伤 ${protectionPercent(ev.protection)}`
       ].filter(Boolean);
       let attack = '';
@@ -2147,8 +2199,9 @@
     startMatch, simulate, ensureLineup, hpFor, effectiveness, validateName,
     pvp: () => pvp,
     setLineup(keys){
-      pvp.lineup = slotKeys(keys);
-      pvp.lineupInitialized = true;
+      const team = activeLineup();
+      team.lineup = slotKeys(keys);
+      team.lineupInitialized = true;
       ensureLineup();
       savePvp();
       if (stack.length) paint();

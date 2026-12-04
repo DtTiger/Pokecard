@@ -8,6 +8,10 @@
   const APP_BUILD = '__POKECARD_BUILD_ID__';
   const MON = P.mon || [];
   const VERS = P.vers || [];
+  const CARD_VERS = [...VERS, ...(P.specialVers || [])];
+  const STATS_BY_GEN = P.statsByGen || {};
+  const monBase = (mon, gen) => STATS_BY_GEN[gen]?.[mon[0]]?.[0] ?? mon[3];
+  const monBst = (mon, gen) => STATS_BY_GEN[gen]?.[mon[0]]?.[1] ?? mon[4];
   const ROSTER = P.roster || {};
   const SPECIAL = P.special || [];
   const MOVES = P.moves || [];
@@ -21,18 +25,55 @@
   const RARITY_BANDS = [300, 400, 525, 600];
   const tierOf = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
   const DIAMOND_TIER = 5;
-  const DIAMOND_RATE = 0.005;
+  const DIAMOND_CAP = 0.005;
+  const DIAMOND_UR_SCALE = 0.01;
   const SPECIAL_BY_ID = new Map(SPECIAL.map(sp => [sp.id, sp]));
   const MOVE_BY_CARD_ID = new Map(MOVES.map(mv => [mv.cardId, mv]));
-  const ITEM_BY_CARD_ID = new Map(ITEMS.map(it => [it.cardId, it]));
+  const englishItemWords = I18N.en.words;
+  const titleCase = word => word.charAt(0).toUpperCase() + word.slice(1);
+  Object.assign(englishItemWords, {
+    '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
+    '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',
+    '全通用': 'All versions', '分类': 'Category', '触发': 'Trigger', '通用': 'General',
+    '属性强化': 'Type Boost', '属性抗性果': 'Resistance Berry', '道具标签': 'Item Tags',
+    '道具': 'Item', '对战携带效果': 'Battle Effect', '战斗中无效果。': 'No effect in battle.',
+    '选择道具': 'Choose Item', '道具槽': 'Item Slot', '卸下道具': 'Unequip Item', '点击装备': 'Equip an item',
+    '＋ 道具槽': '+ Item Slot', '已在其它槽位装备': 'Equipped in another slot',
+    '（当前）': ' (equipped)', '当前卡池不产出。': 'No longer drops from packs.'
+  });
+  for (const [type, zh] of Object.entries(TYPE_CN)) {
+    englishItemWords[zh + '系'] = titleCase(type) + ' type';
+  }
+  function describeItem(item){
+    const key = item.effectType === 'typeResistMultiplier' && item.effectTypeFilter === 'normal'
+      ? 'normalResist' : item.effectType;
+    const [trigger, triggerEn, description, descriptionEn] = P.itemCopy?.[key] || [];
+    if (!description) return item;
+    const value = item.effectValue;
+    const pct = number => Math.round(number * 10000) / 100;
+    const fields = {percent: pct(value), bonus: pct(value - 1), reduction: pct(1 - value)};
+    const format = (text, type) => text.replace(/\{(\w+)\}/g, (_, field) => field === 'type' ? type : fields[field]);
+    const text = format(description, TYPE_CN[item.effectTypeFilter] || '');
+    const textEn = format(descriptionEn, titleCase(item.effectTypeFilter || ''));
+    englishItemWords[trigger] = triggerEn;
+    englishItemWords[text] = textEn;
+    englishItemWords[item.name] = item.key === 'kings-rock' ? "King's Rock" : item.key.split('-').map(titleCase).join(' ');
+    return {...item, description: text, triggerLabel: trigger};
+  }
+  const ITEM_BY_CARD_ID = new Map(ITEMS.map(item => [item.cardId, describeItem(item)]));
   const DIAMOND_IDS = SPECIAL.map(sp => sp.id);
   const DIAMOND_BY_TYPE = {};
   for (const sp of SPECIAL) for (const t of sp.types) (DIAMOND_BY_TYPE[t] || (DIAMOND_BY_TYPE[t] = [])).push(sp.id);
-  const VER_BY_ID = new Map(VERS.map((v, i) => [v.id, i]));
+  const VER_BY_ID = new Map(CARD_VERS.map((v, i) => [v.id, i]));
   const DIAMOND_VERS = { mega: ['x', 'y', 'or', 'as'], gmax: ['sword', 'shield'], ultra: ['us', 'um'] };
-  function specialVersion(sp){
+  function legacySpecialVersion(sp){
     const pool = DIAMOND_VERS[sp.formType] || ['x'];
     return VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? 0;
+  }
+  function specialVersion(sp){
+    const pool = sp.versions;
+    return pool?.length ? VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? legacySpecialVersion(sp)
+      : legacySpecialVersion(sp);
   }
   function isMonKey(key){ const id = Number(String(key).split(':')[0]); return MON_BY_ID.has(id) || SPECIAL_BY_ID.has(id); }
   function isSpecialKey(key){ const id = Number(String(key).split(':')[0]); return SPECIAL_BY_ID.has(id); }
@@ -76,7 +117,7 @@
   const VPOOL = VERS.map(v => {
     const set = ROSTER_SET[v.dex] || new Set();
     const buckets = [[], [], [], [], []];
-    for (const m of MON) if (set.has(m[0])) buckets[tierOf(m[4])].push(m[0]);
+    for (const m of MON) if (set.has(m[0])) buckets[tierOf(monBst(m, v.gen))].push(m[0]);
     return buckets;
   });
 
@@ -124,7 +165,7 @@
       const buckets = [[], [], [], [], []];
       for (const id of TYPE_POOL[vi][t]){
         const m = MON_BY_ID.get(id);
-        if (m) buckets[tierOf(m[4])].push(id);
+        if (m) buckets[tierOf(monBst(m, v.gen))].push(id);
       }
       out[t] = buckets;
     }
@@ -135,12 +176,8 @@
     const conf = PACK_CONF[key];
     if (!conf.type) continue;
     const counts = [0, 0, 0, 0, 0];
-    for (const byType of TYPE_POOL){
-      const arr = byType[conf.type] || [];
-      for (const id of arr){
-        const m = MON_BY_ID.get(id);
-        if (m) counts[tierOf(m[4])]++;
-      }
+    for (const byType of TPOOL_T){
+      byType[conf.type]?.forEach((bucket, tier) => { counts[tier] += bucket.length; });
     }
     const total = counts.reduce((a, b) => a + b, 0) || 1;
     // 真实池子分布 × 稀有度衰减（越往上越难出）
@@ -166,20 +203,39 @@
     });
   }
 
-  function pickTier(weights, vi){
-    const pool = VPOOL[vi];
-    let sum = 0;
-    for (let t = 0; t < 5; t++) if (pool[t].length) sum += weights[t] || 0;
-    if (!sum) return -1;
-    let x = Math.random() * sum, acc = 0;
-    for (let t = 0; t < 5; t++){
-      if (!pool[t].length) continue;
-      acc += weights[t] || 0;
-      if (x <= acc) return t;
-    }
-    for (let t = 4; t >= 0; t--) if (pool[t].length) return t;
-    return -1;
+  const PACK_GRADES = ['N', 'R', 'SR', 'SSR', 'UR', 'DIA'];
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  function normalizePackWeights(weights){
+    const total = weights.reduce((sum, value) => sum + value, 0);
+    return total ? weights.map(weight => weight / total) : null;
   }
+  function rollPackGrade(odds){
+    let roll = Math.random();
+    for (let grade = 0; grade < odds.length; grade++){
+      roll -= odds[grade];
+      if (roll < 0) return grade;
+    }
+    return odds.findLastIndex(chance => chance > 0);
+  }
+  function pokemonPackPool(conf, vi){
+    const buckets = conf.type ? TPOOL_T[vi][conf.type] : VPOOL[vi];
+    if (!buckets) return null;
+    const weights = conf.weights.map((weight, grade) => buckets[grade].length ? weight : 0);
+    if (conf.type){
+      const fallback = [2, 1, 0, 3, 4].find(grade => buckets[grade].length);
+      if (fallback === undefined) return null;
+      weights[fallback] += conf.weights.reduce((sum, weight, grade) => sum + weight - weights[grade], 0);
+      if (buckets[2].length) {
+        weights[2] += (weights[3] + weights[4]) * .3;
+        weights[3] *= .7;
+        weights[4] *= .7;
+      }
+    }
+    const odds = normalizePackWeights(weights);
+    return odds ? {vi, buckets, odds} : null;
+  }
+  const pokemonPackPools = new Map(Object.values(PACK_CONF).filter(conf => conf.kind !== 'candy').map(conf =>
+    [conf, VERS.map((_, vi) => pokemonPackPool(conf, vi)).filter(Boolean)]));
 
   function monCard(id, vi, natIdx, level){
     if (id >= 10001 && id <= 29999){
@@ -191,9 +247,10 @@
     const nat = natIdx == null ? natureOf(m[0], vi) : natureAt(natIdx);
     const code = vi * NAT_COUNT + nat.idx;
     const enhancement = enhancementLevel(level ?? save.enhancements[m[0] + ':' + code]);
-    const stats = natureStats(m[3], nat).map(score => score + enhancement);
+    const base = monBase(m, ver.gen), bst = monBst(m, ver.gen);
+    const stats = natureStats(base, nat).map(score => score + enhancement);
     const attributes = stats.map((score, i) => ({
-      name: STAT_CN[i], score, base: m[3][i],
+      name: STAT_CN[i], score, base: base[i],
       rank: Math.round(score * 37), scoreRank: Math.round(score * 37),
       tier: score >= 120 ? 2 : score >= 90 ? 1 : 0,
       up: nat.up === i, down: nat.down === i
@@ -201,20 +258,21 @@
     return {
       id: m[0], name: m[1], female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
-      age: code, life: 720, remaining: Math.max(0, 720 - m[4]), maxAge: 720, bst: m[4],
+      age: code, life: 720, remaining: Math.max(0, 720 - bst), maxAge: 720, bst,
       nation: '第' + m[5] + '世代', place: REGION[ver.dex] || '未知', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
-      attributes, tags: [], x: 0, score: m[4], tier: tierOf(m[4]),
+      attributes, tags: [], x: 0, score: bst, tier: tierOf(bst),
       art: 'modern', profile: 'pokemon', historical: null,
-      __mon: { id: m[0], name: m[1], types: m[2], base: m[3], stats, bst: m[4], gen: m[5],
+      __mon: { id: m[0], name: m[1], types: m[2], base, stats, bst, gen: m[5],
                flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement }
     };
   }
   function specialCard(sp, natIdx, level){
-    const vi = specialVersion(sp);
-    const ver = VERS[vi] || VERS[0];
-    const nat = natIdx == null ? natureOf(sp.id, vi) : natureAt(natIdx);
-    const code = vi * NAT_COUNT + nat.idx;
+    const vi = specialVersion(sp), ver = CARD_VERS[vi] || VERS[0];
+    // The saved card code keeps its original version index so existing cards and upgrades still resolve.
+    const savedVi = legacySpecialVersion(sp);
+    const nat = natIdx == null ? natureOf(sp.id, savedVi) : natureAt(natIdx);
+    const code = savedVi * NAT_COUNT + nat.idx;
     const enhancement = enhancementLevel(level ?? save.enhancements[sp.id + ':' + code]);
     const stats = natureStats(sp.stats, nat).map(score => score + enhancement);
     const attributes = stats.map((score, i) => ({
@@ -227,11 +285,11 @@
       id: sp.id, name: sp.name, female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
       age: code, life: 720, remaining: Math.max(0, 720 - sp.bst), maxAge: 720, bst: sp.bst,
-      nation: '第' + sp.gen + '世代', place: '钻石限定', era: ver.name, role: '',
+      nation: '第' + ver.gen + '世代', place: '钻石限定', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: sp.bst, tier: DIAMOND_TIER,
       art: 'modern', profile: 'pokemon', historical: null,
-      __mon: { id: sp.id, name: sp.name, types: sp.types, base: sp.stats, stats, bst: sp.bst, gen: sp.gen,
+      __mon: { id: sp.id, name: sp.name, types: sp.types, base: sp.stats, stats, bst: sp.bst, gen: ver.gen,
                flag: 'D', ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement,
                isDiamond: true, formType: sp.formType, baseId: sp.baseId, tier: DIAMOND_TIER }
     };
@@ -440,74 +498,36 @@
   /* ---------- 抽卡 ---------- */
   const ITEMS_BY_TIER = {};
   for (const it of ITEMS) if (it.obtainable) (ITEMS_BY_TIER[it.tier] || (ITEMS_BY_TIER[it.tier] = [])).push(it.cardId);
-  function pickWeightedTier(weights){
-    let sum = 0;
-    for (let t = 1; t <= 4; t++) if (ITEMS_BY_TIER[t]?.length) sum += weights[t] || 0;
-    let x = Math.random() * sum, acc = 0;
-    for (let t = 1; t <= 4; t++) if (ITEMS_BY_TIER[t]?.length) { acc += weights[t] || 0; if (x < acc) return t; }
-    return 4;
-  }
-  function drawCandyCard(){
-    const tier = pickWeightedTier(PACK_CONF.candy.weights);
-    const pool = ITEMS_BY_TIER[tier];
-    const cardId = pool[Math.floor(Math.random() * pool.length)];
-    return itemCard(cardId);
+  const candyOdds = normalizePackWeights(PACK_CONF.candy.weights.map((weight, grade) => ITEMS_BY_TIER[grade]?.length ? weight : 0));
+  const pokemonPackOdds = new Map([...pokemonPackPools].map(([conf, pools]) => {
+    const odds = PACK_GRADES.slice(0, DIAMOND_TIER).map(() => 0);
+    for (const pool of pools) pool.odds.forEach((chance, grade) => {
+      odds[grade] += chance / pools.length;
+    });
+    const ur = odds[4];
+    // With very scarce UR, DIA stays below ~51% of UR; the curve approaches 0.5% in high-tier packs.
+    const diamond = DIAMOND_CAP * (1 + DIAMOND_UR_SCALE) * ur / (ur + DIAMOND_UR_SCALE);
+    return [conf, [...odds.map(chance => chance * (1 - diamond)), diamond]];
+  }));
+  function packOdds(conf){
+    return conf.kind === 'candy' ? [...candyOdds, 0] : pokemonPackOdds.get(conf);
   }
   const _drawFromPack = drawFromPack;
   drawFromPack = function(key, state, lv){
-    try {
-      const k = String(key).split(':')[0];
-      const conf = PACK_CONF[k] || PACK_CONF.base;
-      if (conf.kind === 'candy'){
-        return { person: drawCandyCard(), queue: [] };
-      }
-      if (Math.random() < DIAMOND_RATE){
-        const pool = (conf.type && (DIAMOND_BY_TYPE[conf.type] || []).length) ? DIAMOND_BY_TYPE[conf.type] : DIAMOND_IDS;
-        const id = pool[Math.floor(Math.random() * pool.length)];
-        return { person: monCard(id, 0, Math.floor(Math.random() * NAT_COUNT)), queue: [] };
-      }
-      if (conf.type){
-        let vi = Math.floor(Math.random() * VERS.length);
-        for (let n = 0; n < 20 && !(TYPE_POOL[vi][conf.type] || []).length; n++) vi = Math.floor(Math.random() * VERS.length);
-        if (!(TYPE_POOL[vi][conf.type] || []).length){
-          vi = TYPE_POOL.findIndex(t => (t[conf.type] || []).length);
-          if (vi < 0) vi = 0;
-        }
-        const buckets = (TPOOL_T[vi] || {})[conf.type] || [[], [], [], [], []];
-        const w = conf.weights.slice();
-        let lost = 0;
-        for (let i = 0; i < 5; i++) if (!buckets[i].length){ lost += w[i] || 0; w[i] = 0; }
-        if (lost > 0){
-          const sink = buckets[2].length ? 2 : buckets[1].length ? 1 : buckets[0].length ? 0 : 3;
-          w[sink] += lost;
-        }
-        let sum = w.reduce((a, b) => a + b, 0);
-        let tier = -1;
-        if (sum > 0){
-          let x = Math.random() * sum, acc = 0;
-          for (let i = 0; i < 5; i++){
-            if (!buckets[i].length) continue;
-            acc += w[i] || 0;
-            if (x <= acc){ tier = i; break; }
-          }
-        }
-        if (tier < 0){
-          for (let i = 4; i >= 0; i--) if (buckets[i].length){ tier = i; break; }
-        }
-        if (tier < 0) tier = 0;
-        // 再加一道压制：SSR/UR 有 30% 概率落到 SR，进一步压低头部
-        if (tier >= 3 && Math.random() < .3) tier = 2;
-        const pool = buckets[tier].length ? buckets[tier] : TYPE_POOL[vi][conf.type];
-        const id = pool[Math.floor(Math.random() * pool.length)];
-        return { person: monCard(id, vi, Math.floor(Math.random() * NAT_COUNT)), queue: [] };
-      }
-      let vi = Math.floor(Math.random() * VERS.length);
-      let t = pickTier(conf.weights, vi);
-      if (t < 0){ vi = 0; t = 0; }
-      const pool = VPOOL[vi][t];
-      const id = pool[Math.floor(Math.random() * pool.length)];
-      return { person: monCard(id, vi, Math.floor(Math.random() * NAT_COUNT)), queue: [] };
-    } catch (err){ return _drawFromPack(key, state, lv); }
+    const k = String(key).split(':')[0], conf = PACK_CONF[k] || PACK_CONF.base;
+    if (conf.kind === 'candy'){
+      const tier = rollPackGrade(candyOdds);
+      return {person: itemCard(pick(ITEMS_BY_TIER[tier])), queue: []};
+    }
+    if (Math.random() < packOdds(conf)[DIAMOND_TIER]){
+      const pool = DIAMOND_BY_TYPE[conf.type];
+      const id = pick(pool?.length ? pool : DIAMOND_IDS);
+      return {person: monCard(id, 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
+    }
+    const pool = pick(pokemonPackPools.get(conf));
+    if (!pool) return _drawFromPack(key, state, lv);
+    const id = pick(pool.buckets[rollPackGrade(pool.odds)]);
+    return {person: monCard(id, pool.vi, Math.floor(Math.random() * NAT_COUNT)), queue: []};
   };
   drawPerson = function(){ return monCard(MON[Math.floor(Math.random() * MON.length)], Math.floor(Math.random() * VERS.length), Math.floor(Math.random() * NAT_COUNT)); };
   function pokemonFromKey(key, level){
@@ -646,20 +666,29 @@
     const st = document.createElement('style');
     st.textContent = `
       /* 市场顶部：黄金大师球 + 精灵球×5 同行并排展示 */
-      .pk-market-top-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 12px;align-items:stretch}
+      #marketView{padding-bottom:8px}
+      #marketView .market-bar{margin-bottom:8px}
+      #marketGrid{gap:8px}
+      #marketGrid .offer{padding:7px 6px 6px;gap:5px}
+      #marketGrid .offer .offer-pack{
+        --market-pack-width:clamp(39px,7.3svh,56px);
+        width:var(--market-pack-width);height:calc(var(--market-pack-width) * 150 / 104);min-height:0;flex:none}
+      #marketGrid .offer-name{min-height:1.2em}
+      #marketView .claim{min-height:32px}
+      .pk-market-top-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px;align-items:stretch}
       .pk-market-top-row #marketFree,.pk-market-top-row #baseOffer{margin:0!important;min-width:0;display:flex}
       .pk-market-top-row #marketFree>.offer,.pk-market-top-row #baseOffer{
-        flex:1;width:100%;flex-direction:column;align-items:center;justify-content:space-between;
-        gap:7px;padding:11px 8px 9px;border-radius:16px;text-align:center;box-sizing:border-box}
-      .pk-market-top-row .offer.free .offer-pack{width:54px;margin:0 auto}
-      .pk-market-top-row .free-side{width:100%;align-items:center;gap:6px;text-align:center}
-      .pk-market-top-row .offer-name{font-size:12.5px;line-height:1.2;justify-content:center;text-align:center}
-      .pk-market-top-row .claim{width:100%;height:30px;font-size:11px;justify-content:center}
+        flex:1;width:100%;flex-direction:row;align-items:center;
+        gap:7px;padding:8px 7px;border-radius:16px;box-sizing:border-box}
+      .pk-market-top-row .offer.free .offer-pack{width:clamp(32px,6.8svh,52px);margin:0;flex:none}
+      #pkMarketTopRow .offer .free-side{min-width:0;flex:1;align-items:stretch;gap:4px;text-align:center}
+      #pkMarketTopRow .offer-name{font-size:12px;line-height:1.2;letter-spacing:.02em;text-align:center}
+      #pkMarketTopRow .claim{width:100%;height:32px;min-width:0;padding:0 3px;font-size:11px;letter-spacing:.04em;justify-content:center}
       #freeTimer{width:100%;display:flex;flex-direction:column;gap:4px;font-size:10px;line-height:1.25;margin:0!important;text-align:center}
       #freeTimer .pk-claim-bar{display:block;width:100%;height:5px;border-radius:99px;background:#ffffff24;position:relative;overflow:hidden;box-shadow:inset 0 1px 2px #00000033}
       #freeTimer .pk-claim-bar:after{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0) * 100%);
         border-radius:99px;background:linear-gradient(90deg,#f5b938,#fff0b3 70%,#ffe27a);transition:width .35s ease}
-      .pk-market-top-row #baseTimer{margin:0!important;font-size:10px;min-height:19px;display:flex;align-items:center;justify-content:center}
+      #pkMarketTopRow #baseTimer{margin:0!important;font-size:10px;min-height:13px;display:flex;align-items:center;justify-content:center}
       /* 神奇糖果 / 究极球 / 大师球货架专属视觉 */
       .offer.shelf-candy{--a:#7cd4ff;--lamp:#7ce8ffb8;--badge-outline:#102b4d;background:linear-gradient(168deg,#1f6fb8,#0f2a4c 72%,#1a3d6b)!important}
       .offer.shelf-candy .offer-name{color:#eefaff}
@@ -713,12 +742,6 @@
     if (p.__item) return decorateItem(p.__item);
   }
   const FORM_LABEL_CN = { mega: 'Mega 超级进化', gmax: '超极巨化', ultra: '究极形态' };
-  const TRIGGER_CN = {
-    always: '常驻生效', turnEnd: '回合结束', damageDealt: '造成伤害时', attack: '攻击时',
-    beforeDamage: '受击判定前', hitTaken: '受到攻击时', superEffectiveHit: '受到绝佳伤害时',
-    lethalHit: '致命伤害时', hpThreshold: '血量触发', turnStart: '回合开始', contactTaken: '受到物理攻击时',
-    moveOrder: '决定顺序时', onSwitchIn: '登场生效'
-  };
   function decorateMon(mon){
     const card = byId('personCard');
     if (!card) return;
@@ -824,7 +847,7 @@
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>分类</dt><dd><strong>${it.category || '通用'}</strong></dd></div>
-      <div><dt>触发</dt><dd>${TRIGGER_CN[it.trigger] || it.trigger || '常驻'}</dd></div>
+      <div><dt>触发</dt><dd>${it.triggerLabel || '—'}</dd></div>
       <div><dt>版本</dt><dd>全通用</dd></div>`;
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';
@@ -842,7 +865,7 @@
       radar.style.display = 'none';
       let box = card.querySelector('.pk-special-box');
       if (!box){ box = document.createElement('div'); box.className = 'pk-special-box'; radar.insertAdjacentElement('afterend', box); }
-      box.innerHTML = `<div class="pk-sb-title">原版携带效果</div><p>${it.originalEffect || '对携带该道具的宝可梦生效。'}</p>${it.notes ? `<p class="pk-sb-sub">${it.notes}</p>` : ''}`;
+      box.innerHTML = `<div class="pk-sb-title">对战携带效果</div><p>${it.description || '战斗中无效果。'}</p>${it.obtainable ? '' : '<p class="pk-sb-sub">当前卡池不产出。</p>'}`;
     }
     const strip = card.querySelector('.poke-nature');
     if (strip) strip.remove();
@@ -851,20 +874,23 @@
   const TYPE_COLOR = {normal:'#a8a878',fire:'#f08030',water:'#6890f0',electric:'#f8d030',grass:'#78c850',ice:'#98d8d8',fighting:'#c03028',poison:'#a040a0',ground:'#e0c068',flying:'#a890f0',psychic:'#f85888',bug:'#a8b820',rock:'#b8a038',ghost:'#705898',dragon:'#7038f8',dark:'#705848',steel:'#b8b8d0',fairy:'#ee99ac'};
 
   /* ---------- 点雷达图看单项：换成宝可梦口径（种族值 / 实际能力 / 全图鉴排名） ---------- */
-  const STAT_ORDER = STAT_CN.map((_, i) => MON.map(m => m[3][i]).sort((a, b) => b - a));
-  function statRank(i, base){ return 1 + STAT_ORDER[i].filter(v => v > base).length; }
+  function statRank(i, base, gen = 9){
+    return 1 + MON.filter(mon => mon[5] <= gen && monBase(mon, gen)[i] > base).length;
+  }
   const _attributeDetails = attributeDetails;
   attributeDetails = function(index){
     const p = viewed, mon = p && p.__mon;
     if (!mon || !p.attributes || !p.attributes[index]) return _attributeDetails(index);
-    const item = p.attributes[index], base = mon.base[index], actual = item.score;
+    const item = p.attributes[index], base = mon.base[index], actual = item.score, gen = mon.ver.gen;
+    const dexSize = MON.filter(species => species[5] <= gen).length;
     const why = mon.up === index ? `性格「${mon.nature}」+10%`
       : mon.down === index ? `性格「${mon.nature}」-10%`
       : (index === 0 ? 'HP 不受性格影响' : '性格无影响');
     openDialog(item.name,
       `<p><b>种族值</b>　${base}　<span style="opacity:.62">（${mon.name} · ${mon.ver.name}）</span></p>` +
       `<p><b>实际能力</b>　${actual}　<span style="opacity:.62">${why} · 强化 +${mon.enhancement}</span></p>` +
-      `<p><b>全图鉴排名</b>　第 ${statRank(index, base)} 名 / ${MON.length} 种</p>` +
+      `<p><b>第 ${gen} 世代图鉴排名</b>　第 ${statRank(index, base, gen)} 名 / ${dexSize} 种</p>` +
+      (gen === 1 ? '<p>第一世代共用「特殊」，计入种族值总和一次。</p>' : '') +
       `<p style="opacity:.72">性格只改能力值，不改种族值；一只宝可梦只会有一项 +10%、一项 -10%，五项性格无任何修正。</p>`);
   };
 
@@ -1089,7 +1115,7 @@
           if (ser) ser.textContent = `NO. ${String(p.__move.cardId).padStart(5, '0')} · 技能`;
         } else if (p.__item){
           small.textContent = `${p.__item.category || '通用'} · 稀有度 ${p.__item.tier}`;
-          cell.title = `${p.__item.name} · ${p.__item.originalEffect || ''}`;
+          cell.title = `${p.__item.name} · ${p.__item.description || ''}`;
           if (ser) ser.textContent = `NO. ${String(p.__item.cardId).padStart(5, '0')} · 道具`;
         }
       });
@@ -1175,7 +1201,7 @@
     if (canvas.width < 260){ ctx.textAlign = 'left'; return; }
     const pool = conf.kind === 'candy'
       ? ['道具']
-      : conf.weights.map((w, i) => w ? ['N', 'R', 'SR', 'SSR', 'UR'][i] : null).filter(Boolean);
+      : packOdds(conf).flatMap((chance, i) => chance > 0 ? [PACK_GRADES[i]] : []);
     const label = pool.join(' · ');
     let fs = label.length > 11 ? 5.6 : label.length > 8 ? 6.2 : 6.8;
     ctx.font = `800 ${fs}px Archive,"PingFang SC","Microsoft YaHei",sans-serif`;
@@ -1617,16 +1643,19 @@
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
   }
-  const BATCH_MIN_PACKS = 5;
-  const pokemonPackType = key => PACK_CONF[key.split(':')[0]]?.name;
+  const BATCH_MIN_PACKS = 2;
+  const packConfig = key => PACK_CONF[String(key).split(':')[0]];
+  function listedPackOdds(conf){
+    return normalizePackWeights(packOdds(conf).slice(0, DIAMOND_TIER));
+  }
   function batchOpen(){
     if (opening || swapping || chestBusy || dialog.open || screen !== 'home' || !hasPack()) return false;
     const current = save.currentPack;
-    const type = pokemonPackType(current);
-    if (!type) return false;
-    const packs = Object.entries(save.packs).filter(([key, count]) => count > 0 && pokemonPackType(key) === type);
+    const type = packStockGroup(current);
+    if (!packConfig(current)) return false;
+    const packs = Object.entries(save.packs).filter(([key, count]) => count > 0 && packStockGroup(key) === type);
     const count = packs.reduce((sum, [, stock]) => sum + stock, 0);
-    if (count < BATCH_MIN_PACKS){ pokeToast('同类型至少有 5 包才能批量开'); return false; }
+    if (count < BATCH_MIN_PACKS){ pokeToast('同类型至少有 2 包才能批量开'); return false; }
     const cards = packs.reduce((sum, [key, stock]) => sum + packCards(key) * stock, 0);
     try { createPending(); } catch (e){
       console.error(e);
@@ -1651,7 +1680,7 @@
     wrap.addEventListener('pointerdown', ev => {
       if (opening || swapping || chestBusy || dialog.open || screen !== 'home' || !ev.isPrimary || ev.button !== 0) return;
       const current = save.currentPack;
-      if (!hasPack() || !pokemonPackType(current)) return;
+      if (!hasPack() || !packConfig(current) || shownGroupCount(current) < BATCH_MIN_PACKS) return;
       sx = ev.clientX; sy = ev.clientY;
       clear();
       timer = setTimeout(() => {
@@ -1672,8 +1701,8 @@
       if (stageBox && !byId('batchHint')){
         const hint = document.createElement('p');
         hint.id = 'batchHint';
-        hint.textContent = '同类型满 5 包，长按全部开启';
-        hint.style.cssText = 'margin:0 0 6px;text-align:center;font-size:10px;letter-spacing:.16em;color:#8d8499;opacity:.9';
+        hint.textContent = '同类型满 2 包，长按全部开启';
+        hint.style.cssText = 'margin:0 0 6px;font-size:11px;color:#60556d;text-align:center';
         stageBox.insertAdjacentElement('afterend', hint);
       }
     } catch (e){}
@@ -2155,7 +2184,10 @@
         for (let i = 0; i < (n || 1000); i++){ const p = drawFromPack(key).person; out[p.tier]++; }
         return out;
       },
-      weights(key){ const c = PACK_CONF[String(key).split(':')[0]]; return c ? c.weights.slice() : null; },
+      weights(key){ const c = packConfig(key); return c ? c.weights.slice() : null; },
+      odds(){ return Object.entries(PACK_CONF).map(([key, conf]) => ({key,name:conf.name,type:TYPE_CN[conf.type] || '',
+        chances:listedPackOdds(conf), versions:pokemonPackPools.get(conf)?.length || 0,
+        hasDiamond:packOdds(conf)[DIAMOND_TIER] > 0})); },
       pack(key){
         try {
           save.currentPack = key;
