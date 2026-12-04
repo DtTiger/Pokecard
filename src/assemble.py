@@ -365,9 +365,32 @@ boot = boot.replace('__POKECARD_ASSETS__', json.dumps({
     'path': bundle_path.as_posix(), 'mirror': cdn_url, 'integrity': integrity,
 }))
 status = """
+<style>
+  /* 启动 / 强更提示：全屏遮罩 + 居中文字（文字浮在遮罩之上） */
+  #gameBoot{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:16px;padding:24px;box-sizing:border-box;text-align:center;color:#f7f2e6;
+    font:600 .95rem/1.6 system-ui,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:rgba(14,11,18,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    transition:opacity .25s ease;-webkit-tap-highlight-color:transparent}
+  #gameBoot[hidden]{display:none!important}
+  #gameBoot .boot-spin[hidden]{display:none!important}
+  #gameBoot .boot-spin{width:34px;height:34px;border-radius:50%;border:2.5px solid #ffffff38;border-top-color:#f2c53d;
+    animation:boot-spin .9s linear infinite}
+  @keyframes boot-spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){#gameBoot .boot-spin{animation-duration:2.4s}}
+  #gameBoot .boot-text{position:relative;z-index:1;max-width:19rem;letter-spacing:.02em;text-shadow:0 2px 12px #000a}
+  #gameBoot .boot-btn{z-index:1;margin-top:2px;padding:9px 24px;border:1px solid #d8a95a;border-radius:99px;
+    background:linear-gradient(120deg,#e0b878,#fbeecd 46%,#e8cb95 74%,#c99a4e);color:#3a2500;
+    font:800 .9rem/1.15 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.04em;
+    box-shadow:0 12px 22px -16px #000,inset 0 1px 0 #fff9;transition:transform .16s;cursor:pointer}
+  #gameBoot .boot-btn:active{transform:scale(.95)}
+  #gameBoot .boot-btn[hidden]{display:none!important}
+</style>
 <p id="gameUpdate" class="game-update notr" role="status" hidden></p>
-<div id="gameBoot" role="status" style="position:fixed;bottom:4.75rem;left:0;right:0;z-index:12;text-align:center;font:600 .85rem system-ui">
-  <span>正在准备宝可梦卡包…</span> <button type="button" hidden>重试</button>
+<div id="gameBoot" role="status" aria-live="polite">
+  <span class="boot-spin" aria-hidden="true"></span>
+  <span class="boot-text">正在准备宝可梦卡包…</span>
+  <button type="button" class="boot-btn" hidden>重试</button>
 </div>"""
 page = html[:start - len(script_tag)] + status + script_tag + boot.rstrip() + html[end:]
 page = page.replace('<head>', f'<head>\n<meta name="pokecard-build" content="{build_id}">', 1)

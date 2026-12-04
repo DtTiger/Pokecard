@@ -8,8 +8,10 @@
   /* ---------- 强制更新：页面版本和 version.json 不一致就不让进游戏 ---------- */
   function bootText(text, retry){
     boot.hidden = false;
-    const span = boot.querySelector('span');
+    const span = boot.querySelector('.boot-text') || boot.querySelector('span');
     if (span) span.textContent = text;
+    const spin = boot.querySelector('.boot-spin');
+    if (spin) spin.hidden = !!retry;              // 出错待重试时不用再转圈
     const button = boot.querySelector('button');
     if (button){
       button.hidden = !retry;
@@ -111,9 +113,16 @@
     if (!ok) return;                              // 正在强更，别启动旧版本
     return openGame().then(() => { boot.hidden = true; watchFreshness(); });
   }).catch(() => {
-    boot.querySelector('span').textContent = document.documentElement.lang.startsWith('en')
+    boot.hidden = false;
+    const span = boot.querySelector('.boot-text') || boot.querySelector('span');
+    if (span) span.textContent = document.documentElement.lang.startsWith('en')
       ? 'The game could not load.' : '暂时无法加载卡包，请重试。';
-    boot.querySelector('button').hidden = false;
-    boot.querySelector('button').onclick = () => location.reload();
+    const spin = boot.querySelector('.boot-spin');
+    if (spin) spin.hidden = true;
+    const button = boot.querySelector('button');
+    if (button){
+      button.hidden = false;
+      button.onclick = () => location.reload();
+    }
   });
 })();

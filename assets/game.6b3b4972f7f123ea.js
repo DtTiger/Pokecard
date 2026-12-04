@@ -12343,7 +12343,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 (function(){
  try{
   const P = window.__POKE_PATCH__ || {};
-  const APP_BUILD = 'c2ee580b31b74466';
+  const APP_BUILD = '6b3b4972f7f123ea';
   const MON = P.mon || [];
   const VERS = P.vers || [];
   const CARD_VERS = [...VERS, ...(P.specialVers || [])];
