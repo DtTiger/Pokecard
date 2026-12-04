@@ -936,12 +936,23 @@
 
   /* ---------- 图鉴：名称/编号查找 + 类型/世代/版本/属性筛选 + 排序 ---------- */
   let dexName = '', dexKind = 'all', dexGen = '', dexVer = '', dexType = '';
+  /* 排序项：编号 / 等级 / 种族值 / HP / 防御 / 特防 / 速度 / 强化，后七项都是双向 */
+  const STAT_SORT_INDEX = {hp: 0, def: 2, spd: 4, spe: 5};
+  const STAT_SORT_NAME = {hp: 'HP', def: '防御', spd: '特防', spe: '速度'};
   const BINDER_SORTS = [
     ['dex', '编号（默认）'],
     ['tier-desc', '等级 高→低'],
     ['tier-asc', '等级 低→高'],
     ['bst-desc', '种族值/威力 高→低'],
     ['bst-asc', '种族值/威力 低→高'],
+    ['hp-desc', 'HP 高→低'],
+    ['hp-asc', 'HP 低→高'],
+    ['def-desc', '防御 高→低'],
+    ['def-asc', '防御 低→高'],
+    ['spd-desc', '特防 高→低'],
+    ['spd-asc', '特防 低→高'],
+    ['spe-desc', '速度 高→低'],
+    ['spe-asc', '速度 低→高'],
     ['enhance-desc', '强化等级 高→低'],
     ['enhance-asc', '强化等级 低→高']
   ];
@@ -954,6 +965,10 @@
     'enhance-desc': '按强化等级：从高到低',
     'enhance-asc': '按强化等级：从低到高'
   };
+  for (const [field, cn] of Object.entries(STAT_SORT_NAME)){
+    SORT_TIP[field + '-desc'] = `按${cn}：从高到低（含性格与强化）`;
+    SORT_TIP[field + '-asc'] = `按${cn}：从低到高（含性格与强化）`;
+  }
   const KIND_OPTIONS = [
     ['all', '全部'],
     ['regular', '常规宝可梦'],
@@ -987,11 +1002,13 @@
         const vi = Math.min(Math.floor(code / NAT_COUNT), VERS.length - 1);
         m.name = mon[1]; m.gen = mon[5]; m.types = mon[2]; m.bst = mon[4]; m.tier = tierOf(mon[4]);
         m.ver = (VERS[vi] || {}).id || '';
+        m.base = monBase(mon, (VERS[vi] || {}).gen);   // 供 HP / 防御 / 特防 / 速度 排序用
       }
     } else if (id >= 10001 && id <= 29999){
       const sp = SPECIAL_BY_ID.get(id);
       if (sp){
         m.name = sp.name; m.gen = sp.gen; m.types = sp.types; m.bst = sp.bst; m.tier = DIAMOND_TIER;
+        m.base = sp.stats;
         m.ver = (VERS[specialVersion(sp)] || {}).id || ''; m.kind = sp.formType; m.dex = sp.baseId;
       }
     } else if (id >= 30001 && id <= 39999){
@@ -1004,12 +1021,27 @@
     BINDER_META.set(key, m);
     return m;
   }
+  /* 单项六维：基础值 → 性格修正 → 强化 +N（HP 不吃性格） */
+  function statSortValue(key, meta, index){
+    if (!meta.base) return null;                       // 技能卡 / 道具卡没有六维
+    const nat = natureAt(meta.code % NAT_COUNT);
+    return natureStats(meta.base, nat)[index] + enhancementLevel(save.enhancements[key]);
+  }
   function sortBinderKeys(keys, mode){
     const [field,direction] = mode.split('-');
-    const value = (key,meta) => field === 'enhance' ? enhancementLevel(save.enhancements[key]) : meta[field];
+    const statIndex = STAT_SORT_INDEX[field];
+    const value = (key, meta) => {
+      if (field === 'enhance') return enhancementLevel(save.enhancements[key]);
+      if (statIndex !== undefined) return statSortValue(key, meta, statIndex);
+      return meta[field];
+    };
     return keys.slice().sort((a, b) => {
       const ma = binderMeta(a), mb = binderMeta(b);
-      return (value(a,ma)-value(b,mb))*(direction==='asc'?1:-1) ||
+      const va = value(a, ma), vb = value(b, mb);
+      if (statIndex !== undefined && (va == null) !== (vb == null)){
+        return va == null ? 1 : -1;                    // 宝可梦永远排在技能 / 道具卡前面
+      }
+      return ((va ?? 0)-(vb ?? 0))*(direction==='asc'?1:-1) ||
         (ma.dex??ma.id)-(mb.dex??mb.id) || ma.id-mb.id || ma.code-mb.code;
     });
   }
@@ -2204,6 +2236,14 @@
         showBinder(); renderBinder();
       },
       draw(key){ return drawFromPack(key || 'master:1').person; },
+      dexOrder(mode, limit){
+        const field = String(mode).split('-')[0];
+        const idx = STAT_SORT_INDEX[field];
+        return sortBinderKeys(save.keys.slice(), mode).slice(0, limit || 10).map(key => {
+          const meta = binderMeta(key);
+          return {key, name: meta.name, value: idx === undefined ? meta[field] : statSortValue(key, meta, idx)};
+        });
+      },
       odds6(){
         const grades = ['N','R','SR','SSR','UR','DIA'];
         return Object.values(PACK_CONF).map(conf => {

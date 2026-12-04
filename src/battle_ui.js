@@ -231,6 +231,8 @@
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
   const typeCN = c => c.types.map(typeName).join('/');
+  /* 注意：不要把 typeTag 直接丢给 Array.map —— map 会把下标当第二个参数传进来，
+     属性标签就会变成 0 / 1。一律用 (t => typeTag(t))。 */
   function typeTag(type, label = typeName(type)){
     const color = S.TYPE_COLOR?.[type];
     const style = /^#[\da-f]{3,8}$/i.test(color) ? ` style="--po-type-color:${color}"` : '';
@@ -737,7 +739,7 @@
     ].filter(Boolean).join('');
     return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span>${c.types.map(typeTag).join('')}</span>
+      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span>${c.types.map(t => typeTag(t)).join('')}</span>
       <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}</span>${eq}</span>
     </div>`;
   }
@@ -770,7 +772,7 @@
             <div class="po-row"><span class="po-slot-badge">${i + 1}</span><b class="po-lineup-name">${nameplate(c)}</b></div>
             <div class="po-row" style="margin-top:3px">
               ${dia ? `<span class="po-tag dia">钻石${c.formType ? ` · ${esc(FORM_NAMES[c.formType] || c.formType)}` : ''}</span>` : ''}
-              ${versionName(c) ? `<span class="po-tag">${esc(versionName(c))}</span>` : ''}${c.types.map(typeTag).join('')}
+              ${versionName(c) ? `<span class="po-tag">${esc(versionName(c))}</span>` : ''}${c.types.map(t => typeTag(t)).join('')}
             </div>
           </div>
         </div>
@@ -849,6 +851,10 @@
     ['default', '默认（开包顺序）'],
     ['bst-desc', '种族值 高→低'], ['bst-asc', '种族值 低→高'],
     ['atk-desc', '攻击/特攻 高→低'], ['atk-asc', '攻击/特攻 低→高'],
+    ['hp-desc', 'HP 高→低'], ['hp-asc', 'HP 低→高'],
+    ['def-desc', '防御 高→低'], ['def-asc', '防御 低→高'],
+    ['spd-desc', '特防 高→低'], ['spd-asc', '特防 低→高'],
+    ['spe-desc', '速度 高→低'], ['spe-asc', '速度 低→高'],
     ['enhance-desc', '强化等级 高→低'], ['enhance-asc', '强化等级 低→高'],
     ['id-desc', '编号 大→小'], ['id-asc', '编号 小→大']
   ];
@@ -935,7 +941,8 @@
       try { localStorage.setItem('poke-picker-sort', pickerSort); } catch (e){}
     });
     const dex = c => c.baseId ?? c.id;
-    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement || 0};
+    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement || 0,
+      hp: c => c.stats[0], def: c => c.stats[2], spd: c => c.stats[4], spe: c => c.stats[5]};
     wirePicker(term => {
       const shown = cards.filter(c => matchesName(c, term)
         && (!kind.value || kind.value === c.formType || kind.value === (isDiamond(c) ? 'diamond' : 'regular'))
@@ -955,7 +962,7 @@
         <span class="po-picker-card">
           <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
           <span class="po-row">${combatStats(c)}${isDiamond(c) ? '<span class="po-tag">钻石</span>' : ''}
-            ${c.types.map(typeTag).join('')}</span>
+            ${c.types.map(t => typeTag(t)).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }, key => {
       lineup[slot] = key;

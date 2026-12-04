@@ -12343,7 +12343,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 (function(){
  try{
   const P = window.__POKE_PATCH__ || {};
-  const APP_BUILD = '68f65c950cc31dd7';
+  const APP_BUILD = '4fe4684a392be5f2';
   const MON = P.mon || [];
   const VERS = P.vers || [];
   const CARD_VERS = [...VERS, ...(P.specialVers || [])];
@@ -13274,12 +13274,23 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 
   /* ---------- 图鉴：名称/编号查找 + 类型/世代/版本/属性筛选 + 排序 ---------- */
   let dexName = '', dexKind = 'all', dexGen = '', dexVer = '', dexType = '';
+  /* 排序项：编号 / 等级 / 种族值 / HP / 防御 / 特防 / 速度 / 强化，后七项都是双向 */
+  const STAT_SORT_INDEX = {hp: 0, def: 2, spd: 4, spe: 5};
+  const STAT_SORT_NAME = {hp: 'HP', def: '防御', spd: '特防', spe: '速度'};
   const BINDER_SORTS = [
     ['dex', '编号（默认）'],
     ['tier-desc', '等级 高→低'],
     ['tier-asc', '等级 低→高'],
     ['bst-desc', '种族值/威力 高→低'],
     ['bst-asc', '种族值/威力 低→高'],
+    ['hp-desc', 'HP 高→低'],
+    ['hp-asc', 'HP 低→高'],
+    ['def-desc', '防御 高→低'],
+    ['def-asc', '防御 低→高'],
+    ['spd-desc', '特防 高→低'],
+    ['spd-asc', '特防 低→高'],
+    ['spe-desc', '速度 高→低'],
+    ['spe-asc', '速度 低→高'],
     ['enhance-desc', '强化等级 高→低'],
     ['enhance-asc', '强化等级 低→高']
   ];
@@ -13292,6 +13303,10 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     'enhance-desc': '按强化等级：从高到低',
     'enhance-asc': '按强化等级：从低到高'
   };
+  for (const [field, cn] of Object.entries(STAT_SORT_NAME)){
+    SORT_TIP[field + '-desc'] = `按${cn}：从高到低（含性格与强化）`;
+    SORT_TIP[field + '-asc'] = `按${cn}：从低到高（含性格与强化）`;
+  }
   const KIND_OPTIONS = [
     ['all', '全部'],
     ['regular', '常规宝可梦'],
@@ -13325,11 +13340,13 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         const vi = Math.min(Math.floor(code / NAT_COUNT), VERS.length - 1);
         m.name = mon[1]; m.gen = mon[5]; m.types = mon[2]; m.bst = mon[4]; m.tier = tierOf(mon[4]);
         m.ver = (VERS[vi] || {}).id || '';
+        m.base = monBase(mon, (VERS[vi] || {}).gen);   // 供 HP / 防御 / 特防 / 速度 排序用
       }
     } else if (id >= 10001 && id <= 29999){
       const sp = SPECIAL_BY_ID.get(id);
       if (sp){
         m.name = sp.name; m.gen = sp.gen; m.types = sp.types; m.bst = sp.bst; m.tier = DIAMOND_TIER;
+        m.base = sp.stats;
         m.ver = (VERS[specialVersion(sp)] || {}).id || ''; m.kind = sp.formType; m.dex = sp.baseId;
       }
     } else if (id >= 30001 && id <= 39999){
@@ -13342,12 +13359,27 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     BINDER_META.set(key, m);
     return m;
   }
+  /* 单项六维：基础值 → 性格修正 → 强化 +N（HP 不吃性格） */
+  function statSortValue(key, meta, index){
+    if (!meta.base) return null;                       // 技能卡 / 道具卡没有六维
+    const nat = natureAt(meta.code % NAT_COUNT);
+    return natureStats(meta.base, nat)[index] + enhancementLevel(save.enhancements[key]);
+  }
   function sortBinderKeys(keys, mode){
     const [field,direction] = mode.split('-');
-    const value = (key,meta) => field === 'enhance' ? enhancementLevel(save.enhancements[key]) : meta[field];
+    const statIndex = STAT_SORT_INDEX[field];
+    const value = (key, meta) => {
+      if (field === 'enhance') return enhancementLevel(save.enhancements[key]);
+      if (statIndex !== undefined) return statSortValue(key, meta, statIndex);
+      return meta[field];
+    };
     return keys.slice().sort((a, b) => {
       const ma = binderMeta(a), mb = binderMeta(b);
-      return (value(a,ma)-value(b,mb))*(direction==='asc'?1:-1) ||
+      const va = value(a, ma), vb = value(b, mb);
+      if (statIndex !== undefined && (va == null) !== (vb == null)){
+        return va == null ? 1 : -1;                    // 宝可梦永远排在技能 / 道具卡前面
+      }
+      return ((va ?? 0)-(vb ?? 0))*(direction==='asc'?1:-1) ||
         (ma.dex??ma.id)-(mb.dex??mb.id) || ma.id-mb.id || ma.code-mb.code;
     });
   }
@@ -14796,6 +14828,8 @@ function validateName(raw){
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
   const typeCN = c => c.types.map(typeName).join('/');
+  /* 注意：不要把 typeTag 直接丢给 Array.map —— map 会把下标当第二个参数传进来，
+     属性标签就会变成 0 / 1。一律用 (t => typeTag(t))。 */
   function typeTag(type, label = typeName(type)){
     const color = S.TYPE_COLOR?.[type];
     const style = /^#[\da-f]{3,8}$/i.test(color) ? ` style="--po-type-color:${color}"` : '';
@@ -15302,7 +15336,7 @@ function validateName(raw){
     ].filter(Boolean).join('');
     return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span>${c.types.map(typeTag).join('')}</span>
+      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span>${c.types.map(t => typeTag(t)).join('')}</span>
       <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}</span>${eq}</span>
     </div>`;
   }
@@ -15335,7 +15369,7 @@ function validateName(raw){
             <div class="po-row"><span class="po-slot-badge">${i + 1}</span><b class="po-lineup-name">${nameplate(c)}</b></div>
             <div class="po-row" style="margin-top:3px">
               ${dia ? `<span class="po-tag dia">钻石${c.formType ? ` · ${esc(FORM_NAMES[c.formType] || c.formType)}` : ''}</span>` : ''}
-              ${versionName(c) ? `<span class="po-tag">${esc(versionName(c))}</span>` : ''}${c.types.map(typeTag).join('')}
+              ${versionName(c) ? `<span class="po-tag">${esc(versionName(c))}</span>` : ''}${c.types.map(t => typeTag(t)).join('')}
             </div>
           </div>
         </div>
@@ -15414,6 +15448,10 @@ function validateName(raw){
     ['default', '默认（开包顺序）'],
     ['bst-desc', '种族值 高→低'], ['bst-asc', '种族值 低→高'],
     ['atk-desc', '攻击/特攻 高→低'], ['atk-asc', '攻击/特攻 低→高'],
+    ['hp-desc', 'HP 高→低'], ['hp-asc', 'HP 低→高'],
+    ['def-desc', '防御 高→低'], ['def-asc', '防御 低→高'],
+    ['spd-desc', '特防 高→低'], ['spd-asc', '特防 低→高'],
+    ['spe-desc', '速度 高→低'], ['spe-asc', '速度 低→高'],
     ['enhance-desc', '强化等级 高→低'], ['enhance-asc', '强化等级 低→高'],
     ['id-desc', '编号 大→小'], ['id-asc', '编号 小→大']
   ];
@@ -15500,7 +15538,8 @@ function validateName(raw){
       try { localStorage.setItem('poke-picker-sort', pickerSort); } catch (e){}
     });
     const dex = c => c.baseId ?? c.id;
-    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement || 0};
+    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement || 0,
+      hp: c => c.stats[0], def: c => c.stats[2], spd: c => c.stats[4], spe: c => c.stats[5]};
     wirePicker(term => {
       const shown = cards.filter(c => matchesName(c, term)
         && (!kind.value || kind.value === c.formType || kind.value === (isDiamond(c) ? 'diamond' : 'regular'))
@@ -15520,7 +15559,7 @@ function validateName(raw){
         <span class="po-picker-card">
           <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
           <span class="po-row">${combatStats(c)}${isDiamond(c) ? '<span class="po-tag">钻石</span>' : ''}
-            ${c.types.map(typeTag).join('')}</span>
+            ${c.types.map(t => typeTag(t)).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }, key => {
       lineup[slot] = key;
@@ -16874,6 +16913,14 @@ function validateName(raw){
         showBinder(); renderBinder();
       },
       draw(key){ return drawFromPack(key || 'master:1').person; },
+      dexOrder(mode, limit){
+        const field = String(mode).split('-')[0];
+        const idx = STAT_SORT_INDEX[field];
+        return sortBinderKeys(save.keys.slice(), mode).slice(0, limit || 10).map(key => {
+          const meta = binderMeta(key);
+          return {key, name: meta.name, value: idx === undefined ? meta[field] : statSortValue(key, meta, idx)};
+        });
+      },
       odds6(){
         const grades = ['N','R','SR','SSR','UR','DIA'];
         return Object.values(PACK_CONF).map(conf => {
