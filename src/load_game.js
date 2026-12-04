@@ -2,6 +2,61 @@
   const {path, mirror, integrity} = __POKECARD_ASSETS__;
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
+  const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';
+  const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
+
+  /* ---------- 强制更新：页面版本和 version.json 不一致就不让进游戏 ---------- */
+  function bootText(text, retry){
+    boot.hidden = false;
+    const span = boot.querySelector('span');
+    if (span) span.textContent = text;
+    const button = boot.querySelector('button');
+    if (button){
+      button.hidden = !retry;
+      if (retry) button.onclick = () => location.reload();
+    }
+  }
+  async function readLatestBuild(){
+    try {
+      const res = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'});
+      if (!res.ok) return '';
+      const data = await res.json();
+      return String(data.build || '');
+    } catch { return ''; }
+  }
+  async function hardRefresh(){
+    bootText('发现新版本，正在更新…');
+    try {
+      const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
+      await Promise.all(regs.map(reg => reg.unregister()));
+    } catch {}
+    try {
+      if (window.caches){
+        const keys = await caches.keys();
+        await Promise.all(keys.map(key => caches.delete(key)));
+      }
+    } catch {}
+    location.reload();
+  }
+  async function ensureLatest(){
+    if (!ONLINE || !BUILD) return true;
+    const latest = await readLatestBuild();
+    if (!latest || latest === BUILD){ sessionStorage.removeItem('pk-update-try'); return true; }
+    const tries = Number(sessionStorage.getItem('pk-update-try') || 0);
+    if (tries >= 3) return true;                 // 服务器/CDN 还没同步，别把自己锁死
+    sessionStorage.setItem('pk-update-try', String(tries + 1));
+    await hardRefresh();
+    return false;
+  }
+  function watchFreshness(){
+    if (!ONLINE || !BUILD) return;
+    const check = async () => {
+      const latest = await readLatestBuild();
+      if (latest && latest !== BUILD) hardRefresh();
+    };
+    setInterval(check, 90 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }
 
   async function download(url, signal) {
     const response = await fetch(url, {integrity, signal, credentials: 'omit'});
@@ -52,7 +107,10 @@
     });
   }
 
-  openGame().then(() => { boot.hidden = true; }).catch(() => {
+  ensureLatest().then(ok => {
+    if (!ok) return;                              // 正在强更，别启动旧版本
+    return openGame().then(() => { boot.hidden = true; watchFreshness(); });
+  }).catch(() => {
     boot.querySelector('span').textContent = document.documentElement.lang.startsWith('en')
       ? 'The game could not load.' : '暂时无法加载卡包，请重试。';
     boot.querySelector('button').hidden = false;

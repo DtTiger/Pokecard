@@ -12343,7 +12343,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
 (function(){
  try{
   const P = window.__POKE_PATCH__ || {};
-  const APP_BUILD = '330866206cede83c';
+  const APP_BUILD = 'd4b18681055be301';
   const MON = P.mon || [];
   const VERS = P.vers || [];
   const CARD_VERS = [...VERS, ...(P.specialVers || [])];
@@ -12363,6 +12363,10 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const RARITY_BANDS = [300, 400, 525, 600];
   const tierOf = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
   const DIAMOND_TIER = 5;
+  /* 黄金大师球：100% 只出钻石卡（种族值越高越难抽，见 pickDia） */
+  for (const diaOnlyKey of ['gold', 'goldFamous']){
+    if (PACK_CONF[diaOnlyKey]) PACK_CONF[diaOnlyKey].diaOnly = true;
+  }
   const DIAMOND_CAP = 0.005;
   const DIAMOND_UR_SCALE = 0.01;
   const SPECIAL_BY_ID = new Map(SPECIAL.map(sp => [sp.id, sp]));
@@ -12844,12 +12848,37 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     });
     const ur = odds[4];
     // With very scarce UR, DIA stays below ~51% of UR; the curve approaches 0.5% in high-tier packs.
+    if (conf.diaOnly) return [conf, [0, 0, 0, 0, 0, 1]];
     const diamond = DIAMOND_CAP * (1 + DIAMOND_UR_SCALE) * ur / (ur + DIAMOND_UR_SCALE);
     return [conf, [...odds.map(chance => chance * (1 - diamond)), diamond]];
   }));
   function packOdds(conf){
     return conf.kind === 'candy' ? [...candyOdds, 0] : pokemonPackOdds.get(conf);
   }
+  /* 钻石池：权重 = 1 / 种族值 —— 种族值越高，开出概率越低 */
+  const DIA_WEIGHTS = new WeakMap();
+  function diaWeightTable(ids){
+    let table = DIA_WEIGHTS.get(ids);
+    if (table) return table;
+    const cum = [];
+    let total = 0;
+    for (const id of ids){
+      const sp = SPECIAL_BY_ID.get(id);
+      total += 1 / Math.max(1, sp ? sp.bst : 600);
+      cum.push(total);
+    }
+    table = {ids, cum, total};
+    DIA_WEIGHTS.set(ids, table);
+    return table;
+  }
+  function pickDia(pool){
+    const ids = (pool && pool.length) ? pool : DIAMOND_IDS;
+    const table = diaWeightTable(ids);
+    const roll = Math.random() * table.total;
+    for (let i = 0; i < table.cum.length; i++) if (roll < table.cum[i]) return table.ids[i];
+    return table.ids[table.ids.length - 1];
+  }
+
   const _drawFromPack = drawFromPack;
   drawFromPack = function(key, state, lv){
     const k = String(key).split(':')[0], conf = PACK_CONF[k] || PACK_CONF.base;
@@ -12858,9 +12887,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       return {person: itemCard(pick(ITEMS_BY_TIER[tier])), queue: []};
     }
     if (Math.random() < packOdds(conf)[DIAMOND_TIER]){
-      const pool = DIAMOND_BY_TYPE[conf.type];
-      const id = pick(pool?.length ? pool : DIAMOND_IDS);
-      return {person: monCard(id, 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
+      return {person: monCard(pickDia(DIAMOND_BY_TYPE[conf.type]), 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
     }
     const pool = pick(pokemonPackPools.get(conf));
     if (!pool) return _drawFromPack(key, state, lv);
@@ -14612,6 +14639,15 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   const pvp = loadPvp();
   const activeLineup = () => pvp.presets[pvp.activePreset];
   const savePvp = () => { try { localStorage.setItem(PVP_KEY, JSON.stringify(pvp)); } catch (e){} };
+  /* 老名字如果已经不合规（涉政 / 低俗 / 暴力等），读档时直接清空，自动回落到「训练家」 */
+  function sanitizeStoredName(){
+    if (!pvp.name) return false;
+    const check = validateName(pvp.name);
+    if (check.ok && check.name === pvp.name) return false;
+    pvp.name = '';
+    savePvp();
+    return true;
+  }
 
   /* ---------------- 每日对战奖励 ---------------- */
   const dailyKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -14651,10 +14687,11 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     const low = name.toLowerCase();
     if (NAME_RESERVED.some(w => low.includes(w))) return {ok: false, msg: '这个名字有冒充嫌疑，换一个吧'};
     const flat = low.replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
-    if (NAME_BLOCK.some(w => flat.includes(w))) return {ok: false, msg: '包含不当词汇，换一个吧'};
+    if (NAME_BLOCK.some(w => flat.includes(w))) return {ok: false, msg: '含涉政、低俗或暴力等不当内容，换一个吧'};
     return {ok: true, name};
   }
   const nameOf = () => (validateName(pvp.name).ok ? pvp.name : '训练家');
+  try { if (sanitizeStoredName()) pokeToast('原昵称含不当内容，已重置为「训练家」'); } catch (e){}
 
   /* ---------------- 卡 → 战斗数据 ---------------- */
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -14805,6 +14842,8 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     .po-line:disabled{opacity:.48}
     .po-lineup-card .po-combat{margin-top:7px}
     #poNameEditor[hidden]{display:none}
+    .po-name-rule{margin:6px 0 0;font-size:11px;line-height:1.6;color:#7d7282}
+    .po-name-rule b{color:#b3541e;font-weight:800}
     @media(max-width:390px){.po-lineup-card .po-stats{grid-template-columns:minmax(0,1fr)}}
 
     /* ---------- 对战首页高亮与放大 ---------- */
@@ -15062,16 +15101,19 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       animation:rw-pop .5s cubic-bezier(.2,.9,.3,1) 1 both}
     @keyframes rw-pop{0%{opacity:0;transform:scale(.96)}60%{opacity:1;transform:scale(1.015)}100%{transform:scale(1)}}
 
-    /* ---------- 规则折叠 ---------- */
-    .po-rule-fold{margin-top:10px;border-radius:12px;border:1px solid #221b2524;background:#ffffff8c;overflow:hidden}
-    .po-rule-fold>summary{display:flex;align-items:center;gap:7px;padding:10px 12px;cursor:pointer;
-      font-size:11.5px;font-weight:800;letter-spacing:.1em;color:#5c5566;list-style:none;-webkit-tap-highlight-color:transparent}
-    .po-rule-fold>summary::-webkit-details-marker{display:none}
-    .po-rule-fold>summary i{width:7px;height:7px;margin-left:auto;border-right:1.6px solid currentColor;
-      border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .2s;opacity:.7}
-    .po-rule-fold[open]>summary{border-bottom:1px solid #221b2514;color:#3c3446}
-    .po-rule-fold[open]>summary i{transform:rotate(-135deg) translateY(-2px)}
-    .po-rule-fold .po-rule{margin:0;border:0;background:none;padding:10px 12px 12px}
+    /* ---------- 顶部「?」按钮与规则页 ---------- */
+    .po-help{width:30px!important;height:30px;min-width:30px!important;padding:0!important;border-radius:50%!important;
+      font-weight:900;font-size:13px;line-height:1;color:#5c5566!important}
+    .po-help:active{transform:scale(.94)}
+    .po-rules-card{padding:10px 4px 4px}
+    .po-rules-table{display:grid;gap:6px;padding:0 8px 8px;border-bottom:1px solid #221b2514}
+    .po-rules-table div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px}
+    .po-rules-table span{color:#7d7282;font-weight:700;letter-spacing:.08em;flex:none}
+    .po-rules-table b{color:#221b25;font-weight:800;text-align:right}
+    .po-rule-page{margin:10px 8px 0;padding:0;border:0;background:none}
+    .po-rule-page p{margin:0 0 8px;font-size:12px;line-height:1.85;color:#4a4050}
+    .po-rule-page p:last-child{margin-bottom:0}
+    .po-rule-page b{color:#8a5a12;font-weight:800}
     `;
     document.head.appendChild(st);
   } catch (e){}
@@ -15086,11 +15128,18 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     overlay.id = 'pokeOverlay';
     overlay.className = 'notr';
     overlay.hidden = true;
-    overlay.innerHTML = '<div class="po-bar"><button type="button" data-close>返回</button><h2></h2><span style="width:46px"></span></div><div class="po-body"></div>';
+    overlay.innerHTML = '<div class="po-bar"><button type="button" data-close>返回</button><h2></h2>'
+      + '<button type="button" class="po-help" id="poHelp" aria-label="规则说明" title="规则说明">?</button></div>'
+      + '<div class="po-body"></div>';
     document.body.appendChild(overlay);
     body = overlay.querySelector('.po-body');
     titleEl = overlay.querySelector('.po-bar h2');
     overlay.querySelector('[data-close]').addEventListener('click', back);
+    overlay.querySelector('#poHelp').addEventListener('click', () => {
+      const top = stack[stack.length - 1];
+      if (top && top.title === '规则说明'){ back(); return; }
+      go('规则说明', buildRulesPage);
+    });
     return overlay;
   }
   function paint(){
@@ -15741,8 +15790,9 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     const effect = effectOf(unit);
     const openingStat = {firstAttack:1,firstSpecial:3,firstDefense:2,firstSpecialDefense:4,firstSpeed:5};
     if (round === 1 && openingStat[effect] === index) add(unit.item,itemValue(unit.item,1),`${STAT_CN[index]} 首轮提高`,index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
-    if ((index === 1 && (effect === 'attackMultiplier' || effect === 'lifeOrb')) || (index === 3 && effect === 'specialAttackMultiplier') ||
-        ((index === 1 || index === 3) && effect === 'lastAttackBoost')){
+    if ((index === 1 && (effect === 'attackMultiplier' || effect === 'lifeOrb'))
+        || (index === 3 && (effect === 'specialAttackMultiplier' || effect === 'lifeOrb'))
+        || ((index === 1 || index === 3) && effect === 'lastAttackBoost')){
       add(unit.item,itemValue(unit.item,1),`${STAT_CN[index]} 提高`,'boost');
     }
     if (effect === 'roundAttackGrowth' && round>1 && (index===1 || index===3)){
@@ -16163,6 +16213,31 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
     });
   }
 
+  /* 规则文本：从入口页折叠块搬到顶部的「?」按钮里 */
+  function rulesHTML(){
+    const daily = `每天前 ${DAILY_BATTLES} 场对战每场额外送 1 包（高级球 90% / 究极球 9% / 大师球 1%），大师球每天最多 1 张。`;
+    return `<p>每回合最多出手一次，攻击正对面的宝可梦。先比较招式先制，再由速度和相关道具决定顺序。装备技能时按招式使用攻击或特攻，本系招式伤害 ×1.15。基础攻击取「攻击 / 特攻」较高项。</p>
+      <p>回合开始时确定道具加成后的攻防与速度。命中时先结算理论伤害、再用道具特效减伤，接着计算防御或特防和等级减伤，最后取整。</p>
+      <p>防御降低物理伤害，特防降低特殊伤害。${DEFENSE_PIVOT} 点减伤 ${defensePercent(DEFENSE_PIVOT)}，超过 ${DEFENSE_PIVOT} 点后仍有收益。</p>
+      <p>受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。</p>
+      <p>属性免疫时无效，其余命中至少造成 1 点伤害。</p>
+      <p><b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。</p>
+      <p>${daily}</p>
+      ${MATCH_URL ? '' : '<p>本地练习会安排同等级对手，奖励照常结算。</p>'}`;
+  }
+  function buildRulesPage(){
+    const rows = [
+      ['出战', `每边 ${TEAM_SIZE} 只，按速度顺序出手`],
+      ['回合上限', `${MAX_ROUND} 回合，未分胜负判平`],
+      ['积分', `胜 +${WIN_PTS}　平 +${DRAW_PTS}　负 0`],
+      ['每日奖励', `前 ${DAILY_BATTLES} 场每场额外 1 包`]
+    ];
+    body.innerHTML = `<div class="po-card po-rules-card">
+      <div class="po-rules-table">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      <div class="po-rule po-rule-page">${rulesHTML()}</div>
+    </div>`;
+  }
+
   function buildEntry(){
     const mons = lineupCards();
     const lv = lvOf(), hpBonus = teamHpBonus(mons), bst = lineupBst();
@@ -16185,6 +16260,7 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         <button type="submit" id="poNameSave">保存</button>
         <button type="button" data-cancel-name>取消</button>
       </div>
+      <p class="po-name-rule">昵称不得包含<b>涉政敏感</b>、<b>色情低俗</b>、<b>血腥暴力</b>及其它不健康内容，违反将无法保存。</p>
       <p class="po-muted" id="poNameMsg" role="status"></p>
     </form>`;
     if (mons.length < TEAM_SIZE){
@@ -16210,19 +16286,6 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
       </div>
       <button type="button" class="po-btn" id="poMatch" style="margin-top:14px">开始匹配</button>
       ${entryRewardLine()}
-      <details class="po-rule-fold">
-        <summary><span>规则说明</span><i aria-hidden="true"></i></summary>
-        <div class="po-rule">
-          每回合最多出手一次，攻击正对面的宝可梦。先比较招式先制，再由速度和相关道具决定顺序。装备技能时按招式使用攻击或特攻，本系招式伤害 ×1.15。基础攻击取「攻击 / 特攻」较高项。
-          回合开始时确定道具加成后的攻防与速度。命中时先结算理论伤害、再用道具特效减伤，接着计算防御或特防和等级减伤，最后取整。
-          防御降低物理伤害，特防降低特殊伤害。${DEFENSE_PIVOT} 点减伤 ${defensePercent(DEFENSE_PIVOT)}，超过 ${DEFENSE_PIVOT} 点后仍有收益。
-          受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。
-          属性免疫时无效，其余命中至少造成 1 点伤害。
-          <b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。
-          每天前 ${DAILY_BATTLES} 场对战每场额外送 1 包（高级球 90% / 究极球 9% / 大师球 1%），大师球每天最多 1 张。
-          ${MATCH_URL ? '' : '<br>本地练习会安排同等级对手，奖励照常结算。'}
-        </div>
-      </details>
       <div class="po-actions">
         <button type="button" class="po-btn ghost" id="poToLineup">调整阵型</button>
         <button type="button" class="po-btn ghost" id="poToRank">排行榜</button>
@@ -16693,6 +16756,23 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
   else setTimeout(installEntries, 60);
   setTimeout(installEntries, 700);
 
+  /* 仅 ?pokeDebug 下可用：按「宝可梦键|道具键」跑一场模拟，回传道具触发文本 */
+  if (location.search.indexOf('pokeDebug') >= 0){
+    window.__pokeDebugSim = (meSpecs, foeSpecs, lv) => {
+      const mk = list => (list || []).map(spec => {
+        const [k, it] = String(spec).split('|');
+        return cardOf(k, 0, '', it || '');
+      }).filter(Boolean);
+      const meCards = mk(meSpecs), foeCards = mk(foeSpecs);
+      const res = simulate(meCards, foeCards, lv || 60, lv || 60);
+      const texts = [];
+      for (const e of res.turnEndEvents || []) for (const t of e.itemTriggers || []) texts.push(t.text);
+      for (const r of res.rounds || []) for (const e of r.events || []) for (const t of e.itemTriggers || []) texts.push(t.text);
+      return {rounds: (res.rounds || []).length, result: res.result, texts: [...new Set(texts)],
+        probe: meCards.map(c => ({key: c.key, item: c.itemKey, effect: c.item && c.item.effectType}))};
+    };
+  }
+
   window.__pokeBattle = {
     open: openBattle,
     openRank,
@@ -16738,6 +16818,15 @@ window.__POKE_PATCH__={"mon":[[1,"妙蛙种子",["grass","poison"],[45,49,49,65,
         showBinder(); renderBinder();
       },
       draw(key){ return drawFromPack(key || 'master:1').person; },
+      odds6(){
+        const grades = ['N','R','SR','SSR','UR','DIA'];
+        return Object.values(PACK_CONF).map(conf => {
+          const ch = packOdds(conf) || [];
+          const row = {};
+          grades.forEach((g, i) => { row[g] = +(((ch[i] || 0) * 100).toFixed(4)); });
+          return {pack: conf.name, kind: String(Object.keys(PACK_CONF).find(k => PACK_CONF[k] === conf)), type: conf.type || null, versions: pokemonPackPools.get(conf)?.length || 0, row};
+        });
+      },
       collect(key){ const who = loadPerson(key); collectCard(who, [], true); return {key, enh: save.enhancements}; },
       thumb(key){ return packThumb(key); },
       tierCount(key, n){

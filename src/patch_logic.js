@@ -25,6 +25,10 @@
   const RARITY_BANDS = [300, 400, 525, 600];
   const tierOf = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
   const DIAMOND_TIER = 5;
+  /* 黄金大师球：100% 只出钻石卡（种族值越高越难抽，见 pickDia） */
+  for (const diaOnlyKey of ['gold', 'goldFamous']){
+    if (PACK_CONF[diaOnlyKey]) PACK_CONF[diaOnlyKey].diaOnly = true;
+  }
   const DIAMOND_CAP = 0.005;
   const DIAMOND_UR_SCALE = 0.01;
   const SPECIAL_BY_ID = new Map(SPECIAL.map(sp => [sp.id, sp]));
@@ -506,12 +510,37 @@
     });
     const ur = odds[4];
     // With very scarce UR, DIA stays below ~51% of UR; the curve approaches 0.5% in high-tier packs.
+    if (conf.diaOnly) return [conf, [0, 0, 0, 0, 0, 1]];
     const diamond = DIAMOND_CAP * (1 + DIAMOND_UR_SCALE) * ur / (ur + DIAMOND_UR_SCALE);
     return [conf, [...odds.map(chance => chance * (1 - diamond)), diamond]];
   }));
   function packOdds(conf){
     return conf.kind === 'candy' ? [...candyOdds, 0] : pokemonPackOdds.get(conf);
   }
+  /* 钻石池：权重 = 1 / 种族值 —— 种族值越高，开出概率越低 */
+  const DIA_WEIGHTS = new WeakMap();
+  function diaWeightTable(ids){
+    let table = DIA_WEIGHTS.get(ids);
+    if (table) return table;
+    const cum = [];
+    let total = 0;
+    for (const id of ids){
+      const sp = SPECIAL_BY_ID.get(id);
+      total += 1 / Math.max(1, sp ? sp.bst : 600);
+      cum.push(total);
+    }
+    table = {ids, cum, total};
+    DIA_WEIGHTS.set(ids, table);
+    return table;
+  }
+  function pickDia(pool){
+    const ids = (pool && pool.length) ? pool : DIAMOND_IDS;
+    const table = diaWeightTable(ids);
+    const roll = Math.random() * table.total;
+    for (let i = 0; i < table.cum.length; i++) if (roll < table.cum[i]) return table.ids[i];
+    return table.ids[table.ids.length - 1];
+  }
+
   const _drawFromPack = drawFromPack;
   drawFromPack = function(key, state, lv){
     const k = String(key).split(':')[0], conf = PACK_CONF[k] || PACK_CONF.base;
@@ -520,9 +549,7 @@
       return {person: itemCard(pick(ITEMS_BY_TIER[tier])), queue: []};
     }
     if (Math.random() < packOdds(conf)[DIAMOND_TIER]){
-      const pool = DIAMOND_BY_TYPE[conf.type];
-      const id = pick(pool?.length ? pool : DIAMOND_IDS);
-      return {person: monCard(id, 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
+      return {person: monCard(pickDia(DIAMOND_BY_TYPE[conf.type]), 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
     }
     const pool = pick(pokemonPackPools.get(conf));
     if (!pool) return _drawFromPack(key, state, lv);
@@ -2177,6 +2204,15 @@
         showBinder(); renderBinder();
       },
       draw(key){ return drawFromPack(key || 'master:1').person; },
+      odds6(){
+        const grades = ['N','R','SR','SSR','UR','DIA'];
+        return Object.values(PACK_CONF).map(conf => {
+          const ch = packOdds(conf) || [];
+          const row = {};
+          grades.forEach((g, i) => { row[g] = +(((ch[i] || 0) * 100).toFixed(4)); });
+          return {pack: conf.name, kind: String(Object.keys(PACK_CONF).find(k => PACK_CONF[k] === conf)), type: conf.type || null, versions: pokemonPackPools.get(conf)?.length || 0, row};
+        });
+      },
       collect(key){ const who = loadPerson(key); collectCard(who, [], true); return {key, enh: save.enhancements}; },
       thumb(key){ return packThumb(key); },
       tierCount(key, n){
