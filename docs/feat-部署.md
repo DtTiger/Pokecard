@@ -69,6 +69,20 @@ RELAY_UPDATE
 - 给收藏了 Mega 或超极巨化版本的原形态宝可梦装备进化石。双方应看到相同形态，携带者首轮不攻击。
 - 开神奇糖果包确认产出为道具。用批量翻牌确认 DIA 显示与动画，打开图鉴和选卡页核对强化排序。
 
+## 管理排行榜与匹配资格
+
+先更新匹配服务和网页端，再将 [player-admin.js](../server/player-admin.js) 放到服务器上。华为云现有部署的服务目录是 `/opt/pokemon-pvp`，其他部署以运行中的 `server.js` 所在目录为准。脚本默认读取同目录的 `board.json`。
+
+```bash
+node player-admin.js find --name "昵称片段" --dir /opt/pokemon-pvp
+node player-admin.js remove --name "完整昵称" --dir /opt/pokemon-pvp
+node player-admin.js restore --name "完整昵称" --dir /opt/pokemon-pvp
+```
+
+移出和恢复只对唯一匹配的完整昵称生效。重名时，用查询结果里的 `--id 玩家ID` 替代 `--name`。操作保留原有积分和等级，规则更新后无需为单次操作重启服务。队列中的玩家会退出匹配，已开始的对局可以打完。
+
+如果服务把排行榜存档放在其他目录，查看服务配置中的 `BOARD_FILE`，在命令末尾加 `--board /实际路径/board.json`。`--dir` 仍使用匹配服务目录，确保服务可以读取移除标记。
+
 ## 回滚
 
 先把 GitHub Pages 恢复到上一版完整发布物，包括首页、`sw.js` 和 `version.json`，确认 Cloudflare 仍能提供上一版脚本。需要回退华为云时，将安装输出中记录的备份文件恢复到 `/opt/pokemon-pvp/server.js`，执行 `systemctl restart pokemon-pvp` 并检查 `/health`。服务更新不会迁移排行榜数据。

@@ -163,6 +163,23 @@ function validateName(raw){
 /* END SHARED NICKNAME POLICY */
 
 const players = new Map();
+const playerRemovalDir = path.join(__dirname, 'player-removals');
+let removedPlayerFiles = new Set();
+const isPlayerRemoved = id => typeof id === 'string' && removedPlayerFiles.has(Buffer.from(id, 'utf16le').toString('hex') + '.ban');
+
+function refreshPlayerModeration(){
+  let files = [];
+  try {
+    files = fs.readdirSync(playerRemovalDir, {withFileTypes:true})
+      .filter(entry => entry.isFile() && /^(?:[a-f0-9]{4}){1,32}\.ban$/.test(entry.name)).map(entry => entry.name);
+  } catch (error){
+    if (error.code !== 'ENOENT') return; // 无法读取时继续执行最后成功加载的名单
+  }
+  if (files.length === removedPlayerFiles.size && files.every(file => removedPlayerFiles.has(file))) return;
+  removedPlayerFiles = new Set(files);
+  purgePokecardMatchBans();
+  broadcast({t:'board', list:boardList()});
+}
 const nicknameOwners = new Map();
 const nicknameKey = name => typeof name === 'string' ? name.normalize('NFKC').toLowerCase() : '';
 let violationSeq = 0;
@@ -318,6 +335,7 @@ function rejectPokecardMatchBan(client){
 
 function isPokecardMatchBanned(player){
   if (!player?.id) return false;
+  if (isPlayerRemoved(player.id)) return true;
   if (pokecardMatchBanIds.has(player.id)) return true;
   if (!pokecardBannedName(player.name)) return false;
   pokecardMatchBanIds.add(player.id);
@@ -368,6 +386,7 @@ function safeEnhancements(levels, lineup){
 }
 function boardList(){
   return [...players.values()]
+    .filter(p => !isPlayerRemoved(p.id))
     .sort((a, b) => b.points - a.points)
     .slice(0, 50)
     .map(p => ({id: p.id, name: p.name, level: p.level, points: p.points}));
@@ -379,6 +398,7 @@ function broadcast(obj){
 }
 
 function tryMatch(){
+  refreshPlayerModeration();
   purgePokecardMatchBans();
   const now = Date.now();
   if (!publishedBuild || now >= versionExpires) return;
@@ -419,6 +439,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.url === '/board'){
+    refreshPlayerModeration();
     res.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*'});
     res.end(JSON.stringify(boardList()));
     return;
@@ -450,10 +471,17 @@ server.on('upgrade', (req, socket) => {
     if (joined) queue = queue.filter(x => x !== joined);
   };
   client.onmessage = async msg => {
-    if (msg.t === 'hello' || msg.t === 'report') rememberPokecardMatchBan(client, msg);
-    if (msg.t === 'join' && isPokecardMatchBanned(client.player)) {
-      rejectPokecardMatchBan(client);
+    if (msg.t === 'board'){
+      refreshPlayerModeration();
+      client.send({t:'board', list:boardList()});
       return;
+    }
+    if (msg.t === 'join'){
+      refreshPlayerModeration();
+      if (isPokecardMatchBanned(client.player)){
+        rejectPokecardMatchBan(client);
+        return;
+      }
     }
     if (msg.t === 'join' || msg.t === 'report' || msg.t === 'result' || msg.t === 'nickname'){
       const request = msg.t === 'join' ? ++joinRequest : joinRequest;
@@ -466,6 +494,16 @@ server.on('upgrade', (req, socket) => {
       }
       if (msg.build !== build){ requireUpdate(client); return; }
     }
+    if (msg.t === 'hello' || msg.t === 'report' || msg.t === 'result'){
+      refreshPlayerModeration();
+      const fallbackId = msg.t === 'report' ? client.player?.id : '';
+      const id = msg.t === 'result' ? joined?.id : String(msg.id || fallbackId || '').slice(0, 32);
+      if (isPlayerRemoved(id)){
+        rejectPokecardMatchBan(client);
+        return;
+      }
+    }
+    if (msg.t === 'hello' || msg.t === 'report') rememberPokecardMatchBan(client, msg);
     if (msg.t === 'hello'){
       const id = String(msg.id || '').slice(0, 32) || 'anon' + roomSeq;
       const rec = players.get(id) || {id, name: '训练家'};
@@ -480,6 +518,7 @@ server.on('upgrade', (req, socket) => {
       client.send({t: 'ok', ...nicknameReply(rec)});
       broadcast({t: 'board', list: boardList()});
     } else if (msg.t === 'join'){
+      refreshPlayerModeration();
       if (isPokecardMatchBanned(client.player)) {
         rejectPokecardMatchBan(client);
         return;

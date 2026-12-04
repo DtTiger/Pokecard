@@ -9,6 +9,7 @@ __pycache__/
 server/board.json
 server/match-bans.json
 server/match-bans.json.tmp
+server/player-removals/
 server/node_modules/
 
 # 系统/编辑器

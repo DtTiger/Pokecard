@@ -28,6 +28,7 @@ function update(start,end){
 }
 update('/* ---------------- 玩家与匹配队列 ---------------- */','function safeLineup(list){');
 update('function safeLineup(list){','function boardList(){');
+update('function boardList(){','const clients = ');
 update('function tryMatch(){','/* ---------------- HTTP');
 update("  client.onmessage = async msg => {","    } else if (msg.t === 'leave'){");
 update("    } else if (msg.t === 'report'){","    } else if (msg.t === 'result'){");
@@ -35,6 +36,16 @@ update("    } else if (msg.t === 'report'){","    } else if (msg.t === 'result')
 if (!source.includes('const MAX_ENHANCEMENT =')){
   source = source.replace('const TICK = 500;', 'const TICK = 500;\nconst MAX_ENHANCEMENT = 100;');
   if (!source.includes('const MAX_ENHANCEMENT =')) throw new Error('Missing enhancement configuration anchor');
+}
+if (!source.includes('const normalizeLevel =')){
+  const anchor = 'const MAX_ENHANCEMENT = 100;';
+  const level = reference.match(/^const MAX_LEVEL = .*;\nconst normalizeLevel = .*;$/m)?.[0];
+  if (!level || !source.includes(anchor)) throw new Error('Missing level configuration anchor');
+  source = source.replace(anchor, anchor + '\n' + level);
+}
+const boardResponse = '    res.end(JSON.stringify(boardList()));';
+if (source.includes(boardResponse) && !source.includes("if (req.url === '/board'){\n    refreshPlayerModeration();")){
+  source = source.replace(boardResponse, '    refreshPlayerModeration();\n' + boardResponse);
 }
 if (!source.includes('\nloadPokecardMatchBans();\n')){
   const startup = '\nloadBoard();\n';

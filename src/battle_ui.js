@@ -606,6 +606,7 @@
   }
   function paint(){
     const top = stack[stack.length - 1];
+    if (top?.build !== buildRank) stopRankBoard();
     if (!top){                                     // 栈空 → 关闭，回到打开前的页面位置
       if (overlay) overlay.hidden = true;
       document.documentElement.style.overflow = '';
@@ -1031,8 +1032,8 @@
   }
 
   /* ---------------- 排行榜（只有真人） ---------------- */
-  function mergeBoard(list){
-    const map = new Map((pvp.board || []).map(e => [e.id, e]));
+  function replaceBoard(list){
+    const map = new Map();
     for (const e of list){
       if (!e || !e.id) continue;
       map.set(e.id, {id: String(e.id), name: displayName(e.name),
@@ -1041,36 +1042,74 @@
     pvp.board = [...map.values()].sort((a, b) => b.points - a.points).slice(0, 50);
     savePvp();
   }
-  function rememberFoe(foe){
-    if (!foe || !foe.id) return;
-    mergeBoard([{id: foe.id, name: foe.name, points: foe.points || 0, level: foe.level}]);
+  let rankBoardSocket = null, rankBoardTimer = 0, rankBoardState = 'loading';
+  function stopRankBoard(){
+    const socket = rankBoardSocket;
+    rankBoardSocket = null;
+    clearTimeout(rankBoardTimer);
+    rankBoardState = 'loading';
+    socket?.close();
+  }
+  function startRankBoard(){
+    if (!MATCH_URL || rankBoardSocket) return;
+    function unavailable(){
+      stopRankBoard();
+      rankBoardState = 'unavailable';
+      renderRankBoard();
+    }
+    let socket;
+    try { socket = new WebSocket(MATCH_URL); } catch { unavailable(); return; }
+    rankBoardSocket = socket;
+    rankBoardTimer = setTimeout(unavailable, 7000);
+    socket.onopen = () => socket.send(JSON.stringify({t:'board'}));
+    socket.onmessage = event => {
+      if (rankBoardSocket !== socket) return;
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (message.t !== 'board' || !Array.isArray(message.list)) return;
+      clearTimeout(rankBoardTimer);
+      rankBoardState = 'ready';
+      replaceBoard(message.list);
+      renderRankBoard();
+    };
+    socket.onerror = socket.onclose = () => { if (rankBoardSocket === socket) unavailable(); };
   }
   function boardRows(){
+    if (MATCH_URL) return rankBoardState === 'ready' ? pvp.board : [];
     const map = new Map((pvp.board || []).map(e => [e.id, e]));
     map.set(pvp.id, {id: pvp.id, name: nameOf(), points: pvp.points, level: lvOf()});
     return [...map.values()].sort((a, b) => b.points - a.points || (a.id === pvp.id ? -1 : 1)).slice(0, 50);
   }
 
-  function buildRank(){
+  function renderRankBoard(){
+    const rowsHost = body.querySelector('#poRankRows');
+    if (!rowsHost) return;
     const list = boardRows();
     const myRank = list.findIndex(p => p.id === pvp.id) + 1;
-    const rows = list.map((p, i) => `<div class="po-line ${p.id === pvp.id ? 'me' : ''}">
+    rowsHost.innerHTML = list.map((p, i) => `<div class="po-line ${p.id === pvp.id ? 'me' : ''}">
       <span class="rank">${i + 1}</span><span class="name">${esc(displayName(p.name))}${p.id === pvp.id ? '（你）' : ''}</span>
       <span class="po-muted" style="flex:none">Lv.${p.level}</span>
       <span class="pts">${p.points}</span></div>`).join('');
+    body.querySelector('#poRankPosition').textContent = myRank || '—';
+    body.querySelector('#poRankStatus').textContent = !MATCH_URL ? '本地练习只记录本机积分。'
+      : rankBoardState === 'loading' ? '正在同步全服榜单…'
+      : rankBoardState === 'unavailable' ? '暂时无法同步榜单，请重新打开排行榜。'
+      : list.length ? '已同步全服榜单。' : '暂时没有上榜玩家。';
+  }
+  function buildRank(){
     body.innerHTML = `<div class="po-card">
         <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">赛季积分</b>
           <span class="po-muted">胜 3 / 平 1 / 负 0</span></div>
         <div class="po-row" style="margin-top:10px;gap:14px;flex-wrap:wrap">
-          <span class="po-muted">名次 <b style="color:#a7772f;font-size:15px">${myRank}</b></span>
+          <span class="po-muted">名次 <b id="poRankPosition" style="color:#a7772f;font-size:15px">—</b></span>
           <span class="po-muted">积分 <b style="color:#a7772f;font-size:15px">${pvp.points}</b></span>
           <span class="po-muted">战绩 <b style="color:#2f9e63">${pvp.wins}胜</b> / <b style="color:#a7772f">${pvp.draws}平</b> / <b style="color:#c0392b">${pvp.losses}负</b></span>
         </div></div>
-      <div class="po-list">${rows}</div>
-      <p class="po-muted" style="margin-top:12px">${list.length > 1
-        ? '只列真实对战过的玩家；连上匹配服务器后会同步全服榜单。'
-        : '还没有遇到其他玩家。连上匹配服务器后这里会出现真人；没连服务器时只记你自己。'}</p>
+      <div class="po-list" id="poRankRows"></div>
+      <p class="po-muted" id="poRankStatus" role="status" style="margin-top:12px"></p>
       <div class="po-actions"><button type="button" class="po-btn ghost" id="poRankName">修改名称</button></div>`;
+    renderRankBoard();
+    startRankBoard();
     body.querySelector('#poRankName').addEventListener('click', () => {
       if (stack.at(-2)?.build === buildEntry) back();
       else go('对战', buildEntry);
@@ -1188,7 +1227,7 @@
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
                        bot: false, relaysEnhancements, firstSide, seed: m.seed});
       } else if (m.t === 'board' && Array.isArray(m.list)){
-        mergeBoard(m.list);
+        replaceBoard(m.list);
       } else if (m.t === 'error'){
         const error = new Error(m.msg || 'server-error');
         error.code = m.code;
@@ -2145,7 +2184,6 @@
     else pvp.losses++;
     pvp.history.push({r: res.result, pts, at: Date.now(), special: special || undefined, daily: dailyPack || undefined});
     pvp.history = pvp.history.slice(-20);
-    if (foe && !foe.bot) rememberFoe(foe);
     savePvp();
     reportScore();
     try { syncCurrentPack(); } catch (error){ console.warn('Battle reward inventory refresh failed', error); }
