@@ -5,6 +5,18 @@
   const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';
   const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
 
+  async function fetchResource(url, options, timeout, read) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(url, {...options, signal: controller.signal});
+      if (!response.ok) throw new Error('Game resource unavailable');
+      return await read(response);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /* ---------- 强制更新：页面版本和 version.json 不一致就不让进游戏 ---------- */
   function bootText(text, retry){
     boot.hidden = false;
@@ -20,9 +32,8 @@
   }
   async function readLatestBuild(){
     try {
-      const res = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'});
-      if (!res.ok) return '';
-      const data = await res.json();
+      const data = await fetchResource('version.json?t=' + Date.now(),
+        {cache: 'no-store'}, 4500, response => response.json());
       return String(data.build || '');
     } catch { return ''; }
   }
@@ -30,40 +41,46 @@
     bootText('发现新版本，正在更新…');
     try {
       const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
-      await Promise.all(regs.map(reg => reg.unregister()));
+      const scope = new URL('./', location.href).href;
+      await Promise.all(regs.filter(reg => reg.scope === scope).map(reg => reg.unregister()));
     } catch {}
     try {
-      if (window.caches){
-        const keys = await caches.keys();
-        await Promise.all(keys.map(key => caches.delete(key)));
-      }
+      // 绕开旧首页缓存，保留已下载的脚本和卡图。
+      const next = new URL('%69ndex.html', location.href);
+      next.search = location.search;
+      next.hash = location.hash;
+      next.searchParams.set('pokecard-retry', Date.now());
+      location.replace(next);
+      return;
     } catch {}
     location.reload();
   }
   async function ensureLatest(){
     if (!ONLINE || !BUILD) return true;
     const latest = await readLatestBuild();
-    if (!latest || latest === BUILD){ sessionStorage.removeItem('pk-update-try'); return true; }
-    const tries = Number(sessionStorage.getItem('pk-update-try') || 0);
-    if (tries >= 3) return true;                 // 服务器/CDN 还没同步，别把自己锁死
-    sessionStorage.setItem('pk-update-try', String(tries + 1));
+    if (!latest || latest === BUILD){
+      try { sessionStorage.removeItem('pk-update-try'); } catch {}
+      return true;
+    }
+    try {
+      const tries = Number(sessionStorage.getItem('pk-update-try') || 0);
+      if (tries >= 3) return true;                 // 服务器/CDN 还没同步，别把自己锁死
+      sessionStorage.setItem('pk-update-try', String(tries + 1));
+    } catch {
+      if (new URL(location.href).searchParams.has('pokecard-retry')) return true;
+    }
     await hardRefresh();
     return false;
   }
   function watchFreshness(){
     if (!ONLINE || !BUILD) return;
-    const check = async () => {
-      const latest = await readLatestBuild();
-      if (latest && latest !== BUILD) hardRefresh();
-    };
+    const check = () => ensureLatest();
     setInterval(check, 90 * 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   }
 
-  async function download(url, signal) {
-    const response = await fetch(url, {integrity, signal, credentials: 'omit'});
-    if (!response.ok) throw new Error('Game download failed');
-    return response.blob();
+  function download(url, timeout) {
+    return fetchResource(url, {integrity, credentials: 'omit'}, timeout, response => response.blob());
   }
 
   async function openGame() {
@@ -75,11 +92,10 @@
     const cached = await cache?.match(local.href).catch(() => null);
     let game = cached ? await cached.blob() : null;
     if (!game) {
-      const signal = AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined;
       try {
-        game = await download(new URL(path, mirror), signal);
+        game = await download(local, 20000);
       } catch {
-        game = await download(local);
+        game = await download(new URL(path, mirror), 5000);
       }
     }
 
