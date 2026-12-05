@@ -7,6 +7,7 @@ __pycache__/
 
 # 服务器运行时产物
 server/board.json
+server/battle-skill-stats.json*
 server/match-bans.json
 server/match-bans.json.tmp
 server/player-removals/

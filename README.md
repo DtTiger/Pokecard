@@ -38,7 +38,9 @@ npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-p
 
 确认 Cloudflare 上的新脚本可访问后，再提交本次生成的 `index.html`、`sw.js`、`version.json` 和 `assets/game.*.js` 到 GitHub。上一个版本的脚本请保留在 GitHub，供仍开着旧版或使用旧版离线首页的浏览器读取。
 
-游戏打开、恢复联网或保持打开时会检查新版。新版首页和脚本校验完成后，游戏标签页自动切换，存档和卡图缓存继续保留。对战服务端读取 GitHub Pages 发布的 `version.json`，只允许当前版本进入匹配，服务端运行需要 Node.js 18 或更新版本。
+游戏打开、恢复联网或保持打开时会检查新版。新版首页和脚本校验完成后，游戏标签页自动切换，存档和卡图缓存继续保留。
+
+对战服务使用同一次构建生成的 `server/server.js` 和 `server/battle-runtime.cjs`，需要 Node.js 18 或更新版本。服务器计算真人和人机的战报、积分和奖励。服务器的 `/battle-stats` 按对战类型汇总使用技能的局数与次数。查看现有 ECS 的安装步骤见 [部署说明](docs/feat-部署.md)。
 
 ## 免责声明
 

@@ -5,12 +5,10 @@
 */
 (function(){
   const PVP_KEY = 'poke-pvp-v1';
-  const MATCH_URL = location.origin === 'https://dttiger.github.io'
-    ? 'wss://139.159.180.88/pokemon-pvp'
-    : null;
+  const MATCH_URL = window.__POKECARD_PVP_URL__ || 'wss://139.159.180.88/pokemon-pvp';
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
-  const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 7;
+  const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 10;
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
   const TEAM_BST_LIMIT = 1800;
   const BST_HINT = `阵容种族值总和不能超过 ${TEAM_BST_LIMIT}`;
@@ -18,14 +16,8 @@
   const SPECIAL_RATE = .5;
   /* 每日前 5 场：每场结算额外送 1 包，高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张 */
   const DAILY_BATTLES = 5;
-  const DAILY_MASTER_CAP = 1;
-  const DAILY_ODDS = [[90, 'ultra:1'], [9, 'beast:1'], [1, 'master:1']];
-  const SPECIAL_POOL = Object.keys(PACK_CONF).filter(key => {
-    const conf = PACK_CONF[key];
-    return conf && conf.weights && conf.ball !== 'master' && !['base', 'poke', 'great', 'ultra'].includes(key);
-  });
   const TEAM_SIZE = 3;
-  const MATCH_TIMEOUT = 15000;
+  const MATCH_TIMEOUT = 8000;
   const MATCH_START_DELAY = 2000;
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
@@ -45,7 +37,6 @@
   const defensePercent = defense => percent(1 - defenseMultiplier(defense));
   const protectionPercent = protection => percent(protection / PROTECTION_SCALE);
   const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e){ return false; } })();
-  const BOT_NAMES = ['小林', '阿彻', '红莲', '青岚', '沙罗', '白露', '苍真', '小满', '游星', '千夜', '疾风', '月见', '铁心', '远野', '霜见', '长风'];
 
   /* ---------------- 属性克制（原作相克表） ---------------- */
   const TYPE_CN = {normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',
@@ -83,7 +74,7 @@
   const slotKeys = list => emptyLineup().map((_, i) => Array.isArray(list) && typeof list[i] === 'string' ? list[i] : '');
   const LINEUP_PRESETS = 3;
   const normalizeLineup = (raw, index) => ({
-    lineup: slotKeys(raw?.lineup), skills: slotKeys(raw?.skills), items: slotKeys(raw?.items),
+    lineup:slotKeys(raw?.lineup), skills:emptyLineup().map((_, i) => raw?.skills?.[i] || ''), items:slotKeys(raw?.items),
     lineupInitialized: index !== 0 || raw?.lineupInitialized === true
   });
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -114,7 +105,7 @@
   const savePvp = () => { try { localStorage.setItem(PVP_KEY, JSON.stringify(pvp)); } catch (e){} };
 
   /* ---------------- 每日对战奖励 ---------------- */
-  const dailyKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const dailyKey = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   function dailyState(){
     const today = dailyKey();
     if (!pvp.daily || pvp.daily.day !== today){
@@ -122,18 +113,6 @@
     }
     return pvp.daily;
   }
-  function rollDailyPack(){
-    const st = dailyState();
-    if (st.battles >= DAILY_BATTLES) return null;
-    let roll = Math.random() * 100, key = DAILY_ODDS[DAILY_ODDS.length - 1][1];
-    for (const [w, k] of DAILY_ODDS){ if ((roll -= w) < 0){ key = k; break; } }
-    // 大师球每天只有 1 张，撞上限就降级成究极球
-    if (key === 'master:1' && st.masters >= DAILY_MASTER_CAP) key = 'beast:1';
-    if (key === 'master:1') st.masters += 1;
-    st.battles += 1;
-    return key;
-  }
-
   /*__NICKNAME_POLICY__*/
   function displayName(raw){
     if (isResetName(raw)) return raw;
@@ -185,10 +164,11 @@
   function fb(c){
     return `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
-  function cardOf(key, level, skillKey = '', itemKey = '', evolutionKey){
+  function cardOf(key, level, selection = '', itemKey = '', evolutionKey){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
     const m = S.info(key, level);
     if (!m || Number(m.id) !== keyId(key) || !Array.isArray(m.stats) || !Array.isArray(m.types)) return null;
+    const skillKey = S.firstMatchingSkill(selection,key => S.canLearn(m,moveInfo(key)));
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
     let evolution = null;
     if (item?.effectType === 'battleEvolution' && !m.isDiamond){
@@ -205,7 +185,7 @@
         if (eligible(form)) evolution = {...form, key:formKey};
       }
     }
-    return {...m, key, skillKey: isMoveKey(skillKey) ? skillKey : '', itemKey: isItemKey(itemKey) ? itemKey : '', skill, item, evolution};
+    return {...m,key,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
@@ -225,12 +205,13 @@
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
   const typeCN = c => c.types.map(typeName).join('/');
-  /* 注意：不要把 typeTag 直接丢给 Array.map —— map 会把下标当第二个参数传进来，
-     属性标签就会变成 0 / 1。一律用 (t => typeTag(t))。 */
-  function typeTag(type, label = typeName(type)){
+  function typeColorStyle(type){
     const color = S.TYPE_COLOR?.[type];
-    const style = /^#[\da-f]{3,8}$/i.test(color) ? ` style="--po-type-color:${color}"` : '';
-    return `<span class="po-tag po-type"${style}>${esc(label)}</span>`;
+    return /^#[\da-f]{3,8}$/i.test(color) ? ` style="--po-type-color:${color}"` : '';
+  }
+  /* 属性标签通过 (t => typeTag(t)) 遍历，避免把下标当成标签文字。 */
+  function typeTag(type, label = typeName(type)){
+    return `<span class="po-tag po-type"${typeColorStyle(type)}>${esc(label)}</span>`;
   }
 
   /* ---------------- 样式 ---------------- */
@@ -286,16 +267,21 @@
     .po-unit-actions{display:flex;gap:6px;margin-top:8px}
     .po-equip-slots{display:grid;grid-template-rows:1fr 1fr;gap:7px}
     .po-equip-slot,.po-mini-btn{border:1px solid var(--pline);border-radius:10px;background:#fffdf8;color:inherit;cursor:pointer;transition:transform .14s ease,border-color .14s ease,background .14s ease}
-    .po-equip-slot{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:7px 8px;text-align:left;min-width:0}
+    .po-equip-slot{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:23px 8px 7px;text-align:left;min-width:0;min-height:44px}
     .po-equip-slot.empty{border-style:dashed;border-color:#221b2530;background:#ffffff78;align-items:center;color:#7d7282}
-    .po-equip-slot.skill.filled{border-color:#5b84d955;background:linear-gradient(155deg,#f8fbff,#eef4ff)}
     .po-equip-slot.item.filled{border-color:#c8933b66;background:linear-gradient(155deg,#fffdf6,#fbf1dc)}
+    .po-equip-slot.item.filled .po-equip-name{background:#684432;color:#fff7ed}
+    .po-equip-slot.skill.filled{--po-type-color:#a8a878;background:#f5efe2;
+      background:color-mix(in srgb,var(--po-type-color) 13%,#fffaf4);border-color:color-mix(in srgb,var(--po-type-color) 44%,#ede4db)}
+    .po-equip-slot.skill.filled .po-equip-name{background:#e5d9cb;background:color-mix(in srgb,var(--po-type-color) 56%,#fff9f0);color:#251c22}
+    .po-equip-slot:focus-visible,.po-skill-entry:focus-visible{outline:2px solid #77508e;outline-offset:2px}
     .po-equip-slot:active,.po-mini-btn:active{transform:scale(.97)}
-    .po-equip-slot img,.po-item-icon{width:22px;height:22px;object-fit:contain;flex:none}
-    .po-equip-slot strong{font-size:11.5px;line-height:1.25;overflow-wrap:anywhere}
+    .po-equip-slot img,.po-item-icon,.po-skill-icon{width:22px;height:22px;object-fit:contain;flex:none}
+    .po-equip-slot strong{min-width:0;font-size:11.5px;line-height:1.25;overflow-wrap:anywhere}
     .po-equip-slot small{overflow-wrap:anywhere;color:var(--pmut);font-size:10px;line-height:1.3}
-    .po-equip-label{font-size:9px;font-weight:900;letter-spacing:.08em;padding:1px 5px;border-radius:5px;background:#221b250e;color:#5c5566}
-    .po-equip-slot.skill.filled .po-equip-label{background:#4874d11a;color:#2c54a8}
+    .po-equip-slot .po-row{gap:4px;width:100%;min-width:0}
+    .po-equip-name{display:inline-block;max-width:100%;padding:3px 4px;border-radius:5px}
+    .po-equip-label{position:absolute;top:7px;left:8px;font-size:9px;font-weight:900;line-height:1.2;letter-spacing:.08em;padding:1px 5px;border-radius:5px;background:#221b250e;color:#5c5566}
     .po-equip-slot.item.filled .po-equip-label{background:#b8873f1f;color:#8a5a12}
     .po-equip-effect{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
     .po-mini-btn{min-height:28px;padding:3px 9px;font-size:11px;font-weight:700}
@@ -352,6 +338,22 @@
     .po-line .pts{font-weight:800;font-variant-numeric:tabular-nums;color:#a7772f;flex:none}
     .po-picker-card{flex:1;min-width:0;display:grid;gap:3px}
     .po-picker-card .po-row{gap:4px 8px;flex-wrap:wrap}
+    .po-skill-entry{display:grid;grid-template-columns:minmax(108px,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;
+      grid-template-areas:"identity grade" "identity description";align-items:start;gap:4px 10px;padding:9px 10px;cursor:pointer}
+    .po-skill-entry:enabled:hover{border-color:#ab875e;background:#fffaf1}
+    .po-skill-entry[aria-current="true"]{border-color:#a77b47;background:#fffaed}
+    .po-skill-entry:disabled{cursor:default}
+    .po-skill-identity{grid-area:identity;display:flex;align-items:flex-start;gap:8px;min-width:0}
+    .po-skill-identity .po-skill-icon{margin-top:2px}
+    .po-skill-name{min-width:0;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+    .po-skill-meta,.po-skill-state{display:flex;align-items:center;flex-wrap:wrap;gap:3px 5px;font-size:11px;color:var(--pmut)}
+    .po-skill-state:empty{display:none}
+    .po-skill-entry .po-skill-grade{grid-area:grade;justify-self:end;line-height:1;font-weight:850;letter-spacing:.05em;
+      padding:4px 6px;border-radius:5px;background:#eae3dc;background:color-mix(in srgb,var(--gem,#75627a) 15%,#fffaf5);
+      color:var(--gem-shadow,#4c3c53)}
+    .po-skill-description{grid-area:description;min-width:0;border-inline-start:1px solid #dfd2c8;padding-inline-start:9px;
+      color:#493e49;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+    @media(max-width:360px){.po-skill-entry{grid-template-columns:minmax(92px,2fr) minmax(0,3fr);column-gap:7px}.po-skill-description{padding-inline-start:7px}}
     .po-picker-score{display:grid;justify-items:end;line-height:1.25;gap:1px}
     .po-picker-score small{font-size:10px;font-weight:600;color:#5c5566}
     .po-hp{height:8px;border-radius:4px;background:#221b2514;overflow:hidden;margin-top:6px}
@@ -360,6 +362,7 @@
     .po-mons{display:flex;flex-direction:column}
     .po-mon{display:grid;grid-template-columns:46px 1fr;gap:3px 10px;align-items:center;padding:7px 9px;border-radius:11px;
       padding-inline:0;background:transparent}
+    .po-mon.has-gear{grid-template-columns:46px minmax(0,1fr) minmax(64px,25%)}
     .po-mon + .po-mon{border-top:1px solid var(--pline);border-radius:0}
     .po-mon.is-dia .po-nm b{color:#3b346b}
     .po-mon img{width:46px;height:46px;object-fit:contain;grid-row:span 2;border-radius:9px;padding:2px;box-sizing:border-box;
@@ -370,9 +373,12 @@
     .po-mon .po-num{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;font-size:11px;color:#52485c;font-variant-numeric:tabular-nums}
     .po-mon .po-num u{text-decoration:none;color:#c0392b;font-weight:800}
     .po-mon .po-num s{text-decoration:none;color:#2f6fa8;font-weight:700}
-    .po-mon .po-eq-mini{display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:6px;
-      background:#4874d115;color:#2c54a8}
-    .po-mon .po-eq-mini.item{background:#b8873f1c;color:#8a5a12}
+    .po-mon .po-match-gear{grid-column:3;grid-row:1 / span 2}
+    .po-match-gear{display:grid;grid-template-rows:repeat(2,minmax(14px,auto));justify-items:end;align-content:center;gap:3px;min-width:0}
+    .po-match-gear .po-match-name{max-width:100%;border-radius:5px;padding:2px 5px;font-size:10.5px;font-weight:800;
+      line-height:1.2;text-align:right;overflow-wrap:anywhere}
+    .po-match-gear .item{grid-row:1;color:#fff7ed;background:#684432}
+    .po-match-gear .skill{grid-row:2;color:#251c22;background:#e5d9cb;background:color-mix(in srgb,var(--po-type-color,#a8a878) 42%,#fff9f0)}
     .po-log{margin-top:10px;max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.5}
     .po-log div{padding:5px 9px;border-radius:8px;background:#ffffffb0;border:1px solid #221b2510}
     .po-log div.me{border-color:#3fae6a4d;background:#f2fbf5}
@@ -461,6 +467,11 @@
     .mt-unit .mt-eq-dots{display:flex;gap:3px;margin-top:1px}
     .mt-unit .mt-eq-dot{font-size:7.5px;font-weight:900;padding:0 4px;border-radius:4px;line-height:13px;background:#4874d118;color:#2c54a8}
     .mt-unit .mt-eq-dot.it{background:#b8873f20;color:#8a5a12}
+    .mt-match-summary{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:3px;min-height:48px}
+    .mt-match-summary .mt-art{width:36px;height:40px}
+    .mt-match-summary img{width:34px;height:36px}
+    .mt-match-summary .po-match-name{font-size:9.5px;padding:2px 3px}
+    @media(max-width:360px){.mt-match-summary{grid-template-columns:30px minmax(0,1fr)}.mt-match-summary .mt-art{width:30px}.mt-match-summary img{width:28px}}
     .mt-unit .nat{flex:none;font-size:7.6px;font-weight:800;padding:0 3px;border-radius:4px;background:#221b250f;color:#5c5566}
     .mt-unit .ord{position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:8px;background:#221b25;color:#f6e6bd;
       font-size:9px;font-weight:900;line-height:16px;text-align:center;opacity:0;transform:scale(.4);
@@ -689,7 +700,14 @@
     const validated = (list, isKey, info) => slotKeys(list).map((key, i) =>
       next[i] && next[i] === team.lineup[i] && owned.has(key) && isKey(key)
         && (typeof info !== 'function' || info.call(S, key)) ? key : '');
-    const skills = validated(team.skills, isMoveKey, S.moveInfo), items = validated(team.items, isItemKey, S.itemInfo);
+    const assigned = [];
+    const skills = next.map((_, i) => {
+      const mon = next[i] && next[i] === team.lineup[i] && cardOf(next[i]);
+      const key = S.firstMatchingSkill(team.skills[i],key => skillCanEquip(mon,key,assigned));
+      assigned.push(key);
+      return key;
+    });
+    const items = validated(team.items,isItemKey,S.itemInfo);
     const changed = (list, before) => list.some((key, i) => key !== before?.[i]);
     if (initialized !== team.lineupInitialized || changed(next, team.lineup)
         || changed(skills, team.skills) || changed(items, team.items)){
@@ -708,33 +726,51 @@
     items: {label: '道具', info: itemInfo, owned: () => typeof S.ownedItems === 'function' ? S.ownedItems() : []}
   };
 
+  function skillCanEquip(mon, key, otherSlots){
+    const skill = moveInfo(key);
+    return S.canLearn(mon,skill) && (skill.base || otherSlots.filter(entry => entry === key).length < S.equipmentCount(key));
+  }
+
   function changeEquipment(kind, slot, key){
     if (!Number.isInteger(slot) || slot < 0 || slot >= TEAM_SIZE || !ensureLineup()[slot]) return false;
-    const list = activeLineup()[kind];
-    if (key !== '' && (!save.keys.includes(key) || !equipment[kind].info(key)
-      || (list[slot] !== key && list.includes(key)))) return false;
+    const team = activeLineup(), list = team[kind];
+    const others = list.filter((_, i) => i !== slot);
+    if (key){
+      if (kind === 'skills'){
+        if (!skillCanEquip(cardOf(team.lineup[slot]),key,others)) return false;
+      } else if (!itemInfo(key) || others.filter(entry => entry === key).length >= S.equipmentCount(key)) return false;
+    }
     list[slot] = key;
     savePvp();
     return true;
   }
 
   const itemEffect = item => tr(item.description || '战斗中无效果。');
-  const skillClass = skill => skill.damageClass === 'physical' ? '物理' : '特殊';
+  const skillClass = skill => ({physical:'物理', special:'特殊', status:'变化'})[skill.damageClass];
   function itemIcon(item){
     const path = item.iconPath || (/^[\w-]+$/.test(item.itemKey || item.key || '') && `art/items/${item.itemKey || item.key}.webp`);
     return path ? `<img class="po-item-icon" src="${esc(path)}" alt="" onerror="this.hidden=true">` : '';
   }
+  function skillIcon(skill){
+    return skill.iconPath ? `<img class="po-skill-icon" src="${esc(skill.iconPath)}" alt="" onerror="this.hidden=true">` : '';
+  }
+
+  function matchGear(c){
+    if (!c.item && !c.skill) return '';
+    return `<div class="po-match-gear">
+      ${c.item ? `<span class="po-match-name item">${esc(tr(c.item.name))}</span>` : ''}
+      ${c.skill ? `<span class="po-match-name skill"${typeColorStyle(c.skill.type)}>${esc(c.skill.name)}</span>` : ''}
+    </div>`;
+  }
 
   function monRow(c){
     const mark = i => c.up === i ? `<u>${c.stats[i]}</u>` : c.down === i ? `<s>${c.stats[i]}</s>` : `${c.stats[i]}`;
-    const eq = [
-      c.skill ? `<span class="po-eq-mini">技·${esc(c.skill.name)}</span>` : '',
-      c.item ? `<span class="po-eq-mini item">具·${esc(c.item.name)}</span>` : ''
-    ].filter(Boolean).join('');
-    return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}">
+    const gear = matchGear(c);
+    return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}${gear ? ' has-gear' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
       <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span>${c.types.map(t => typeTag(t)).join('')}</span>
-      <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}</span>${eq}</span>
+      <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}</span></span>
+      ${gear}
     </div>`;
   }
   function statBars(c){
@@ -780,12 +816,14 @@
         </div>
       </div>
       <div class="po-equip-slots">
-        <button type="button" class="po-equip-slot skill ${skill ? 'filled' : 'empty'}" data-skill-slot="${i}" aria-label="第 ${i + 1} 位技能槽${skill ? ` · ${esc(skill.name)}` : ''}">
-          ${skill ? `<span class="po-equip-label">技能槽</span><strong>${esc(skill.name)}</strong><small>${typeTag(skill.type)} · 威力 ${esc(skill.power)}</small>` : '<strong>＋ 技能槽</strong><small>点击装备</small>'}
+        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="第 ${i + 1} 位道具槽${item ? ` · ${esc(itemName)}` : ''}"${item ? ` title="${esc(itemEffect(item))}"` : ''}>
+          <span class="po-equip-label">${esc(tr('道具槽'))}</span>
+          ${item ? `<span class="po-row">${itemIcon(item)}<strong class="po-equip-name">${esc(itemName)}</strong></span>
+            <small class="po-equip-effect">${esc(itemEffect(item))}</small>` : `<small>${esc(tr('点击装备'))}</small>`}
         </button>
-        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="${esc(tr('道具槽'))} ${i + 1}${item ? ` · ${esc(itemName)}` : ''}">
-          ${item ? `<span class="po-equip-label">${esc(tr('道具槽'))}</span><span class="po-row">${itemIcon(item)}<strong>${esc(itemName)}</strong></span>
-            <small class="po-equip-effect" title="${esc(itemEffect(item))}">${esc(itemEffect(item))}</small>` : `<strong>${esc(tr('＋ 道具槽'))}</strong><small>${esc(tr('点击装备'))}</small>`}
+        <button type="button" class="po-equip-slot skill ${skill ? 'filled' : 'empty'}" data-skill-slot="${i}" aria-label="第 ${i + 1} 位技能槽${skill ? ` · ${esc(typeName(skill.type))} · ${esc(skill.name)}` : ''}"${skill ? typeColorStyle(skill.type) : ''}>
+          <span class="po-equip-label">技能槽</span>
+          ${skill ? `<strong class="po-equip-name">${esc(skill.name)}</strong>` : `<small>${esc(tr('点击装备'))}</small>`}
         </button>
       </div>
     </article>`;
@@ -828,7 +866,8 @@
     body.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', () => {
       const slot = Number(btn.dataset.remove);
       const team = activeLineup();
-      team.lineup[slot] = team.skills[slot] = team.items[slot] = '';
+      team.lineup[slot] = team.items[slot] = '';
+      team.skills[slot] = '';
       savePvp();
       paint();
     }));
@@ -941,7 +980,7 @@
       hp: c => c.stats[0], attack: c => c.stats[1], def: c => c.stats[2], spa: c => c.stats[3],
       spd: c => c.stats[4], spe: c => c.stats[5]};
     wirePicker(term => {
-      const shown = cards.filter(c => matchesName(c, term)
+      const shown = cards.filter(c => othersBst + c.bst <= TEAM_BST_LIMIT && matchesName(c, term)
         && (!kind.value || kind.value === c.formType || (kind.value === 'diamond' && isDiamond(c))
           || (kind.value === 'regular' && !c.formType))
         && (!gen.value || Number(gen.value) === c.gen)
@@ -954,9 +993,8 @@
       return shown;
     }, c => {
       const used = lineup.includes(c.key) && c.key !== cur;
-      const total = othersBst + c.bst, over = total > TEAM_BST_LIMIT;
-      const status = used ? '已在阵容中' : over ? `总和 ${total} 超限` : c.nature;
-      return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used || over ? ' disabled' : ''}>
+      const status = used ? '已在阵容中' : c.nature;
+      return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used ? ' disabled' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
           <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
@@ -972,35 +1010,45 @@
 
   function ownedEquipment(kind){
     const {info, owned} = equipment[kind];
-    const keys = new Set(save.keys), listed = owned();
-    const preferred = Array.isArray(listed) ? listed.map(value => {
-      if (typeof value === 'string') return value;
-      if (value && keyId(value.key)) return value.key;
-      return value?.cardId ? `${value.cardId}:0` : '';
-    }) : [];
-    return [...new Set([...preferred, ...keys])].filter(key => keys.has(key)).flatMap(key => {
+    return owned().flatMap(key => {
       const card = info(key);
-      return card ? [{...card, key}] : [];
+      return card ? [{...card,key,quantity:card.base ? 0 : S.equipmentCount(key)}] : [];
     });
   }
 
   function buildSkillPicker(slot){ buildEquipmentPicker('skills', slot); }
   function buildItemPicker(slot){ buildEquipmentPicker('items', slot); }
+  function skillOption(skill, selected, used){
+    const grade = skill.base ? 'BASE' : RARITIES[skill.tier]?.key || 'R';
+    const description = skill.description || (skill.recoil > 0 ? `造成伤害，反伤为实际伤害的 ${skill.recoil}%。` : '按招式属性和对应攻防结算伤害。');
+    return `<button type="button" class="po-line po-skill-entry" data-pick="${esc(skill.key)}"${selected ? ' aria-current="true"' : ''}${used ? ' disabled' : ''}>
+      <span class="po-skill-identity">${skillIcon(skill)}
+        <span class="po-picker-card">
+          <span class="po-skill-name"><strong>${esc(skill.name)}</strong></span>
+          <span class="po-skill-meta">${typeTag(skill.type)}<span>${skillClass(skill)} · 威力 ${esc(skill.power)}</span></span>
+          <span class="po-skill-state">${skill.quantity > 1 ? `<span>x${skill.quantity}</span>` : ''}${selected ? `<span>${esc(tr('（当前）'))}</span>` : ''}</span>
+        </span>
+      </span>
+      <span class="equipment-gem po-skill-grade ${grade}" aria-label="稀有度 ${grade}">${grade}</span>
+      <span class="po-skill-description">${esc(description)}</span>
+    </button>`;
+  }
   function buildEquipmentPicker(kind, slot){
     const isSkill = kind === 'skills', {label} = equipment[kind];
-    const cards = ownedEquipment(kind);
+    const mon = slotCard(activeLineup().lineup[slot],slot);
+    const cards = ownedEquipment(kind).filter(card => !isSkill || S.canLearn(mon,card));
     const equipped = activeLineup()[kind], cur = equipped[slot];
     const prefix = isSkill ? 'poSkill' : 'poItem';
     body.innerHTML = `${pickerSearch(`${prefix}Name`, `按${label}名称查找`)}
       <div class="po-pick-filters">
-        ${isSkill ? pickerSelect('poSkillClass', '伤害', [['physical', '物理'], ['special', '特殊']])
+        ${isSkill ? pickerSelect('poSkillClass', '分类', [['physical', '物理'], ['special', '特殊'], ['status', '变化']])
           : pickerSelect('poItemCategory', '分类', [...new Set(cards.map(c => c.category).filter(Boolean))].map(c => [c, c]))}
         ${pickerSelect(`${prefix}Type`, '属性', TYPE_OPTIONS)}
       </div>
       ${isSkill ? pickerSelect('poSkillSort', '排序', [
         ['default', '默认'], ['power-desc', '威力 高→低'], ['power-asc', '威力 低→高'], ['id', '编号 小→大']
       ], false, 'default') : ''}
-      <div class="po-row" style="margin-top:8px"><span class="po-muted">第 ${slot + 1} 位${label}槽</span>
+      <div class="po-row" style="margin-top:8px"><span class="po-muted">${isSkill ? `可选 ${cards.length} 招 · 装备 ${cur ? 1 : 0}/1` : `第 ${slot + 1} 位道具槽`}</span>
         <button type="button" class="po-mini-btn" data-unequip${cur ? '' : ' disabled'}>${isSkill ? '卸下技能' : esc(tr('卸下道具'))}</button></div>
       ${pickerResults}`;
     const type = body.querySelector(`#${prefix}Type`);
@@ -1020,14 +1068,13 @@
         (a.power - b.power) * (sort.value === 'power-asc' ? 1 : -1) || keyId(a.key) - keyId(b.key));
       return shown;
     }, c => {
-      const used = c.key !== cur && equipped.includes(c.key);
+      const selected = c.key === cur;
+      const used = !selected && !c.base && equipped.filter((key,i) => i !== slot && key === c.key).length >= c.quantity;
+      if (isSkill) return skillOption(c,selected,used);
       return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used ? ' disabled' : ''}>
-        ${isSkill ? '' : itemIcon(c)}<span class="po-picker-card"><span class="po-row">
-          <span class="name">${esc(isSkill ? c.name : tr(c.name))}</span>${c.key === cur ? `<small>${esc(tr('（当前）'))}</small>` : ''}
-          ${used ? `<span class="po-muted">${esc(tr('已在其它槽位装备'))}</span>` : ''}
-        </span><span class="po-row po-muted">${isSkill
-          ? `${typeTag(c.type)} · ${skillClass(c)} · 威力 ${esc(c.power)}`
-          : `<span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter, tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c))}</span>`}</span></span></button>`;
+        ${itemIcon(c)}<span class="po-picker-card"><span class="po-row">
+          <span class="name">${esc(tr(c.name))}</span>${S.equipmentGem(c.tier)}${c.quantity > 1 ? `<small>x${c.quantity}</small>` : ''}${selected ? `<small>${esc(tr('（当前）'))}</small>` : ''}
+        </span><span class="po-row po-muted"><span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter,tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c))}</span></span></span></button>`;
     }, equip);
   }
 
@@ -1124,7 +1171,7 @@
     if (!MATCH_URL) return;
     const submitted = pvp.name;
     const request = report
-      ? {t:'report', build:APP_BUILD, id:pvp.id, name:submitted || undefined, nicknamePending:pvp.nicknamePending, level:lvOf(), points:pvp.points}
+      ? {t:'report', build:APP_BUILD, id:pvp.id, name:submitted || undefined, nicknamePending:pvp.nicknamePending, level:lvOf()}
       : {t:'nickname', build:APP_BUILD, id:pvp.id};
     const reply = report ? 'reported' : 'nickname';
     try {
@@ -1148,28 +1195,7 @@
   const reportScore = () => exchangeNickname(true);
   const syncNickname = () => exchangeNickname(pvp.nicknamePending);
 
-  function randomBot(level, fallbackMons){
-    const pool = (typeof MON !== 'undefined' ? MON : window.__POKE_PATCH__?.mon || []).filter(m => m[4] >= 300 && m[4] <= 500);
-    const versionCount = S.VERS?.length || window.__POKE_PATCH__?.vers?.length || 1;
-    const natureCount = S.NATURES?.length || 25;
-    const picks = [];
-    while (picks.length < TEAM_SIZE && pool.length){
-      const [mon] = pool.splice(Math.floor(Math.random() * pool.length), 1);
-      const code = Math.floor(Math.random() * versionCount * natureCount);
-      const card = cardOf(`${mon[0]}:${code}`, 0);
-      if (card) picks.push(card);
-    }
-    const skills = level >= 50 ? ownedEquipment('skills') : [];
-    const items = level >= 50 ? ownedEquipment('items') : [];
-    const equip = pool => pool.length && Math.random() < 0.2
-      ? pool.splice(Math.floor(Math.random() * pool.length), 1)[0].key : '';
-    const bots = picks.length === TEAM_SIZE ? picks : fallbackMons;
-    const mons = bots.map(c => cardOf(c.key, 0, equip(skills), equip(items), '') || c);
-    const seed = Math.floor(Math.random() * 4294967296);
-    return {id: '', name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)], level, mons, points: 0, bot: true, seed};
-  }
-
-  /* ---- 实时匹配：WebSocket，15s 兜底 ---- */
+  /* ---- 实时匹配：服务器排队并返回战报 ---- */
   let cancelOnlineMatch = null;
   function cancelMatch(){
     clearTimeout(matchTimer);
@@ -1198,7 +1224,7 @@
 
     const submitted = pvp.name;
     socket.onopen = () => {
-      send({t: 'hello', id: pvp.id, name: submitted || undefined, nicknamePending: pvp.nicknamePending, level: payload.level, points: pvp.points});
+      send({t: 'hello', id: pvp.id, name: submitted || undefined, nicknamePending: pvp.nicknamePending, level: payload.level});
       const {lineup, enhancements, skills, items, evolutions} = payload;
       send({t: 'join', build: APP_BUILD, lineup, enhancements, skills, items, evolutions});
       cb.onStatus('已连接服务器，正在排队…');
@@ -1209,23 +1235,23 @@
       if (!m || !m.t) return;
       if (m.t === 'ok'){
         acceptServerName(m, submitted);
+        for (const receipt of m.receipts || []) receiveBattleResult({room:receipt.room,reward:receipt.reward,combat:{result:receipt.result}});
+        if (Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
       } else if (m.t === 'waiting'){
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
         const foe = m.foe || {};
-        if (!Array.isArray(foe.evolutions) || foe.evolutions.length !== TEAM_SIZE){
+        if (!Array.isArray(foe.evolutions) || foe.evolutions.length !== TEAM_SIZE
+            || !Array.isArray(m.combat?.rounds) || !m.reward || typeof m.room !== 'string'){
           return finish(cb.fail, Object.assign(new Error('对战服务需要更新'), {code:'relay-outdated'}));
         }
-        const relaysEnhancements = !!foe.enhancements && typeof foe.enhancements === 'object' && !Array.isArray(foe.enhancements);
         const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items), evolutions = slotKeys(foe.evolutions);
         const mons = lineup.map((key, i) =>
           cardOf(key, enhancementLevel(foe.enhancements?.[key]), skills[i], items[i], evolutions[i])).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
-        const id = String(foe.id || '');
-        const firstSide = m.firstSide === 'me' || m.firstSide === 'foe' ? m.firstSide : id < pvp.id ? 'foe' : 'me';
-        finish(cb.ok, {id, name: displayName(foe.name),
+        finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
-                       bot: false, relaysEnhancements, firstSide, seed: m.seed});
+                       bot:foe.bot === true, combat:m.combat, reward:m.reward, room:m.room});
       } else if (m.t === 'board' && Array.isArray(m.list)){
         replaceBoard(m.list);
       } else if (m.t === 'error'){
@@ -1236,7 +1262,7 @@
     };
     socket.onerror = () => finish(cb.fail, new Error('ws-error'));
     socket.onclose = () => finish(cb.fail, new Error('ws-closed'));
-    timer = setTimeout(() => finish(cb.fail, new Error('timeout')), MATCH_TIMEOUT);
+    timer = setTimeout(() => finish(cb.fail, new Error('timeout')), MATCH_TIMEOUT + 7000);
     let left = Math.round(MATCH_TIMEOUT / 1000);
     tick = setInterval(() => {
       left--;
@@ -1244,391 +1270,29 @@
     }, 1000);
   }
 
-  /* ---- 战斗模拟 ---- */
-  function hashStr(s){
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return h >>> 0;
-  }
-  function seededRandom(seed){
-    let state = seed >>> 0;
-    return () => {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let roll = Math.imul(state ^ (state >>> 15), state | 1);
-      roll ^= roll + Math.imul(roll ^ (roll >>> 7), roll | 61);
-      return ((roll ^ (roll >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  const fractionOf = (hp, fraction) => Math.max(1, Math.floor(hp * fraction));
-  const effectOf = unit => unit.item?.effectType;
-  const itemValue = (item, fallback) => {
-    const value = Number(item?.effectValue);
-    return item?.effectValue != null && Number.isFinite(value) ? value : fallback;
-  };
-  const trigger = (unit, item, text, kind) => ({side: unit.side, who: unit.c.name, name: item.name, text, kind});
-  const health = teams => ({meHp: teams.me.hp, foeHp: teams.foe.hp});
-  const damageTeam = (team, amount) => {
-    const dealt = Math.min(team.hp, amount);
-    team.hp -= dealt;
-    return dealt;
-  };
-  const healTeam = (team, amount) => {
-    if (!team.hp) return 0;
-    const healed = Math.min(team.max - team.hp, amount);
-    team.hp += healed;
-    return healed;
-  };
-
   const evolvedCard = c => c.evolution ? {...c, ...c.evolution} : c;
-  function combatTeam(mons, level, side){
-    const max = hpFor(level, mons.map(evolvedCard));
-    const units = mons.map((c, i) => {
-      const item = c.item || itemInfo(c.itemKey);
-      const card = evolvedCard(c), skill = c.skill || moveInfo(c.skillKey);
-      const physical = skill ? skill.damageClass === 'physical' : isPhysical(card);
-      const unit = {c: card, i, side, item, skill, physical, weakness: false,
-                    boost: null, repeat: 0, lastMove: '', guardedOnce: false};
-      if (effectOf(unit) === 'paradoxAbilityBoost'){
-        let index = 1;
-        for (let j = 2; j <= 5; j++) if (c.stats[j] > c.stats[index]) index = j;
-        unit.boost = {index, item, value: index === 5 ? 1.5 : itemValue(item, 1.3)};
-        unit.item = null;
-      }
-      return unit;
-    });
-    const screen = units.find(unit => ['lightClay', 'screenDuration'].includes(effectOf(unit)));
-    return {max, hp: max, units, screen};
-  }
 
-  function combatStat(unit, index, items, round){
-    let value = unit.c.stats[index];
-    const add = (item, factor, text, kind) => {
-      value *= factor;
-      items.push(trigger(unit, item, text, kind));
-    };
-    if (unit.boost?.index === index){
-      add(unit.boost.item, unit.boost.value, `${STAT_CN[index]} ×${unit.boost.value}`, index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
-    }
-    if (unit.weakness && (index === 1 || index === 3)) value *= 1.5;
-    const effect = effectOf(unit);
-    const openingStat = {firstAttack:1,firstSpecial:3,firstDefense:2,firstSpecialDefense:4,firstSpeed:5};
-    if (round === 1 && openingStat[effect] === index) add(unit.item,itemValue(unit.item,1),`${STAT_CN[index]} 首轮提高`,index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
-    if ((index === 1 && (effect === 'attackMultiplier' || effect === 'lifeOrb'))
-        || (index === 3 && (effect === 'specialAttackMultiplier' || effect === 'lifeOrb'))
-        || ((index === 1 || index === 3) && effect === 'lastAttackBoost')){
-      add(unit.item,itemValue(unit.item,1),`${STAT_CN[index]} 提高`,'boost');
-    }
-    if (effect === 'roundAttackGrowth' && round>1 && (index===1 || index===3)){
-      add(unit.item,1+(round-1)*itemValue(unit.item,.05),`${STAT_CN[index]} 累计提高 ${(round-1)*5}%`,'boost');
-    }
-    if (effect === 'slowDefenseBoost'){
-      if (index===2 || index===4) add(unit.item,itemValue(unit.item,1.4),`${STAT_CN[index]} 提高40%`,'guard');
-      if (index===5) add(unit.item,.8,'速度降低20%','order');
-    }
-    if ((index === 1 && effect === 'choiceAttackMultiplier') || (index === 3 && effect === 'choiceSpAttackMultiplier')){
-      const factor = itemValue(unit.item, 1.5);
-      add(unit.item, factor, `${STAT_CN[index]} ×${factor}`, 'boost');
-    }
-    if ((index === 4 && effect === 'assaultVest') || ((index === 2 || index === 4) && effect === 'eviolite')){
-      const factor = itemValue(unit.item, 1.5);
-      add(unit.item, factor, `${STAT_CN[index]} ×${factor}`, 'guard');
-    }
-    if (index === 5 && (effect === 'choiceSpeedMultiplier' || effect === 'ironBall')){
-      const factor = itemValue(unit.item, effect === 'ironBall' ? 0.5 : 1.5);
-      add(unit.item, factor, `速度 ×${factor}`, 'order');
-    }
-    return value;
-  }
-
-  function actionOrder(units, firstSide, random, round){
-    return units.map(unit => {
-      // Resolve all stat-changing effects together before anyone takes an action.
-      unit.statTriggers = unit.c.stats.map(() => []);
-      unit.roundStats = unit.c.stats.map((base, index) => index === 0
-        ? base : combatStat(unit, index, unit.statTriggers[index], round));
-      const speed = unit.roundStats[5], items = unit.statTriggers[5];
-      const effect = effectOf(unit);
-      let precedence = 0;
-      if (effect === 'actFirstChance' && random() < itemValue(unit.item, 0.2)){
-        precedence = 1;
-        items.push(trigger(unit, unit.item, '同先制度内优先行动', 'order'));
-      } else if (effect === 'actLast'){
-        precedence = -1;
-        items.push(trigger(unit, unit.item, '同先制度内最后行动', 'order'));
-      }
-      unit.acted = unit.flinched = false;
-      const last = effect === 'lastAttackBoost';
-      if (last) items.push(trigger(unit,unit.item,'最后行动','order'));
-      return {unit, items, speed, precedence, last, priority: Number(unit.skill?.priority) || 0, tie: hashStr(String(unit.c.key ?? unit.c.id ?? ''))};
-    }).sort((a, b) => Number(a.last)-Number(b.last) || b.priority - a.priority || b.precedence - a.precedence || b.speed - a.speed
-      || a.tie - b.tie || Number(b.unit.side === firstSide) - Number(a.unit.side === firstSide) || a.unit.i - b.unit.i);
-  }
-
-  function chosenAttack(a, d){
-    const types = a.skill ? [a.skill.type] : a.c.types;
-    const groundArmed = effectOf(d) === 'ironBall';
-    const airborne = effectOf(d) === 'groundImmunityUntilHit';
-    const choices = types.map(type => ({
-      type,
-      mult: type === 'ground' && airborne ? 0 : typeMultiplier(type,
-        type === 'ground' && groundArmed ? d.c.types.filter(t => t !== 'flying') : d.c.types)
-    }));
-    return choices.reduce((best, pick) => !best || pick.mult > best.mult ? pick : best, null) || {type: '', mult: 1};
-  }
-
-  function halfHpBerry(unit, team, items){
-    const effect=effectOf(unit);
-    const threshold=effect==='healAtFortyHp' ? .4 : effect==='healAtHalfHp' ? .5 : 0;
-    if (!team.hp || team.hp > team.max*threshold) return 0;
-    const item = unit.item;
-    unit.item = null;
-    const amount = healTeam(team, fractionOf(team.max, itemValue(item, 0.25)));
-    items.push(trigger(unit, item, `回复 ${amount} HP`, 'heal'));
-    return amount;
-  }
-
-  function halfHpBerries(team, items){
-    return team.units.reduce((total, unit) => total + halfHpBerry(unit, team, items), 0);
-  }
-
-  const FIRST_HIT_GUARDS = {
-    clearNegativeStages: '香草护佑',
-    opponentStatDropImmunity: '稳住能力',
-    entryHazardImmunity: '防护入场',
-    powderAndWeatherImmunity: '防尘护佑'
-  };
-
-  function attackEvent(round, act, d, attacker, defender, protection, random){
-    const a = act.unit;
-    const itemTriggers = act.items.slice();
-    const physical = a.physical;
-    const attackIndex = physical ? 1 : 3, defenseIndex = physical ? 2 : 4;
-    const {type: atkType, mult} = chosenAttack(a, d);
-    const stab = !!a.skill && a.c.types.includes(atkType);
-    const moveName = a.skill?.name || '基础攻击';
-    const ev = {
-      round, side: a.side, i: a.i, di: d.i, atkName: a.c.name, defName: d.c.name, atkType, moveName,
-      physical, atk: a.roundStats[attackIndex], def: d.roundStats[defenseIndex], mult, stab, crit: false,
-      miss: false, flinched: a.flinched, evolving: round===1 && !!a.c.evolution,
-      theoreticalDamage: 0, itemReduction: 0, defReduction: 0, protection, guarded: false, shieldType: '',
-      itemTriggers, recoilDmg: 0, healDmg: 0, reflectDmg: 0, targetHealDmg: 0, dmg: 0
-    };
-    const record = (unit, text, kind, item = unit.item) => itemTriggers.push(trigger(unit, item, text, kind));
-    const result = () => ({...ev, ...health(a.side === 'me' ? {me: attacker, foe: defender} : {me: defender, foe: attacker})});
-    if (ev.evolving){record(a,'完成进化，首轮不攻击','boost');return result();}
-    if (a.flinched) return result();
-
-    const attackEffect = effectOf(a), defendEffect = effectOf(d);
-    const move = a.skill ? `skill:${a.c.skillKey || a.skill.key || moveName}` : `basic:${atkType}`;
-    a.repeat = a.lastMove === move ? a.repeat + 1 : 0;
-    a.lastMove = move;
-
-    if (mult === 0){
-      ev.shieldType = 'immune';
-      ev.guarded = true;
-      if (atkType === 'ground' && defendEffect === 'groundImmunityUntilHit') record(d, '免疫地面属性攻击', 'guard');
-      return result();
-    }
-    if (defendEffect === 'incomingAccuracyMultiplier' && random() >= itemValue(d.item, 0.9)){
-      ev.miss = true;
-      record(d, '闪避攻击', 'miss');
-      return result();
-    }
-
-    itemTriggers.push(...a.statTriggers[attackIndex], ...d.statTriggers[defenseIndex]);
-    const powerFactor = a.skill ? 0.5 + (Number(a.skill.power) || 80) / 160 : 1;
-    let damage = ev.atk * mult * powerFactor * (stab ? 1.15 : 1);
-    const amplify = factor => {
-      damage *= factor;
-      record(a, `伤害 ×${factor}`, 'boost');
-    };
-    switch (attackEffect){
-      case 'physicalDamageMultiplier': if (physical) amplify(itemValue(a.item, 1.1)); break;
-      case 'specialDamageMultiplier': if (!physical) amplify(itemValue(a.item, 1.1)); break;
-      case 'typeDamageMultiplier': if (a.item.effectTypeFilter === atkType) amplify(itemValue(a.item, 1.2)); break;
-      case 'superEffectiveDamageMultiplier': if (mult > 1) amplify(itemValue(a.item, 1.2)); break;
-      case 'repeatMoveDamageStep':
-        if (a.repeat) amplify(Math.min(2, Number((1 + a.repeat * itemValue(a.item, 0.2)).toFixed(4))));
-        break;
-      case 'multiHitMinimum': amplify(1.15); break;
-      case 'criticalStage': {
-        const stage = Math.max(0, Math.min(3, Math.floor(itemValue(a.item, 1))));
-        if (random() < [1 / 24, 1 / 8, 1 / 2, 1][stage]){
-          ev.crit = true;
-          damage *= 1.5;
-          record(a, '击中要害 · 伤害 ×1.5', 'crit');
-        }
-        break;
-      }
-    }
-
-    ev.theoreticalDamage = damage;
-    let itemDefense = 1;
-    let itemGuard = itemTriggers.some(t => t.side === d.side && t.kind === 'guard');
-    const mitigate = (unit, factor, text) => {
-      itemDefense *= factor;
-      itemGuard = true;
-      record(unit, text, 'guard');
-    };
-    if (defender.screen && round <= 5) mitigate(defender.screen, 0.88, '全队减伤 12%');
-    if (defendEffect==='firstSuperEffectiveGuard' && mult>1 && !d.guardedOnce){
-      mitigate(d,itemValue(d.item,.5),'首次效果绝佳伤害减半');
-      d.guardedOnce=true;
-    }
-    if (defendEffect === 'typeResistMultiplier' && d.item.effectTypeFilter === atkType && (mult > 1 || atkType === 'normal')){
-      mitigate(d, itemValue(d.item, 0.5), '减半该属性伤害');
-      d.item = null;
-    }
-    if (FIRST_HIT_GUARDS[defendEffect] && !d.guardedOnce){
-      mitigate(d, 0.9, `${FIRST_HIT_GUARDS[defendEffect]} · 首次受击减伤 10%`);
-      d.guardedOnce = true;
-      if (defendEffect === 'clearNegativeStages') d.item = null;
-    }
-
-    ev.itemReduction = 1 - itemDefense;
-    const defenseFactor = defenseMultiplier(ev.def);
-    ev.defReduction = 1 - defenseFactor;
-    const afterItem = damage * itemDefense;
-    const afterDefense = afterItem * defenseFactor;
-    const finalDamage = afterDefense * (1 - protection / PROTECTION_SCALE);
-    // Keep floating-point noise from turning a mathematically integral hit into one point less.
-    let hit = finalDamage > 0 ? Math.max(1, Math.floor(finalDamage + 1e-9)) : 0;
-    if (hit >= defender.hp){
-      const sash = defendEffect === 'surviveAtFullHp' && defender.hp === defender.max;
-      const band = defendEffect === 'surviveLethalHitChance' && random() < itemValue(d.item, 0.1);
-      if (sash || band){
-        hit = defender.hp - 1;
-        record(d, '承受致命一击，保留 1 HP', 'guard');
-        itemGuard = true;
-        if (sash) d.item = null;
-      }
-    }
-    ev.guarded = itemGuard || 1 - defenseFactor * itemDefense >= 0.30 || mult <= 0.5;
-    ev.shieldType = itemGuard ? 'item' : mult <= 0.5 ? 'resist' : ev.guarded ? 'guard' : '';
-    ev.dmg = damageTeam(defender, hit);
-
-    if (defendEffect === 'groundImmunityUntilHit'){
-      record(d, '气球破裂', 'break');
-      d.item = null;
-    }
-    if (defendEffect === 'weaknessPolicy' && mult > 1 && defender.hp){
-      record(d, '攻击和特攻 ×1.5', 'boost');
-      d.weakness = true;
-      d.item = null;
-    }
-    ev.targetHealDmg = halfHpBerries(defender, itemTriggers);
-
-    if (ev.dmg > 0){
-      const recoil = Number(a.skill?.recoil) || 0;
-      if (recoil > 0) ev.recoilDmg = damageTeam(attacker, fractionOf(ev.dmg, recoil / 100));
-      if (attackEffect === 'lifeOrb'){
-        const lost = damageTeam(attacker, fractionOf(attacker.max, 0.05));
-        ev.recoilDmg += lost;
-        if (lost) record(a, `损失 ${lost} HP`, 'recoil');
-      }
-      if (attackEffect === 'healDamageFraction' || attackEffect === 'drainHealMultiplier'){
-        const fraction = attackEffect === 'healDamageFraction' ? itemValue(a.item, 0.125) : 0.1;
-        ev.healDmg = healTeam(attacker, fractionOf(ev.dmg, fraction));
-        if (ev.healDmg) record(a, `回复 ${ev.healDmg} HP`, 'heal');
-      }
-      if (physical && defendEffect === 'contactDamageFraction'){
-        ev.reflectDmg = damageTeam(attacker, fractionOf(attacker.max, itemValue(d.item, 1 / 6)));
-        if (ev.reflectDmg) record(d, `反伤 ${ev.reflectDmg} HP`, 'reflect');
-      }
-      if (defendEffect === 'reflectDamage'){
-        ev.reflectDmg = damageTeam(attacker,fractionOf(ev.dmg,itemValue(d.item,.2)));
-        if (ev.reflectDmg) record(d,`反伤 ${ev.reflectDmg} HP`,'reflect');
-      }
-      if (physical && defendEffect === 'stickyBarb' && !a.item && attacker.hp){
-        record(d, `转移给 ${a.c.name}`, 'transfer');
-        a.item = d.item;
-        d.item = null;
-      }
-      if (attackEffect === 'flinchChance' && !d.acted && defender.hp && random() < itemValue(a.item, 0.1)){
-        d.flinched = true;
-        record(a, `${d.c.name} 畏缩，跳过本回合出手`, 'flinch');
-      }
-    }
-    ev.healDmg += halfHpBerries(attacker, itemTriggers);
-    return result();
-  }
-
-  function endRound(round, units, teams){
-    const events = [];
-    for (const unit of units){
-      const team = teams[unit.side];
-      if (!team.hp) continue;
-      const item = unit.item, effect = effectOf(unit);
-      const itemTriggers = [];
-      let dmg = 0, healDmg = 0;
-      if (effect === 'healMaxHpFraction' || (effect === 'blackSludge' && unit.c.types.includes('poison'))){
-        healDmg = healTeam(team, fractionOf(team.max, itemValue(item, 1 / 16)));
-        if (healDmg) itemTriggers.push(trigger(unit, item, `回合结束回复 ${healDmg} HP`, 'heal'));
-      } else if (effect === 'blackSludge' || effect === 'stickyBarb'){
-        dmg = damageTeam(team, fractionOf(team.max, effect === 'blackSludge' ? 1 / 8 : itemValue(item, 1 / 8)));
-        itemTriggers.push(trigger(unit, item, `回合结束损失 ${dmg} HP`, 'recoil'));
-        healDmg = halfHpBerries(team, itemTriggers);
-      }
-      if (itemTriggers.length) events.push({round, side: unit.side, i: unit.i, dmg, healDmg, itemTriggers, ...health(teams)});
-    }
-    return events;
-  }
-
-  function simulate(myMons, foeMons, myLevel, foeLevel, firstSide = 'me', seed){
-    const teams = {me: combatTeam(myMons, myLevel, 'me'), foe: combatTeam(foeMons, foeLevel, 'foe')};
-    const secondSide = firstSide === 'foe' ? 'me' : 'foe';
-    firstSide = secondSide === 'foe' ? 'me' : 'foe';
-    const units = [...teams[firstSide].units, ...teams[secondSide].units];
-    const signature = side => teams[side].units.map(({c, skill, item, boost}) =>
-      [c.key || c.id || c.name, c.skillKey || skill?.key || skill?.id, c.itemKey || item?.key || item?.id || boost?.item?.key, c.enhancement]);
-    const random = seededRandom(hashStr(JSON.stringify([seed ?? 0, signature(firstSide), signature(secondSide)])));
-    const protection = {me: levelProtection(foeLevel, myLevel), foe: levelProtection(myLevel, foeLevel)};
-    const start = {me: teams.me.max, foe: teams.foe.max};
-    const rounds = [], turnEndEvents = [];
-    const alive = () => teams.me.hp > 0 && teams.foe.hp > 0;
-
-    for (let round = 1; round <= MAX_ROUND && alive(); round++){
-      const order = actionOrder(units, firstSide, random, round);
-      const events = [];
-      for (const act of order){
-        const a = act.unit;
-        const targetSide = a.side === 'me' ? 'foe' : 'me';
-        const defender = teams[targetSide];
-        const d = defender.units[a.i % defender.units.length];
-        if (!d) continue;
-        a.acted = true;
-        events.push(attackEvent(round, act, d, teams[a.side], defender, protection[targetSide], random));
-        if (!alive()) break;
-      }
-      const endEvents = alive() ? endRound(round, units, teams) : [];
-      turnEndEvents.push(...endEvents);
-      rounds.push({n: round, events, turnEndEvents: endEvents, order: order.map(({unit}) => ({side: unit.side, i: unit.i})),
-                   last: round === MAX_ROUND});
-    }
-    const {meHp, foeHp} = health(teams);
-    const result = meHp > 0 && foeHp === 0 ? 'win' : foeHp > 0 && meHp === 0 ? 'lose' : 'draw';
-    return {rounds, turnEndEvents, meHp, foeHp, start, result, roundsPlayed: rounds.length};
-  }
-
-  function unitCard(c, side, i){
-    const eq = [
+  function unitCard(c, side, i, matchPreview){
+    const gear = matchPreview ? matchGear(c) : '';
+    const portrait = `<div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>`;
+    const eq = matchPreview ? '' : [
       c.skill ? `<span class="mt-eq-dot" title="${esc(c.skill.name)}">技</span>` : '',
       c.item ? `<span class="mt-eq-dot it" title="${esc(c.item.name)}">具</span>` : ''
     ].filter(Boolean).join('');
     return `<div class="mt-unit ${side}${isDiamond(c) ? ' is-dia' : ''}" data-side="${side}" data-i="${i}">
       <span class="ord"></span>
-      <div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>
+      ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(c)}</b>
       <div class="mt-sub"><span class="nat">${c.nature}</span>速${c.stats[5]}</div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
   }
-  function stageHTML(myMons, foeMons, banner){
+  function stageHTML(myMons, foeMons, banner, matchPreview = false){
     return `<div class="mt-stage" data-stage>
       <div class="mt-banner" data-banner>${banner || ''}</div>
-      <div class="mt-row foe">${foeMons.map((c, i) => unitCard(c, 'foe', i)).join('')}</div>
+      <div class="mt-row foe">${foeMons.map((c, i) => unitCard(c, 'foe', i, matchPreview)).join('')}</div>
       <div class="mt-mid">VS</div>
-      <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i)).join('')}</div>
+      <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i, matchPreview)).join('')}</div>
     </div>`;
   }
   function topBars(myMons, foe, myLv){
@@ -1650,11 +1314,6 @@
 
   /* ---------------- 对战奖励面板 ---------------- */
   const packNameOf = key => (PACK_CONF[String(key).split(':')[0]] || {}).name || '卡包';
-  function rollSpecialPack(){
-    if (!SPECIAL_POOL.length) return null;
-    return SPECIAL_POOL[Math.floor(Math.random() * SPECIAL_POOL.length)] + ':1';
-  }
-  /* 奖励面板：整块压成一条，不再一行一项 */
   function rewardLine(opt){
     return `<div class="po-reward${opt.luck ? ' lucky' : ''}"${opt.note ? ` title="${opt.note}"` : ''}>
       <span class="rw-mark" aria-hidden="true"></span>
@@ -1677,12 +1336,13 @@
       note:`胜 ${WIN_PTS} / 平 ${DRAW_PTS} / 负 0 分；不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。每天前 ${DAILY_BATTLES} 场对战，每场再额外送 1 包：高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张。`
     });
   }
-  function resultRewardLine(result, pts, packs, special, dailyPack){
+  function resultRewardLine(pts, packs, special, dailyPack, berry){
     const items = [
       {text:`基础包×${packs}`, hit:true},
       {text:`积分+${pts}`, hit: pts > 0}
     ];
     if (special) items.push({text:`✦${packNameOf(special)}`, hit:true});
+    if (berry) items.push({text:'文柚果 x1', hit:true});
     if (dailyPack) items.push({text:`每日+${packNameOf(dailyPack)}`, hit:true});
     else if (dailyState().battles >= DAILY_BATTLES) items.push({text:`今日场次已领完`, miss:true});
     return rewardLine({ title:'本场奖励', items, luck: !!special || !!dailyPack });
@@ -1741,14 +1401,14 @@
   /* 规则文本：从入口页折叠块搬到顶部的「?」按钮里 */
   function rulesHTML(){
     const daily = `每天前 ${DAILY_BATTLES} 场对战每场额外送 1 包（高级球 90% / 究极球 9% / 大师球 1%），大师球每天最多 1 张。`;
-    return `<p>每回合最多出手一次，攻击正对面的宝可梦。先比较招式先制，再由速度和相关道具决定顺序。装备技能时按招式使用攻击或特攻，本系招式伤害 ×1.15。基础攻击取「攻击 / 特攻」较高项。</p>
-      <p>回合开始时确定道具加成后的攻防与速度。命中时先结算理论伤害、再用道具特效减伤，接着计算防御或特防和等级减伤，最后取整。</p>
+    return `<p>每只宝可梦最多装备本版本能学的 1 招。BASE 招式自动解锁。技能槽为空或招式正在冷却时，使用威力 0 的普通攻击或普通特攻，取对当前目标伤害较高的一种。</p>
+      <p>本系招式伤害 ×1.15，暴击伤害 ×1.5。攻击范围、命中、攻防和属性克制按各目标结算，实际伤害计入共享血池。</p>
       <p>防御降低物理伤害，特防降低特殊伤害。${DEFENSE_PIVOT} 点减伤 ${defensePercent(DEFENSE_PIVOT)}，超过 ${DEFENSE_PIVOT} 点后仍有收益。</p>
       <p>受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。</p>
-      <p>属性免疫时无效，其余命中至少造成 1 点伤害。</p>
+      <p>变化类招式冷却 5 回合，有威力的招式每满 60 点有效威力冷却 1 回合。多回合招式在最后一个施放阶段完成后开始冷却。攻击后招式自带的强制无法行动回合覆盖该招冷却。</p>
       <p><b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。</p>
-      <p>${daily}</p>
-      ${MATCH_URL ? '' : '<p>本地练习会安排同等级对手，奖励照常结算。</p>'}`;
+      <p>服务器结算真人与人机对战。8 秒未匹配到玩家时分配人机，每场有 20% 概率获得文柚果。</p>
+      <p>${daily}</p>`;
   }
   function buildRulesPage(){
     const rows = [
@@ -1843,11 +1503,11 @@
     });
     const matching = stack.at(-1);
 
-    const onMatched = (foe, note = '') => {
+    const onMatched = foe => {
       if (stack.at(-1) !== matching) return;
-      const usesEnhancements = foe.bot || foe.relaysEnhancements;
-      const myMons = usesEnhancements ? mons : mons.map(c => cardOf(c.key, 0, c.skillKey, c.itemKey));
-      if (!usesEnhancements && teamHpBonus(mons)) note = '本局使用未强化能力值';
+      receiveBattleResult(foe);
+      const myMons = mons;
+      const note = foe.bot ? '8 秒内未匹配到玩家，服务器已安排练习对手' : '';
       go('匹配成功', () => buildMatchSuccess(myMons, foe, note, level), {replace: true});
       pokeToast('匹配成功', {duration: 1000, animate: false});
       const confirmation = stack.at(-1);
@@ -1856,6 +1516,10 @@
       }, MATCH_START_DELAY);
     };
     const fallback = err => {
+      if (err?.code === 'reward-unavailable'){
+        setStatus(err.message);
+        return;
+      }
       if (err?.code === 'match-banned'){
         setStatus('当前账号的匹配资格已被封禁。');
         return;
@@ -1873,27 +1537,22 @@
         setStatus('对战服务尚未更新，请稍后重试。');
         return;
       }
-      const note = err?.message === 'timeout' ? '暂未匹配到玩家，已安排练习对手' : '暂时连不上对战服务，已安排练习对手';
-      onMatched(randomBot(level, mons), note);
+      setStatus(err?.code === 'bad-lineup' ? err.message : '对战服务未返回结算，请取消后重试。');
     };
 
-    if (!MATCH_URL){
-      matchTimer = setTimeout(() => onMatched(randomBot(level, mons)), 1200);
-      return;
-    }
     wsMatch(payload, {onStatus: setStatus, ok: onMatched, fail: fallback});
   }
 
   function buildMatchSuccess(myMons, foe, note, myLevel){
     const protection = levelProtection(Math.max(myLevel, foe.level), Math.min(myLevel, foe.level));
     const levelNote = protection ? `${myLevel < foe.level ? '我方' : '对手'}获得 ${protectionPercent(protection)} 等级免伤。` : '';
-    body.innerHTML = `${topBars(myMons, foe, myLevel)}${stageHTML(myMons, foe.mons, '')}
+    body.innerHTML = `${topBars(myMons, foe, myLevel)}${stageHTML(myMons, foe.mons, '', true)}
       <p class="po-rule" role="status">${note ? `${note}。` : ''}${levelNote}2 秒后自动开始对战。</p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
   }
 
   function buildBattle(myMons, foe, myLv){
-    const res = simulate(myMons, foe.mons, myLv, foe.level, foe.firstSide, foe.seed);
+    const res = foe.combat;
     const myMax = res.start.me, foeMax = res.start.foe;
     const myForms = myMons.map(evolvedCard), foeForms = foe.mons.map(evolvedCard);
     body.innerHTML = `${topBars(myForms, {...foe, mons:foeForms}, myLv)}${stageHTML(myForms, foeForms, '')}
@@ -2002,6 +1661,7 @@
       ].filter(Boolean);
       let attack = '';
       if (ev.evolving) attack = '';
+      else if (ev.utility) attack = `<b>${esc(ev.atkName)}</b> · ${esc(ev.actionText)}`;
       else if (ev.flinched) attack = `<b>${esc(ev.atkName)}</b> 畏缩，无法出手`;
       else if (!turnEnd){
         attack = `<b>${esc(ev.atkName)}</b> 使用 <b>${esc(ev.moveName)}</b>${ev.atkType ? ` · ${esc(typeName(ev.atkType))}` : ''}
@@ -2070,10 +1730,11 @@
       const src = units[ev.side][ev.i % units[ev.side].length];
       const dst = enemyUnits.length ? enemyUnits[ev.di % enemyUnits.length] : null;
       logLine(ev, step.type === 'turnEnd');
-      if (step.type === 'turnEnd' || ev.flinched || ev.evolving){
+      if (step.type === 'turnEnd' || ev.utility || ev.flinched || ev.evolving){
         meHp = ev.meHp; foeHp = ev.foeHp;
         paintHP();
-        if (ev.flinched) floatText(src, '畏缩', '', 'pill', 8);
+        if (ev.utility) floatText(src, ev.actionText, '', 'pill', 8);
+        else if (ev.flinched) floatText(src, '畏缩', '', 'pill', 8);
         else {
           const trigger = ev.itemTriggers?.[0];
           if (trigger) floatText(src, trigger.name, '', 'pill item', -4);
@@ -2168,35 +1829,42 @@
     }, 380);
   }
 
-  function finish(res, myMons, foe){
-    clearTimeout(stepTimer);
-    const pts = res.result === 'win' ? WIN_PTS : res.result === 'draw' ? DRAW_PTS : 0;
-    const packs = BATTLE_PACKS[res.result];
+  function receiveBattleResult(foe){
+    const receipts = save.battleReceipts ||= [];
+    if (receipts.includes(foe.room)) return;
+    const {points,totalPoints,packs,special,dailyPack,daily,berry} = foe.reward;
     save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
-    const special = rollSpecialPack();
-    if (special) save.packs[special] = (save.packs[special] ?? 0) + 1;
-    const dailyPack = rollDailyPack();                       // 每日前 5 场：额外 1 包
-    if (dailyPack) save.packs[dailyPack] = (save.packs[dailyPack] ?? 0) + 1;
+    for (const pack of [special,dailyPack]){
+      if (pack && Object.hasOwn(PACK_CONF,pack.split(':')[0])) save.packs[pack] = (save.packs[pack] ?? 0) + 1;
+    }
+    if (berry) S.awardItem('sitrus-berry');
+    receipts.push(foe.room);
+    save.battleReceipts = receipts.slice(-100);
     storeSave();
-    pvp.points += pts;
-    if (res.result === 'win') pvp.wins++;
-    else if (res.result === 'draw') pvp.draws++;
+    pvp.points = totalPoints;
+    pvp.daily = daily;
+    const result = foe.combat.result;
+    if (result === 'win') pvp.wins++;
+    else if (result === 'draw') pvp.draws++;
     else pvp.losses++;
-    pvp.history.push({r: res.result, pts, at: Date.now(), special: special || undefined, daily: dailyPack || undefined});
+    pvp.history.push({r:result,pts:points,at:Date.now(),special:special || undefined,daily:dailyPack || undefined});
     pvp.history = pvp.history.slice(-20);
     savePvp();
-    reportScore();
     try { syncCurrentPack(); } catch (error){ console.warn('Battle reward inventory refresh failed', error); }
+  }
 
+  function finish(res, myMons, foe){
+    clearTimeout(stepTimer);
+    const {points:pts,packs,special,dailyPack,berry} = foe.reward;
     const label = res.result === 'win' ? '胜利' : res.result === 'draw' ? '平局' : '失败';
     go('对战结果', () => {
       body.innerHTML = `
         <div class="po-result ${res.result}">
           <b>${label}</b>
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
-          <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? `　（${MAX_ROUND} 回合未分胜负）` : ''}</p>
+          <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? (res.roundsPlayed === MAX_ROUND && res.meHp && res.foeHp ? `　（${MAX_ROUND} 回合未分胜负）` : '　（双方同时倒下）') : ''}</p>
         </div>
-        ${resultRewardLine(res.result, pts, packs, special, dailyPack)}
+        ${resultRewardLine(pts, packs, special, dailyPack, berry)}
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
         <div class="po-actions">
           <button type="button" class="po-btn" id="poAgain">再来一局</button>
@@ -2290,29 +1958,11 @@
   else setTimeout(installEntries, 60);
   setTimeout(installEntries, 700);
 
-  /* 仅 ?pokeDebug 下可用：按「宝可梦键|道具键」跑一场模拟，回传道具触发文本 */
-  if (location.search.indexOf('pokeDebug') >= 0){
-    window.__pokeDebugSim = (meSpecs, foeSpecs, lv) => {
-      const mk = list => (list || []).map(spec => {
-        const [k, it, sk] = String(spec).split('|');   // 宝可梦键|道具键|技能键
-        return cardOf(k, 0, sk || '', it || '');
-      }).filter(Boolean);
-      const meCards = mk(meSpecs), foeCards = mk(foeSpecs);
-      const res = simulate(meCards, foeCards, lv || 60, lv || 60);
-      const texts = [];
-      for (const e of res.turnEndEvents || []) for (const t of e.itemTriggers || []) texts.push(t.text);
-      for (const r of res.rounds || []) for (const e of r.events || []) for (const t of e.itemTriggers || []) texts.push(t.text);
-      return {rounds: (res.rounds || []).length, roundsPlayed: res.roundsPlayed, result: res.result, texts: [...new Set(texts)],
-        meHp: res.meHp, foeHp: res.foeHp, maxRound: MAX_ROUND,
-        probe: meCards.map(c => ({key: c.key, item: c.itemKey, effect: c.item && c.item.effectType}))};
-    };
-  }
-
   window.__pokeBattle = {
     open: openBattle,
     openRank,
     openLineup,
-    startMatch, simulate, ensureLineup, hpFor, effectiveness, validateName,
+    startMatch, ensureLineup, hpFor, effectiveness, validateName,
     pvp: () => pvp,
     setLineup(keys){
       const team = activeLineup();

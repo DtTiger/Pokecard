@@ -18,48 +18,13 @@ npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-p
 
 用 CloudShell 连接原 ECS。使用 `sudo -i` 进入 root，运行 `systemctl show pokemon-pvp -p ExecStart -p ActiveState`。应看到原路径 `/opt/pokemon-pvp/server.js`，并确认 `node --version` 至少为 18。
 
-下面仅更新阵容校验、配对和道具形态转发。安装脚本以现有服务为底稿，保留榜单位置、监听地址、域名白名单和版本校验。将第一行的提交号换成刚推送的完整提交号：
+此次部署同时更新 `server.js` 和同次构建生成的 `battle-runtime.cjs`。先确认当前 systemd 的 `BOARD_FILE` 指向既有排行榜。保留现有 systemd、Nginx 和存档目录。
 
-```bash
-bash <<'RELAY_UPDATE'
-set -euo pipefail
-release='填入已推送的完整提交号'
-[[ "$release" =~ ^[0-9a-f]{40}$ ]]
-unit=pokemon-pvp
-target=/opt/pokemon-pvp/server.js
-systemctl show "$unit" -p ExecStart --value | grep -Fq "$target"
-pid=$(systemctl show "$unit" -p MainPID --value)
-port=$(tr '\0' '\n' < "/proc/$pid/environ" | sed -n 's/^PORT=\([0-9][0-9]*\)$/\1/p')
-health="http://127.0.0.1:${port:-8788}/health"
-curl -fsS --max-time 4 "$health"
-
-work=$(mktemp -d)
-staged=$(mktemp --suffix=.js /opt/pokemon-pvp/.feat-update.XXXXXX)
-trap 'rm -f -- "$staged" "$work/server.js" "$work/prepare-feat-relay.js"; rmdir "$work"' EXIT
-for name in server.js prepare-feat-relay.js; do
-  curl -fsSL --retry 2 --max-time 25 -H 'Accept: application/vnd.github.raw+json' \
-    "https://api.github.com/repos/DtTiger/Pokecard/contents/server/$name?ref=$release" -o "$work/$name"
-done
-rm -f -- "$staged"
-node "$work/prepare-feat-relay.js" "$target" "$staged"
-node --check "$staged"
-grep -F 'evolutions: foe.evolutions' "$staged"
-
-backup="$target.bak-$(date +%Y%m%d-%H%M%S)"
-cp -ap -- "$target" "$backup"
-chmod --reference="$target" "$staged"
-chown --reference="$target" "$staged"
-mv -f -- "$staged" "$target"
-if systemctl restart "$unit" && curl -fsS --retry 5 --retry-connrefused --max-time 5 "$health" &&
-   systemctl is-active --quiet "$unit"; then
-  printf '\n更新完成，备份 %s\n' "$backup"
-else
-  cp -ap -- "$backup" "$target"
-  systemctl restart "$unit"
-  exit 1
-fi
-RELAY_UPDATE
-```
+1. 从同一个发布提交取得 `server/server.js` 与 `server/battle-runtime.cjs`，暂存到新建的临时目录。
+2. 在暂存目录运行 `node --check server.js`、`node --check battle-runtime.cjs`。用 `node -p "require('./battle-runtime.cjs').build"` 核对该构建号和发布的 `version.json` 一致。
+3. 备份安装目录内的现有服务文件，再把两个文件安装到 `/opt/pokemon-pvp`，保持运行账号能读取。
+4. 运行 `systemctl restart pokemon-pvp`，检查 `systemctl is-active pokemon-pvp` 及原监听端口的 `/health`。打开同一端口的 `/battle-stats` 查看技能统计。统计文件默认与排行榜同目录，可通过 `BATTLE_STATS_FILE` 改路径。
+5. 发布 GitHub Pages 后用同一版客户端进入匹配。客户端与服务端构建号不一致期间，匹配会提示版本不一致。
 
 ## 3. 发布 GitHub Pages 并验收
 
@@ -67,7 +32,7 @@ RELAY_UPDATE
 
 - 用两个浏览器档案从原地址打开。测试 1800 种族值的三只阵容能匹配，再检查超过 1800 时客户端会提示超限。
 - 给收藏了 Mega 或超极巨化版本的原形态宝可梦装备进化石。双方应看到相同形态，携带者首轮不攻击。
-- 开神奇糖果包确认产出为道具。用批量翻牌确认 DIA 显示与动画，打开图鉴和选卡页核对强化排序。
+- 开神奇糖果包确认技能和道具均可产出，重复卡会叠加。确认 8 秒人机、10 回合上限和两边一致的服务端战报。
 
 ## 管理排行榜与匹配资格
 
@@ -85,4 +50,4 @@ node player-admin.js restore --name "完整昵称" --dir /opt/pokemon-pvp
 
 ## 回滚
 
-先把 GitHub Pages 恢复到上一版完整发布物，包括首页、`sw.js` 和 `version.json`，确认 Cloudflare 仍能提供上一版脚本。需要回退华为云时，将安装输出中记录的备份文件恢复到 `/opt/pokemon-pvp/server.js`，执行 `systemctl restart pokemon-pvp` 并检查 `/health`。服务更新不会迁移排行榜数据。
+先把 GitHub Pages 恢复到上一版完整发布物，包括首页、`sw.js` 和 `version.json`，确认 Cloudflare 仍能提供上一版脚本。需要回退华为云时，将对应版本的服务文件从备份恢复到 `/opt/pokemon-pvp`，执行 `systemctl restart pokemon-pvp` 并检查 `/health`。服务更新不会迁移排行榜数据。

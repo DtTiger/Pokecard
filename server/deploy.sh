@@ -49,10 +49,11 @@ fi
 # ---------- 3. 放程序 ----------
 say "部署到 $APP_DIR"
 mkdir -p $APP_DIR
-if [ -f ./server.js ]; then
+if [ -f ./server.js ] && [ -f ./battle-runtime.cjs ]; then
   cp ./server.js $APP_DIR/server.js
-elif [ ! -f $APP_DIR/server.js ]; then
-  echo "当前目录找不到 server.js，请把 server.js 和本脚本放同一目录再运行"; exit 1
+  cp ./battle-runtime.cjs $APP_DIR/battle-runtime.cjs
+elif [ ! -f $APP_DIR/server.js ] || [ ! -f $APP_DIR/battle-runtime.cjs ]; then
+  echo "请把 server.js、battle-runtime.cjs 和本脚本放在同一目录再运行"; exit 1
 fi
 
 # ---------- 4. systemd ----------

@@ -9,11 +9,14 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const battle = require('./battle-runtime.cjs');
 
-const BOARD_FILE = path.join(__dirname, 'board.json');
+const BOARD_FILE = process.env.BOARD_FILE || path.join(__dirname, 'board.json');
+const BATTLE_STATS_FILE = process.env.BATTLE_STATS_FILE || path.join(path.dirname(BOARD_FILE),'battle-skill-stats.json');
 
 const PORT = Number(process.argv[2] || process.env.PORT || 8788);
-const TICK = 500;
+const TICK = 250;
+const MATCH_TIMEOUT = 8000;
 const MAX_ENHANCEMENT = 100;
 const MAX_LEVEL = 1000;
 const normalizeLevel = (value, fallback = 1) => Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(value) || fallback)));
@@ -246,7 +249,11 @@ function loadBoard(){
     for (const p of raw){
       if (!p || !p.id) continue;
       const id = String(p.id);
-      const rec = {id, name: p.name, level: normalizeLevel(p.level), points: Math.max(0, Number(p.points) || 0)};
+      const rec = {id, name:p.name, level:normalizeLevel(p.level), points:Math.max(0,Number(p.points) || 0),
+        botEnhancement:Math.max(0,Math.min(MAX_ENHANCEMENT,Math.floor(Number(p.botEnhancement) || 0))),
+        lastBotIndex:Number.isInteger(p.lastBotIndex) ? p.lastBotIndex : undefined,
+        daily:p.daily && typeof p.daily.day === 'string' ? p.daily : undefined,
+        recentRewards:Array.isArray(p.recentRewards) ? p.recentRewards.slice(-30) : []};
       if (Number.isSafeInteger(p.violationNumber) && p.violationNumber > 0 && !used.has(p.violationNumber)){
         rec.violationNumber = p.violationNumber;
         violationSeq = Math.max(violationSeq, p.violationNumber);
@@ -281,13 +288,15 @@ function loadBoard(){
     else console.error('[board] 载入失败', e.message);
   }
 }
-function writeBoard(){
+function writeBoard(records = players.values()){
   const staged = BOARD_FILE + '.tmp';
   try {
-    fs.writeFileSync(staged, JSON.stringify([...players.values()]), 'utf8');
+    fs.writeFileSync(staged, JSON.stringify([...records]), 'utf8');
     fs.renameSync(staged, BOARD_FILE);
+    return true;
   } catch (e){
     console.error('[board] 写盘失败', e.message);
+    return false;
   }
 }
 function saveBoard(){
@@ -377,6 +386,12 @@ function safeSlotCards(list, minId, maxId){
     return id >= minId && id <= maxId ? key : '';
   });
 }
+function safeSkillSets(list){
+  return Array.from({length:3}, (_,i) => {
+    const keys = Array.isArray(list?.[i]) ? list[i].slice(0,4) : [list?.[i]];
+    return [...new Set(keys.filter(key => typeof key === 'string' && /^3\d{4}:0$/.test(key)))];
+  });
+}
 function safeEnhancements(levels, lineup){
   if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return null;
   return Object.fromEntries(lineup.filter(Boolean).flatMap(key => {
@@ -397,12 +412,108 @@ function broadcast(obj){
   for (const c of clients){ try { c.socket.write(data); } catch (e){} }
 }
 
+const SPECIAL_PACKS = ['repeat','lure','dive','fast','friend','premier','level','heal','safari','quick','dream','nest','timer','dusk','luxury','moon','heavy','love','beast','candy'];
+const battleDay = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
+const emptySkillStats = () => ({battles:0,byDistinctMoves:{},byCastCount:{},roundsWithSkills:{},roundsWithoutSkills:{},moves:{}});
+const skillStats = {human:emptySkillStats(), bot:emptySkillStats()};
+try {
+  const saved = JSON.parse(fs.readFileSync(BATTLE_STATS_FILE,'utf8'));
+  for (const mode of Object.keys(skillStats)){
+    if (saved[mode]?.moves && saved[mode].byCastCount && saved[mode].byDistinctMoves) skillStats[mode] = {...skillStats[mode],...saved[mode]};
+  }
+} catch (error){ if (error.code !== 'ENOENT') console.warn('[battle stats]',error.message); }
+
+function trackSkillUse(combat, isBot){
+  const stats = skillStats[isBot ? 'bot' : 'human'];
+  const events = combat.rounds.flatMap(round => round.events).filter(ev => ev.castMoveId && (!isBot || ev.side === 'me'));
+  const distinct = new Set();
+  for (const {castMoveId:id,moveName} of events){
+    const move = stats.moves[id] ||= {name:moveName,battles:0,casts:0};
+    move.casts++;
+    if (!distinct.has(id)) move.battles++;
+    distinct.add(id);
+  }
+  stats.battles++;
+  stats.byDistinctMoves[distinct.size] = (stats.byDistinctMoves[distinct.size] || 0) + 1;
+  stats.byCastCount[events.length] = (stats.byCastCount[events.length] || 0) + 1;
+  const byRound = events.length ? stats.roundsWithSkills : stats.roundsWithoutSkills;
+  byRound[combat.roundsPlayed] = (byRound[combat.roundsPlayed] || 0) + 1;
+  try {
+    fs.writeFileSync(BATTLE_STATS_FILE + '.tmp',JSON.stringify(skillStats),'utf8');
+    fs.renameSync(BATTLE_STATS_FILE + '.tmp',BATTLE_STATS_FILE);
+  } catch (error){ console.warn('[battle stats]',error.message); }
+}
+
+function grantBattleResult(player, room, result, botIndex){
+  const rec = {...players.get(player.id)};
+  if (botIndex !== undefined) rec.lastBotIndex = botIndex;
+  if (result === 'win') rec.botEnhancement = Math.min(MAX_ENHANCEMENT,(rec.botEnhancement || 0) + 1);
+  if (result === 'lose') rec.botEnhancement = 0;
+  const points = {win:3,draw:1,lose:0}[result];
+  rec.points += points;
+  const packs = {win:4,draw:2,lose:1}[result];
+  const special = crypto.randomInt(100) < 50 ? SPECIAL_PACKS[crypto.randomInt(SPECIAL_PACKS.length)] + ':1' : '';
+  const day = battleDay.format(new Date());
+  rec.daily = rec.daily?.day === day ? {...rec.daily} : {day,battles:0,masters:0};
+  let dailyPack = '';
+  if (rec.daily.battles < 5){
+    rec.daily.battles++;
+    const roll = crypto.randomInt(100);
+    dailyPack = roll < 90 ? 'ultra:1' : roll < 99 || rec.daily.masters >= 1 ? 'beast:1' : 'master:1';
+    if (dailyPack === 'master:1') rec.daily.masters++;
+  }
+  const reward = {points,totalPoints:rec.points,packs,special,dailyPack,daily:{...rec.daily},berry:crypto.randomInt(100) < 20,
+    botEnhancement:rec.botEnhancement || 0};
+  rec.recentRewards = [...(rec.recentRewards || []),{room,result,reward}].slice(-30);
+  return {record:rec,reward};
+}
+
+function perspective(result){
+  const swap = side => side === 'me' ? 'foe' : 'me';
+  const event = ev => ({...ev,side:swap(ev.side),meHp:ev.foeHp,foeHp:ev.meHp,
+    itemTriggers:ev.itemTriggers.map(item => ({...item,side:swap(item.side)}))});
+  const rounds = result.rounds.map(round => ({...round,
+    order:round.order.map(act => ({...act,side:swap(act.side)})),
+    events:round.events.map(event),turnEndEvents:round.turnEndEvents.map(event)}));
+  return {...result,rounds,turnEndEvents:rounds.flatMap(round => round.turnEndEvents),
+    result:{win:'lose',lose:'win',draw:'draw'}[result.result],meHp:result.foeHp,foeHp:result.meHp,
+    start:{me:result.start.foe,foe:result.start.me}};
+}
+
+function sendBattle(a,b){
+  const room = crypto.randomUUID();
+  const seed = crypto.randomBytes(4).readUInt32BE();
+  const result = battle.simulate(a.cards,b.cards,a.level,b.level,a.id <= b.id ? 'me' : 'foe',seed);
+  const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
+    name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
+    skills:foe.skills,items:foe.items,evolutions:foe.evolutions,enhancements:foe.enhancements || {},bot:!!foe.bot}});
+  const settlementA = grantBattleResult(a,room,result.result,b.index);
+  const reverse = b.client && perspective(result);
+  const settlementB = reverse && grantBattleResult(b,room,reverse.result);
+  const settlements = settlementB ? [settlementA,settlementB] : [settlementA];
+  const committed = new Map(players);
+  for (const {record} of settlements) committed.set(record.id,record);
+  if (!writeBoard(committed.values())){
+    const error = {t:'error',code:'reward-unavailable',msg:'服务器暂时无法保存本场奖励，请取消后重试。'};
+    a.client.send(error);
+    b.client?.send(error);
+    return;
+  }
+  for (const {record} of settlements) Object.assign(players.get(record.id),record);
+  trackSkillUse(result,b.bot);
+  a.client.send(pack(b,result,settlementA.reward));
+  if (reverse) b.client.send(pack(a,reverse,settlementB.reward));
+  broadcast({t:'board',list:boardList()});
+  console.log(`[match] ${a.id}(${a.level}) vs ${b.id}(${b.level}) room=${room}`);
+}
+
 function tryMatch(){
   refreshPlayerModeration();
   purgePokecardMatchBans();
   const now = Date.now();
   if (!publishedBuild || now >= versionExpires) return;
   queue = queue.filter(item => {
+    if (!item.client.alive) return false;
     if (item.build === publishedBuild) return true;
     requireUpdate(item.client);
     return false;
@@ -410,24 +521,19 @@ function tryMatch(){
   for (let i = 0; i < queue.length; i++){
     for (let j = i + 1; j < queue.length; j++){
       const a = queue[i], b = queue[j];
-      if (!a.client.alive || !b.client.alive) continue;
-      // 配对成功
+      if (a.id === b.id) continue;
       queue = queue.filter(x => x !== a && x !== b);
-      const room = 'r' + (roomSeq++).toString(36);
-      const seed = crypto.randomBytes(4).readUInt32BE(0);
-      const relaysEnhancements = a.enhancements !== null && b.enhancements !== null;
-      const pack = (foe, firstSide) => ({
-        t: 'matched', room, seed, firstSide,
-        foe: {id: foe.id, name: players.get(foe.id)?.name ?? foe.name, level: foe.level, points: foe.points, lineup: foe.lineup,
-              skills: foe.skills, items: foe.items, evolutions: foe.evolutions,
-              ...(relaysEnhancements ? {enhancements: foe.enhancements} : {})}
-      });
-      const aFirst = a.id <= b.id;
-      a.client.send(pack(b, aFirst ? 'me' : 'foe'));
-      b.client.send(pack(a, aFirst ? 'foe' : 'me'));
-      console.log(`[match] ${a.id}(${a.level}) vs ${b.id}(${b.level}) room=${room}`);
+      sendBattle(a,b);
       return;
     }
+  }
+  const expired = queue.filter(player => now >= player.deadline);
+  if (expired.length) queue = queue.filter(player => now < player.deadline);
+  for (const a of expired){
+    const rec = players.get(a.id);
+    const bot = battle.createBot(a.level,rec.botEnhancement || 0,crypto.randomBytes(4).readUInt32BE(),rec.lastBotIndex);
+    bot.cards = battle.roster(bot,battle.BOT_TEAM_LIMIT);
+    sendBattle(a,bot);
   }
 }
 
@@ -436,6 +542,11 @@ const server = http.createServer((req, res) => {
   if (req.url === '/health'){
     res.writeHead(200, {'content-type': 'text/plain; charset=utf-8'});
     res.end('ok ' + queue.length);
+    return;
+  }
+  if (req.url === '/battle-stats'){
+    res.writeHead(200,{'content-type':'application/json; charset=utf-8'});
+    res.end(JSON.stringify(skillStats));
     return;
   }
   if (req.url === '/board'){
@@ -483,7 +594,7 @@ server.on('upgrade', (req, socket) => {
         return;
       }
     }
-    if (msg.t === 'join' || msg.t === 'report' || msg.t === 'result' || msg.t === 'nickname'){
+    if (msg.t === 'join' || msg.t === 'report' || msg.t === 'nickname'){
       const request = msg.t === 'join' ? ++joinRequest : joinRequest;
       if (!validBuild(msg.build)){ requireUpdate(client); return; }
       const build = await checkPublishedBuild();
@@ -493,11 +604,15 @@ server.on('upgrade', (req, socket) => {
         return;
       }
       if (msg.build !== build){ requireUpdate(client); return; }
+      if (msg.t === 'join' && msg.build !== battle.build){
+        client.send({t:'error',code:'relay-outdated',msg:'对战服务版本与游戏版本不一致'});
+        return;
+      }
     }
-    if (msg.t === 'hello' || msg.t === 'report' || msg.t === 'result'){
+    if (msg.t === 'hello' || msg.t === 'report'){
       refreshPlayerModeration();
       const fallbackId = msg.t === 'report' ? client.player?.id : '';
-      const id = msg.t === 'result' ? joined?.id : String(msg.id || fallbackId || '').slice(0, 32);
+      const id = String(msg.id || fallbackId || '').slice(0, 32);
       if (isPlayerRemoved(id)){
         rejectPokecardMatchBan(client);
         return;
@@ -506,16 +621,15 @@ server.on('upgrade', (req, socket) => {
     if (msg.t === 'hello' || msg.t === 'report') rememberPokecardMatchBan(client, msg);
     if (msg.t === 'hello'){
       const id = String(msg.id || '').slice(0, 32) || 'anon' + roomSeq;
-      const rec = players.get(id) || {id, name: '训练家'};
+      const rec = players.get(id) || {id, name:'训练家', points:0};
       const renamed = msg.nicknamePending !== false || !players.has(id)
         ? setNickname(rec, msg.name) : false;
       rec.level = normalizeLevel(msg.level);
-      rec.points = Math.max(0, Number(msg.points) || 0);
       players.set(id, rec);
       if (renamed) writeBoard();
       else saveBoard();
       client.player = rec;
-      client.send({t: 'ok', ...nicknameReply(rec)});
+      client.send({t:'ok',...nicknameReply(rec),points:rec.points,receipts:rec.recentRewards || []});
       broadcast({t: 'board', list: boardList()});
     } else if (msg.t === 'join'){
       refreshPlayerModeration();
@@ -531,14 +645,18 @@ server.on('upgrade', (req, socket) => {
       client.player = p;
       const lineup = safeLineup(msg.lineup);
       if (!lineup.some(Boolean)){ client.send({t: 'error', msg: '阵容为空'}); return; }
-      const skills = safeSlotCards(msg.skills, 30000, 39999).map((key, i) => lineup[i] ? key : '');
+      const skills = safeSkillSets(msg.skills);
       const items = safeSlotCards(msg.items, 40000, 49999).map((key, i) => lineup[i] ? key : '');
       const evolutions = safeSlotCards(msg.evolutions, 10001, 29999).map((key, i) => lineup[i] && items[i] === '40008:0' ? key : '');
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, skills, items, evolutions, enhancements: safeEnhancements(msg.enhancements, lineup), build: msg.build
+        lineup, skills, items, evolutions, enhancements:safeEnhancements(msg.enhancements,lineup), build:msg.build,
+        deadline:Date.now()+MATCH_TIMEOUT
       };
-      if (joined) queue = queue.filter(x => x !== joined);
+      me.cards = battle.roster(me);
+      if (!me.cards){ client.send({t:'error',code:'bad-lineup',msg:'需要三只合法宝可梦，种族值总和不能超过 1800'}); return; }
+      me.skills = me.cards.map(card => card.skillKey);
+      queue = queue.filter(x => x !== joined && x.id !== p.id);
       joined = me;
       queue.push(me);
       client.send({t: 'waiting', count: queue.length});
@@ -553,7 +671,6 @@ server.on('upgrade', (req, socket) => {
         const renamed = msg.nicknamePending !== false || !players.has(id)
           ? setNickname(rec, msg.name) : false;
         rec.level = normalizeLevel(msg.level, rec.level || 1);
-        rec.points = Math.max(0, Number(msg.points) || rec.points);
         players.set(id, rec);
         if (joined && joined.id === id) joined.points = rec.points;
         if (renamed) writeBoard();
@@ -565,15 +682,6 @@ server.on('upgrade', (req, socket) => {
       const id = typeof msg.id === 'string' ? msg.id.slice(0, 32) : '';
       const rec = players.get(id);
       client.send(rec ? {t: 'nickname', ...nicknameReply(rec)} : {t: 'nickname', id});
-    } else if (msg.t === 'result'){
-      if (joined && players.has(joined.id)){
-        const rec = players.get(joined.id);
-        rec.points = Math.max(0, Number(msg.points) || rec.points);
-        joined.points = rec.points;
-        saveBoard();
-        broadcast({t: 'board', list: boardList()});
-      }
-      if (joined){ queue = queue.filter(x => x !== joined); joined = null; }
     }
   };
 });

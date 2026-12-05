@@ -4,6 +4,8 @@ import argparse, base64, hashlib, json, os, re, shutil
 from collections import defaultdict
 from pathlib import Path
 
+from card_versions import VERS, special_version_overrides
+
 ROOT = os.path.dirname(os.path.abspath(__file__))        # src/
 REPO = os.path.dirname(ROOT)                              # 仓库根
 SRC = os.path.join(ROOT, 'base', '100.html')              # 原版外壳
@@ -14,45 +16,6 @@ parser.add_argument('--cdn-url', default='https://dttiger-pokecard-assets.pages.
 parser.add_argument('--mirror-dir', type=Path, help='生成可直接上传至 Cloudflare Pages 的静态资源目录')
 args = parser.parse_args()
 cdn_url = args.cdn_url.rstrip('/') + '/'
-
-VERS = [
-  ('red','红',1,1996,'kanto','red-blue','#e3350d'),
-  ('green','绿',1,1996,'kanto','red-blue','#3fa129'),
-  ('blue','蓝',1,1996,'kanto','red-blue','#2f6eb5'),
-  ('yellow','皮卡丘',1,1998,'kanto','yellow','#f2c53d'),
-  ('gold','金',2,1999,'original-johto','gold','#d4a72c'),
-  ('silver','银',2,1999,'original-johto','silver','#9fb2c0'),
-  ('crystal','水晶',2,2000,'original-johto','crystal','#74c7d6'),
-  ('ruby','红宝石',3,2002,'hoenn','ruby-sapphire','#b02a3a'),
-  ('sapphire','蓝宝石',3,2002,'hoenn','ruby-sapphire','#2b5fa8'),
-  ('emerald','绿宝石',3,2004,'hoenn','emerald','#2f8f6b'),
-  ('firered','火红',3,2004,'kanto','firered-leafgreen','#e04a1e'),
-  ('leafgreen','叶绿',3,2004,'kanto','firered-leafgreen','#4c9a2a'),
-  ('diamond','钻石',4,2006,'original-sinnoh','diamond-pearl','#7a9ec9'),
-  ('pearl','珍珠',4,2006,'original-sinnoh','diamond-pearl','#d98ab5'),
-  ('platinum','白金',4,2008,'extended-sinnoh','platinum','#b9b4a8'),
-  ('heartgold','心金',4,2009,'updated-johto','heartgold-soulsilver','#d8a13a'),
-  ('soulsilver','魂银',4,2009,'updated-johto','heartgold-soulsilver','#a9b6c6'),
-  ('black','黑',5,2010,'original-unova','black-white','#3a3a46'),
-  ('white','白',5,2010,'original-unova','black-white','#e8e6df'),
-  ('black2','黑2',5,2012,'updated-unova','black-white','#4a4458'),
-  ('white2','白2',5,2012,'updated-unova','black-white','#d9d2c4'),
-  ('x','X',6,2013,'kalos','x-y','#2f6fbe'),
-  ('y','Y',6,2013,'kalos','x-y','#d8354f'),
-  ('or','欧米加红宝石',6,2014,'updated-hoenn','oras','#c0392b'),
-  ('as','阿尔法蓝宝石',6,2014,'updated-hoenn','oras','#2f6fa8'),
-  ('sun','太阳',7,2016,'original-alola','home','#f08a24'),
-  ('moon','月亮',7,2016,'original-alola','home','#5a4b9c'),
-  ('us','究极太阳',7,2017,'updated-alola','home','#e0762b'),
-  ('um','究极月亮',7,2017,'updated-alola','home','#6a52b8'),
-  ('sword','剑',8,2019,'galar','home','#2f7fb5'),
-  ('shield','盾',8,2019,'galar','home','#b03a3a'),
-  ('bd','晶灿钻石',8,2021,'original-sinnoh','home','#8fb2d8'),
-  ('sp','明亮珍珠',8,2021,'original-sinnoh','home','#e3a2c4'),
-  ('pla','传说 阿尔宙斯',8,2022,'hisui','home','#8a7a5c'),
-  ('scarlet','朱',9,2022,'paldea','home','#c0392b'),
-  ('violet','紫',9,2022,'paldea','home','#7b4fa8'),
-]
 
 pokedex = json.load(open(os.path.join(ROOT, 'data', 'pokedex.json'), encoding='utf-8'))
 rosters = json.load(open(os.path.join(ROOT, 'data', 'rosters.json'), encoding='utf-8'))
@@ -65,17 +28,7 @@ for id_, end_gen, stat_id, value in stat_history['past']:
     past_stats[id_].append((end_gen, stat_id, value))
 for rows in past_stats.values():
     rows.sort(reverse=True)
-shape_groups = {
-    'xy': (6, ('x', 'y')),
-    'oras': (6, ('or', 'as')),
-    'usum': (7, ('us', 'um')),
-    'swsh': (8, ('sword', 'shield')),
-    'za': (9, ('za',)),
-}
-shape_versions = {}
-for group, ids in stat_history['specialVersionGroups'].items():
-    for id_ in ids:
-        shape_versions[id_] = shape_groups[group]
+shape_versions = special_version_overrides(stat_history)
 
 
 def stats_for_generation(id_, base, generation):
@@ -97,6 +50,11 @@ for form in special_forms:
         form['versions'] = versions
 
 moves_gt80 = json.load(open(os.path.join(ROOT, 'data', 'moves_gt80.json'), encoding='utf-8'))
+battle_moves = json.loads((Path(ROOT) / 'data' / 'battle_moves.json').read_text(encoding='utf-8'))
+learnsets = json.loads((Path(ROOT) / 'data' / 'learnsets.json').read_text(encoding='utf-8'))
+active_move_ids = {move['id'] for move in battle_moves}
+# Retain the card IDs already present in older saves, while drawing from the new catalog.
+moves = battle_moves + [{**move, 'legacy': True} for move in moves_gt80 if move['id'] not in active_move_ids]
 held_items = json.load(open(os.path.join(ROOT, 'data', 'held_items.json'), encoding='utf-8'))
 item_rules = json.loads((Path(ROOT) / 'data' / 'item_rules.json').read_text(encoding='utf-8'))
 assert item_rules.keys() <= {item['key'] for item in held_items}, 'unknown item in local table'
@@ -144,11 +102,16 @@ data_js = 'window.__POKE_PATCH__=' + json.dumps(
          {'id': 'lgp', 'name': "Let's Go! 皮卡丘", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#f2c53d'},
          {'id': 'lge', 'name': "Let's Go! 伊布", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#b57850'},
      ],
-     'special': special_forms, 'moves': moves_gt80, 'items': held_items, 'itemCopy': item_copy},
+     'special': special_forms, 'moves': moves, 'items': held_items, 'itemCopy': item_copy, 'learnsets': learnsets},
     ensure_ascii=False, separators=(',', ':')
 ) + ';\n'
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()
+learnset_rules = (Path(ROOT) / 'battle_learnsets.js').read_text(encoding='utf-8')
+logic = logic.replace('/*__BATTLE_LEARNSETS__*/', learnset_rules, 1)
 battle = open(os.path.join(ROOT, 'battle_ui.js'), encoding='utf-8').read()
+battle_engine = (Path(ROOT) / 'battle_engine.js').read_text(encoding='utf-8')
+battle_engine = battle_engine.replace('/*__BATTLE_MOVES__*/', (Path(ROOT) / 'battle_moves.js').read_text(encoding='utf-8'), 1)
+roster_adapter = (Path(ROOT) / 'battle_rosters.js').read_text(encoding='utf-8')
 pack_config = (Path(ROOT) / 'pack_config.js').read_text(encoding='utf-8')
 relay_source = (Path(REPO) / 'server' / 'server.js').read_text(encoding='utf-8')
 nickname_policy = relay_source.split('/* BEGIN SHARED NICKNAME POLICY */', 1)[1].split('/* END SHARED NICKNAME POLICY */', 1)[0]
@@ -233,12 +196,13 @@ lan_lines = [ln for ln in html.split('\n') if ln.startswith('const LANGS=[')]
 assert len(lan_lines) == 1, 'LANGS anchor not unique'
 html = html.replace(lan_lines[0], "const LANGS=[['en','English'],['zh','简体中文'],['zh-Hant','繁體中文']];", 1)
 print('dropped langs:', ', '.join(dropped))
-# 等级存档多存两个字段：累计经验 expTotal、已发宝箱计数 chestsGiven（等级压缩要用）
+# 保留累计经验、等级迁移补偿和已发宝箱计数。
 lvl_old = "{lv:raw.level.lv,charge:raw.level.charge,tints:"
 assert html.count(lvl_old) == 1, 'level save anchor not unique'
 html = html.replace(lvl_old,
     "{lv:raw.level.lv,charge:raw.level.charge,"
     "expTotal:Number.isFinite(raw.level.expTotal)&&raw.level.expTotal>=0?raw.level.expTotal:undefined,"
+    "levelExpCredit:Number.isFinite(raw.level.levelExpCredit)&&raw.level.levelExpCredit>=0?raw.level.levelExpCredit:undefined,"
     "chestsGiven:Number.isFinite(raw.level.chestsGiven)&&raw.level.chestsGiven>=0?raw.level.chestsGiven:undefined,tints:", 1)
 # 免费货架（究极卡包）改经验制：给 goldTaken 留一个可替换的钩子，进度文案交给补丁层渲染
 gold_taken_old = 'const goldTaken=m=>save.level.lv<goldNeed(m);'
@@ -344,7 +308,24 @@ html = html.replace(anchor, data_js + logic + '\n' + anchor)
 build_marker = '__POKECARD_BUILD_ID__'
 boot = (Path(ROOT) / 'load_game.js').read_text(encoding='utf-8')
 builder = Path(__file__).read_text(encoding='utf-8')
-build_id = hashlib.sha256((html + boot + cdn_url + builder).encode('utf-8')).hexdigest()[:16]
+build_id = hashlib.sha256((html + boot + cdn_url + builder + battle_engine + roster_adapter + relay_source).encode('utf-8')).hexdigest()[:16]
+runtime_prelude = '\n'.join([
+    "'use strict';",
+    'const LV_MAX = 1000;',
+    re.search(r'  const WIN_PTS = .*?MAX_ROUND = \d+;', battle).group(),
+    data_js.replace('window.__POKE_PATCH__=', 'const DATA = ', 1),
+    'const LEARNSETS = DATA.learnsets;',
+    learnset_rules,
+    'const randomFor = ' + html.split('const randomFor = ', 1)[1].split('\n};', 1)[0] + '\n};',
+    '  const STAT_CN =' + logic.split('  const STAT_CN =', 1)[1].split('  /* 每个版本', 1)[0],
+    '  const PROTECTION_LEVEL_CUTOFF' + battle.split('  const PROTECTION_LEVEL_CUTOFF', 1)[1].split('  const REDUCE', 1)[0],
+    '  const CHART =' + battle.split('  const CHART =', 1)[1].split('  const emptyLineup', 1)[0],
+    '  const HP_EARLY_LEVEL' + battle.split('  const HP_EARLY_LEVEL', 1)[1].split('  const nameplate', 1)[0],
+    battle_engine,
+    roster_adapter,
+    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, BOT_TEAM_LIMIT, MAX_ROUND}};",
+])
+(Path(REPO) / 'server' / 'battle-runtime.cjs').write_text(runtime_prelude + '\n', encoding='utf-8', newline='\n')
 assert html.count(build_marker) == 1, 'service worker build marker not unique'
 html = html.replace(build_marker, build_id)
 script_tag = '\n<script>\n'

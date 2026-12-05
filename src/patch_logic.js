@@ -16,6 +16,8 @@
   const SPECIAL = P.special || [];
   const MOVES = P.moves || [];
   const ITEMS = P.items || [];
+  const LEARNSETS = P.learnsets;
+  /*__BATTLE_LEARNSETS__*/
   const TYPE_CN = {normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
   const REGION = {kanto:'关都',"original-johto":'城都',hoenn:'丰缘',"original-sinnoh":'神奥',"extended-sinnoh":'神奥',"updated-johto":'城都',"original-unova":'合众',"updated-unova":'合众',kalos:'卡洛斯',"updated-hoenn":'丰缘',"original-alola":'阿罗拉',"updated-alola":'阿罗拉',galar:'伽勒尔',hisui:'洗翠',paldea:'帕底亚'};
 
@@ -32,6 +34,16 @@
   const DIAMOND_UR_SCALE = 0.01;
   const SPECIAL_BY_ID = new Map(SPECIAL.map(sp => [sp.id, sp]));
   const MOVE_BY_CARD_ID = new Map(MOVES.map(mv => [mv.cardId, mv]));
+  const BASE_MOVE_KEYS = MOVES.filter(move => move.base).map(move => `${move.cardId}:0`);
+  const equipmentCount = key => save.equipmentCounts?.[key] || (save.keys.includes(key) ? 1 : 0);
+  function equipmentGem(tier, base = false){
+    const grade = base ? 'BASE' : tier && RARITIES[tier]?.key;
+    return grade ? `<span class="equipment-gem ${grade}" aria-label="稀有度 ${grade}"><i aria-hidden="true"></i>${grade}</span>` : '';
+  }
+  const baseGrade = cardGrade;
+  cardGrade = function(person, key = ''){
+    return person.__move || person.__item ? equipmentGem(person.tier,person.__move?.base) : baseGrade(person, key);
+  };
   const englishItemWords = I18N.en.words;
   const titleCase = word => word.charAt(0).toUpperCase() + word.slice(1);
   for (const key of specialShelfPacks){
@@ -66,7 +78,7 @@
     englishItemWords[trigger] = triggerEn;
     englishItemWords[text] = textEn;
     englishItemWords[item.name] = item.key === 'kings-rock' ? "King's Rock" : item.key.split('-').map(titleCase).join(' ');
-    return {...item, description: text, triggerLabel: trigger};
+    return {...item, tier: Math.max(1, item.tier), description: text, triggerLabel: trigger};
   }
   const ITEM_BY_CARD_ID = new Map(ITEMS.map(item => [item.cardId, describeItem(item)]));
   const specialTier = sp => sp.formType === 'variant' ? tierOf(sp.bst) : DIAMOND_TIER;
@@ -340,7 +352,7 @@
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: mv.power, tier: mv.tier,
       art: 'modern', profile: 'pokemon', historical: null,
-      __move: { ...mv, key: mv.cardId + ':0', moveKey: mv.key }
+      __move: { ...mv, key: mv.cardId + ':0', moveKey: mv.key, iconPath: `art/types/${mv.type}.webp` }
     };
   }
   function itemCard(cardId){
@@ -427,7 +439,6 @@
     canvas.style.imageRendering = 'auto';
     ctx.clearRect(0, 0, w, h);
     const col = TYPE_COLOR[mv.type] || '#6890f0';
-    const isSpec = mv.damageClass === 'special';
     // 能量底纹
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#0d0c18');
@@ -439,54 +450,16 @@
     glow.addColorStop(.5, hexA(col, .18));
     glow.addColorStop(1, 'rgba(8,8,14,0)');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
-    // 物理尖芒 / 特殊能量波纹
-    ctx.save();
-    ctx.translate(w * .5, h * .48);
-    if (isSpec){
-      for (let i = 1; i <= 3; i++){
-        ctx.beginPath();
-        ctx.ellipse(0, 0, h * (.18 + i * .12), h * (.11 + i * .07), -.18, 0, Math.PI * 2);
-        ctx.strokeStyle = hexA(col, .48 - i * .11);
-        ctx.lineWidth = Math.max(1.5, h * .014);
-        ctx.stroke();
-      }
-    } else {
-      ctx.beginPath();
-      const spikes = 10;
-      for (let i = 0; i < spikes * 2; i++){
-        const a = (Math.PI * i) / spikes;
-        const r = i % 2 === 0 ? h * .42 : h * .22;
-        const x = Math.cos(a) * r, y = Math.sin(a) * r * .72;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = hexA(col, .24); ctx.fill();
-      ctx.strokeStyle = hexA(col, .58); ctx.lineWidth = Math.max(1.5, h * .012); ctx.stroke();
-    }
-    ctx.restore();
-    // 顶部属性与分类胶囊
-    const badgeText = `${TYPE_CN[mv.type] || mv.type} · ${isSpec ? '特殊' : '物理'}`;
-    ctx.textAlign = 'center';
-    ctx.font = `800 ${Math.round(h * .085)}px system-ui,"PingFang SC",sans-serif`;
-    const bw = ctx.measureText(badgeText).width + h * .18, bh = h * .16;
-    roundRect(ctx, (w - bw) / 2, h * .10, bw, bh, bh / 2);
-    ctx.fillStyle = hexA(col, .32); ctx.fill();
-    ctx.strokeStyle = hexA(col, .85); ctx.lineWidth = Math.max(1, h * .008); ctx.stroke();
-    ctx.fillStyle = '#fff';
-    ctx.fillText(badgeText, w * .5, h * .10 + bh * .70);
-    // 居中大号威力 + 技能名
-    ctx.fillStyle = 'rgba(0,0,0,.45)';
-    ctx.font = `900 ${Math.round(h * .29)}px system-ui,sans-serif`;
-    ctx.fillText(String(mv.power), w * .5, h * .61 + 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(mv.power), w * .5, h * .61);
-    ctx.fillStyle = 'rgba(255,255,255,.78)';
-    ctx.font = `750 ${Math.round(h * .075)}px system-ui,"PingFang SC",sans-serif`;
-    ctx.fillText('招式威力', w * .5, h * .73);
-    ctx.fillStyle = '#ffe9a6';
-    ctx.font = `800 ${Math.round(h * .105)}px system-ui,"PingFang SC",sans-serif`;
-    ctx.fillText(mv.name, w * .5, h * .89);
-    ctx.textAlign = 'left';
+    loadImage(mv.iconPath, img => {
+      if (!img) return;
+      const size = Math.min(w, h) * .68;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.shadowColor = '#0008';
+      ctx.shadowBlur = h * .045;
+      ctx.drawImage(img, (w - size) / 2, (h - size) / 2, size, size);
+      ctx.restore();
+    });
   }
   function drawItemPortrait(canvas, it){
     const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
@@ -528,6 +501,9 @@
   const ITEMS_BY_TIER = {};
   for (const it of ITEMS) if (it.obtainable) (ITEMS_BY_TIER[it.tier] || (ITEMS_BY_TIER[it.tier] = [])).push(it.cardId);
   const candyOdds = normalizePackWeights(PACK_CONF.candy.weights.map((weight, grade) => ITEMS_BY_TIER[grade]?.length ? weight : 0));
+  const MOVES_BY_TIER = PACK_GRADES.map((_, tier) => MOVES.filter(move => !move.base && !move.legacy && move.tier === tier).map(move => move.cardId));
+  const skillOdds = normalizePackWeights([0, 1000, 500, 300, 180, 20]);
+  const skillShare = .55;
   const pokemonPackOdds = new Map([...pokemonPackPools].map(([conf, pools]) => {
     const odds = PACK_GRADES.slice(0, DIAMOND_TIER).map(() => 0);
     for (const pool of pools) pool.odds.forEach((chance, grade) => {
@@ -585,7 +561,7 @@
     PACK_KINDS[key].weights = odds;
   }
   function packOdds(conf){
-    return conf.kind === 'candy' ? [...candyOdds, 0] : pokemonPackOdds.get(conf);
+    return conf.kind === 'candy' ? skillOdds.map((chance, grade) => chance * skillShare + (candyOdds[grade] || 0) * (1 - skillShare)) : pokemonPackOdds.get(conf);
   }
   function drawShelfCard(conf, drawn){
     const slot = conf.slots[drawn.length];
@@ -635,8 +611,10 @@
     const k = String(key).split(':')[0], conf = PACK_CONF[k] || PACK_CONF.base;
     if (conf.slots) return {person: drawShelfCard(conf, drawn), queue: []};
     if (conf.kind === 'candy'){
-      const tier = rollPackGrade(candyOdds);
-      return {person: itemCard(pick(ITEMS_BY_TIER[tier])), queue: []};
+      const person = Math.random() < skillShare
+        ? moveCard(pick(MOVES_BY_TIER[rollPackGrade(skillOdds)]))
+        : itemCard(pick(ITEMS_BY_TIER[rollPackGrade(candyOdds)]));
+      return {person, queue: []};
     }
     if (Math.random() < packOdds(conf)[DIAMOND_TIER]){
       return {person: monCard(pickDia(DIAMOND_BY_TYPE[conf.type]), 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
@@ -866,6 +844,8 @@
     const card = byId('personCard');
     if (!p || !card) return;
     if (p.__mon) return decorateMon(p.__mon);
+    const grade = card.querySelector('.name-grade');
+    if (grade) grade.outerHTML = equipmentGem(p.tier,p.__move?.base);
     if (p.__move) return decorateMove(p.__move);
     if (p.__item) return decorateItem(p.__item);
   }
@@ -933,12 +913,14 @@
     const serial = card.querySelector('.serial');
     if (serial) serial.textContent = `NO. ${String(mv.cardId).padStart(5, '0')} · 技能卡`;
     const origin = card.querySelector('.origin');
-    if (origin) origin.innerHTML = `技能卡 · ${mv.damageClass === 'special' ? '特殊招式' : '物理招式'}<br>第${mv.gen}世代 · 可装配至出战宝可梦技能槽`;
+    const category = {physical:'物理', special:'特殊', status:'变化'}[mv.damageClass];
+    if (origin) origin.innerHTML = `技能卡 · ${category}招式<br>第${mv.gen}世代 · ${mv.base ? 'BASE · 自动解锁' : '可装配至出战宝可梦技能槽'}`;
+    const cooldown = mv.recover ? '强制休息 1 回合' : `${mv.cooldown ?? Math.floor(mv.power / 60)} 回合`;
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>威力</dt><dd><strong>${mv.power}</strong></dd></div>
-      <div><dt>PP</dt><dd>${mv.pp}</dd></div>
-      <div><dt>先制</dt><dd>${mv.priority > 0 ? '+' + mv.priority : mv.priority}</dd></div>`;
+      <div><dt>冷却</dt><dd>${cooldown}</dd></div>
+      <div><dt>命中</dt><dd>${mv.accuracy ?? 100}%</dd></div>`;
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';
     const wish = card.querySelector('.wish');
@@ -946,7 +928,7 @@
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '招式属性';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
-    if (row) row.outerHTML = `<div class="tag-row"><span class="tp-chip" style="--tc:${TYPE_COLOR[mv.type] || '#999'}">${TYPE_CN[mv.type] || mv.type}</span><span class="tp-chip" style="--tc:${mv.damageClass === 'special' ? '#8fb6ff' : '#f4a261'}">${mv.damageClass === 'special' ? '特殊攻击' : '物理攻击'}</span></div>`;
+    if (row) row.outerHTML = `<div class="tag-row"><span class="tp-chip" style="--tc:${TYPE_COLOR[mv.type] || '#999'}">${TYPE_CN[mv.type] || mv.type}</span><span class="tp-chip" style="--tc:#8fb6ff">${category}</span></div>`;
     const score = card.querySelector('.card-score');
     if (score) score.textContent = mv.power;
     const radar = card.querySelector('.attributes');
@@ -954,8 +936,7 @@
       radar.style.display = 'none';
       let box = card.querySelector('.pk-special-box');
       if (!box){ box = document.createElement('div'); box.className = 'pk-special-box'; radar.insertAdjacentElement('afterend', box); }
-      const recoilTxt = mv.recoil > 0 ? `造成伤害后承受 ${mv.recoil}% 反作用力伤害` : '无反伤副作用，可稳定高频释放';
-      box.innerHTML = `<div class="pk-sb-title">招式战斗说明</div><p>装备后出手固定按 <b>${TYPE_CN[mv.type] || mv.type}属性 · ${mv.damageClass === 'special' ? '特攻/特防' : '攻击/防御'}</b> 结算；本系宝可梦使用获得 <b>×1.15</b> 伤害加成。</p><p class="pk-sb-sub">${recoilTxt}</p>`;
+      box.innerHTML = `<div class="pk-sb-title">招式战斗说明</div><p>${mv.description || '按该招式威力和属性结算伤害。'}</p>`;
     }
     const strip = card.querySelector('.poke-nature');
     if (strip) strip.remove();
@@ -1026,8 +1007,13 @@
     isMonKey, isSpecialKey, isMoveKey, isItemKey,
     moveInfo: key => { const p = moveCard(Number(String(key).split(':')[0])); return p && p.__move; },
     itemInfo: key => { const p = itemCard(Number(String(key).split(':')[0])); return p && p.__item; },
-    ownedMoves: () => save.keys.filter(isMoveKey),
+    ownedMoves: () => [...new Set([...BASE_MOVE_KEYS, ...save.keys.filter(isMoveKey)])],
     ownedItems: () => save.keys.filter(isItemKey),
+    canLearn, firstMatchingSkill, equipmentCount, equipmentGem,
+    awardItem(key){
+      const item = ITEMS.find(entry => entry.key === key);
+      if (item) collectCard(itemCard(item.cardId), []);
+    },
     SPECIAL_BY_ID, MOVE_BY_CARD_ID, ITEM_BY_CARD_ID, DIAMOND_TIER
   };
 
@@ -1334,12 +1320,18 @@
           if (ser) ser.textContent = `NO. ${String(p.__mon.baseId ?? p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
         } else if (p.__move){
           small.textContent = `${TYPE_CN[p.__move.type] || p.__move.type} · 威力 ${p.__move.power}`;
-          cell.title = `${p.__move.name} · ${p.__move.damageClass === 'special' ? '特殊' : '物理'}招式`;
+          cell.title = `${p.__move.name} · ${p.__move.description || ''}`;
           if (ser) ser.textContent = `NO. ${String(p.__move.cardId).padStart(5, '0')} · 技能`;
         } else if (p.__item){
-          small.textContent = `${p.__item.category || '通用'} · 稀有度 ${p.__item.tier}`;
+          small.textContent = p.__item.category || '通用';
           cell.title = `${p.__item.name} · ${p.__item.description || ''}`;
           if (ser) ser.textContent = `NO. ${String(p.__item.cardId).padStart(5, '0')} · 道具`;
+        }
+        const quantity = equipmentCount(key);
+        if ((p.__move || p.__item) && quantity > 1){
+          cell.parentElement.classList.add('is-stacked');
+          if (quantity > 2) cell.parentElement.classList.add('is-deep');
+          cell.querySelector('.thumb').insertAdjacentHTML('beforeend', `<span class="binder-nature-count" aria-label="持有 ${quantity} 张">x${quantity}</span>`);
         }
       });
     } catch (err){}
@@ -1423,7 +1415,7 @@
     // 池子标记（小尺寸缩略图不画，避免糊成一团）
     if (canvas.width < 260){ ctx.textAlign = 'left'; return; }
     const pool = conf.kind === 'candy'
-      ? ['道具']
+      ? ['技能', '道具']
       : packOdds(conf).flatMap((chance, i) => chance > 0 ? [PACK_GRADES[i]] : []);
     const label = pool.join(' · ');
     let fs = label.length > 11 ? 5.6 : label.length > 8 ? 6.2 : 6.8;
@@ -1648,6 +1640,17 @@
     #binderView .tier-filter{flex-wrap:wrap;gap:6px;margin:0}
     #binderView .tier-filter .rarity{min-height:30px;padding:4px 9px}
     .po-dex-query-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px}
+    .equipment-gem{display:inline-flex;align-items:center;gap:4px;flex:none;font:900 10px/1 var(--sans);color:var(--gem-ink,#241b31)}
+    .card .equipment-gem{align-self:center;font-size:12px}
+    .binder-card .equipment-gem{color:#fff;text-shadow:0 1px 2px #000}
+    .equipment-gem i{width:13px;height:15px;background:linear-gradient(143deg,#fff 12%,var(--gem-light) 37%,var(--gem) 48%,var(--gem-shadow) 100%);
+      clip-path:polygon(50% 0,92% 25%,92% 67%,50% 100%,8% 67%,8% 25%);filter:drop-shadow(0 1px 1px #0008)}
+    .equipment-gem.R{--gem:#4780cb;--gem-light:#abd4ff;--gem-shadow:#173f91}
+    .equipment-gem.SR{--gem:#8a58d2;--gem-light:#dec1ff;--gem-shadow:#452381}
+    .equipment-gem.SSR{--gem:#d39a24;--gem-light:#fff1ab;--gem-shadow:#99590a}
+    .equipment-gem.UR{--gem:#c34781;--gem-light:#ffc1da;--gem-shadow:#832063}
+    .equipment-gem.DR{--gem:#45bfbf;--gem-light:#d6ffff;--gem-shadow:#156080}
+    .equipment-gem.BASE{--gem:#75627a;--gem-light:#e7dbea;--gem-shadow:#4c3c53}
     .po-dex-search{position:relative;min-width:0}
     .po-dex-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
     .po-dex-filters label{display:grid;gap:3px;min-width:0}
@@ -1706,22 +1709,39 @@
     return _setLang(PK_LANGS.has(code) ? code : 'zh', save);
   };
 
-  /* ---------- 等级：沿用经验曲线，开放至 1000 级 ---------- */
+  /* ---------- 等级：500 级起提高每级经验需求 ---------- */
   const LV_MAX = 1000;
   const EX_BASE_LEVEL = 150;
   const EX_BASE = 10780;
   const EX_POW = 0.6;
+  const LEVEL_EXP_SCALE_START = 500;
+  const LEVEL_EXP_SCALE = 5;
   const LEVEL_STEP_EXP = 10;       // 每 10 点经验 1 个宝箱（与改造前频率一致）
   // 第 L 级从「round 结果正好等于 L」的第一点经验开始（用 L-0.5 对齐，避免四舍五入错位）
-  const expForLv = L => L <= 1 ? 0
+  const baseExpForLv = L => L <= 1 ? 0
     : Math.ceil(EX_BASE * Math.pow((Math.min(LV_MAX, L) - 0.5) / EX_BASE_LEVEL, 1 / EX_POW));
-  const lvForExp = E => Math.max(1, Math.min(LV_MAX, Math.round(EX_BASE_LEVEL * Math.pow(Math.max(0, E) / EX_BASE, EX_POW))));
+  const levelExpScaleBase = baseExpForLv(LEVEL_EXP_SCALE_START);
+  const expForLv = lv => {
+    const base = baseExpForLv(lv);
+    return base + Math.max(0, base - levelExpScaleBase) * (LEVEL_EXP_SCALE - 1);
+  };
+  const lvForExp = exp => {
+    // 原曲线门槛按整数经验向上取整，反算时也要对齐到整数。
+    const base = exp <= levelExpScaleBase ? Math.max(0, exp)
+      : levelExpScaleBase + Math.floor((exp - levelExpScaleBase) / LEVEL_EXP_SCALE);
+    return Math.max(1, Math.min(LV_MAX, Math.round(EX_BASE_LEVEL * Math.pow(base / EX_BASE, EX_POW))));
+  };
 
   function levelState(){
     if (!save.level) save.level = {lv: 1, charge: 0, tints: []};
     const L = save.level;
     if (!Number.isFinite(L.expTotal)) L.expTotal = Math.max(0, ((L.lv || 1) - 1) * 10 + (L.charge || 0));
     if (!Number.isFinite(L.chestsGiven)) L.chestsGiven = Math.floor(L.expTotal / LEVEL_STEP_EXP);
+    // 单独保留旧存档的等级进度，避免迁移经验计入宝箱和免费货架。
+    if (!Number.isFinite(L.levelExpCredit)){
+      const oldProgress = Math.max(0, Math.min(L.expTotal, baseExpForLv(LV_MAX)) - levelExpScaleBase);
+      L.levelExpCredit = oldProgress * (LEVEL_EXP_SCALE - 1);
+    }
     return L;
   }
   function levelProgress(){
@@ -1729,7 +1749,7 @@
     const lv = Math.max(1, Math.min(LV_MAX, L.lv || 1));
     const lo = expForLv(lv), hi = expForLv(Math.min(LV_MAX, lv + 1));
     const need = Math.max(1, hi - lo);
-    const cur = Math.max(0, Math.min(need, L.expTotal - lo));
+    const cur = Math.max(0, Math.min(need, L.expTotal + L.levelExpCredit - lo));
     return {lv, lo, hi, need, cur, ratio: lv >= LV_MAX ? 1 : Math.max(0, Math.min(1, cur / need)), capped: lv >= LV_MAX};
   }
   function shareBar(){
@@ -1755,7 +1775,7 @@
   function syncLevel(tier){
     const L = levelState();
     const before = L.lv || 1;
-    L.lv = lvForExp(L.expTotal);
+    L.lv = lvForExp(L.expTotal + L.levelExpCredit);
     const p = levelProgress();
     L.charge = Math.min(9, Math.round(p.ratio * 10));
     L.tints = Array(L.charge).fill(tier == null ? 0 : tier);
@@ -2537,7 +2557,7 @@
       batch: batchOpen,
       autoFlip(){ return {on: autoFlipOn, due: Math.round(autoFlipDue), queue: revealQueue.length, can: canAdvanceResult(), tier: viewed ? viewed.tier : -1}; },
       setLevel(n){ try { save.level.lv = n; save.level.charge = 0; levelShown.lv = n; storeSave(); renderLevel(); } catch (e){} },
-      drawAndShow(key){ const p = drawFromPack(key || 'master:1').person; this.card(p.id, p.__mon.vi, p.__mon.nat); return p; },
+      drawAndShow(key){ const p = drawFromPack(key || 'master:1').person; renderPerson(p, 'binder'); return p; },
       open(){ try { progress = 1; if (typeof setTear === 'function') setTear(1); finishPack(); } catch (e){ console.error(e); } }
     };
   }
