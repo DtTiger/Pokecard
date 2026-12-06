@@ -1,4 +1,6 @@
 {
+  "megaEvolution": ["开战时", "At battle start", "普通形态携带。开战时采用已持有的对应Mega卡中强化最高的一张，多个形态同级时随机选择。持续整场，每队每场限一次。", "At battle start, use the matching Mega card with the highest enhancement. Ties between forms are random. Lasts the entire battle, once per team per battle."],
+  "zMove": ["首次可行动时", "On the first available action", "有专属Z招式的宝可梦携带后，首次可行动时使用专属Z招式，之后照常使用装备招式。每队每场限施放一次，持续性附加效果为3回合。", "A holder with a signature Z-Move uses it on its first available action, then resumes using its equipped move. Once per team per battle. Temporary effects last three rounds."],
   "healMaxHpFraction": ["每回合结束", "End of each round", "每回合结束时，回复队伍最大生命值的{percent}%。", "At the end of each round, restore {percent}% of the team's maximum HP."],
   "lifeOrb": ["计算攻防及造成伤害时", "When calculating attacking stats and dealing damage", "攻击和特攻各提高{bonus}%。每次造成直接伤害后，己方血池损失其最大值的5%。", "Raises Attack and Special Attack by {bonus}%. After dealing direct damage, the holder’s team loses 5% of its maximum HP."],
   "firstAttack": ["仅首回合", "First round only", "仅首回合攻击提高{bonus}%。", "Raises Attack by {bonus}% in the first round only."],
@@ -6,7 +8,7 @@
   "firstSpeed": ["仅首回合", "First round only", "仅首回合速度提高{bonus}%。", "Raises Speed by {bonus}% in the first round only."],
   "firstDefense": ["仅首回合", "First round only", "仅首回合防御提高{bonus}%。", "Raises Defense by {bonus}% in the first round only."],
   "firstSpecialDefense": ["仅首回合", "First round only", "仅首回合特防提高{bonus}%。", "Raises Special Defense by {bonus}% in the first round only."],
-  "battleEvolution": ["持有对应超极巨化卡时开战触发", "Start of battle with the matching Gigantamax card", "持有对应的超极巨化卡才会在开战时极巨化5回合，携带者生命值变为2倍。优先使用极巨招式，其冷却时才使用装备招式。直接上阵的极巨化卡按1.5倍生命值结算。", "Requires the matching Gigantamax card. Dynamax for five rounds and double this Pokémon's HP. Max Moves take priority, and the equipped move is available during their cooldown. Gigantamax cards in the starting lineup use 1.5× HP."],
+  "battleEvolution": ["持有对应超极巨化卡时开战触发", "Start of battle with the matching Gigantamax card", "开战采用已持有的对应超极巨化卡中强化最高的一张，极巨化5回合，形态卡的生命值按2倍计入血池。优先使用极巨招式，其冷却时使用装备招式。直接上阵的极巨化卡按1.5倍生命值结算。", "Dynamax for five rounds using the matching Gigantamax card with the highest enhancement. That card contributes twice its HP. Max Moves take priority, and the equipped move is available during their cooldown. Gigantamax cards in the starting lineup use 1.5× HP."],
   "superEffectiveDamageMultiplier": ["打出效果绝佳的攻击", "On a super-effective attack", "效果绝佳的攻击造成的伤害提高{bonus}%。", "Raises the damage of super-effective attacks by {bonus}%."],
   "reflectDamage": ["受到直接伤害时", "When taking direct damage", "对攻击方造成实际承伤{percent}%的反击伤害。", "Deals {percent}% of the direct damage taken back to the attacking team."],
   "firstSuperEffectiveGuard": ["首次受到效果绝佳的攻击", "On the first super-effective hit taken", "本场战斗中，首次受到的效果绝佳伤害降低{reduction}%。", "Reduces damage from the first super-effective hit taken in each battle by {reduction}%."],

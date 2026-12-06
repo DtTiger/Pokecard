@@ -18,6 +18,7 @@
   const ITEMS = P.items || [];
   const LEARNSETS = P.learnsets;
   /*__BATTLE_LEARNSETS__*/
+  /*__BATTLE_SPECIAL_LOOKUP__*/
   /*__BATTLE_ABILITY_LOOKUP__*/
   const TYPE_CN = {normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
   const REGION = {kanto:'关都',"original-johto":'城都',hoenn:'丰缘',"original-sinnoh":'神奥',"extended-sinnoh":'神奥',"updated-johto":'城都',"original-unova":'合众',"updated-unova":'合众',kalos:'卡洛斯',"updated-hoenn":'丰缘',"original-alola":'阿罗拉',"updated-alola":'阿罗拉',galar:'伽勒尔',hisui:'洗翠',paldea:'帕底亚'};
@@ -58,6 +59,7 @@
     '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
     '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',
     '全通用': 'All versions', '分类': 'Category', '触发': 'Trigger', '通用': 'General',
+    '形态变化': 'Form Change', '招式强化': 'Move Enhancement',
     '属性强化': 'Type Boost', '属性抗性果': 'Resistance Berry', '道具标签': 'Item Tags',
     '道具': 'Item', '对战携带效果': 'Battle Effect', '战斗中无效果。': 'No effect in battle.',
     '选择道具': 'Choose Item', '道具槽': 'Item Slot', '卸下道具': 'Unequip Item', '点击装备': 'Equip an item',
@@ -84,23 +86,23 @@
     return {...item, tier: Math.max(1, item.tier), description: text, triggerLabel: trigger};
   }
   const ITEM_BY_CARD_ID = new Map(ITEMS.map(item => [item.cardId, describeItem(item)]));
-  const specialTier = sp => sp.formType === 'variant' ? tierOf(sp.bst) : DIAMOND_TIER;
+  const specialTier = sp => DIAMOND_VERS[sp.formType] ? DIAMOND_TIER : tierOf(sp.bst);
+  const DIAMOND_VERS = { mega: ['x', 'y', 'or', 'as'], gmax: ['sword', 'shield'], ultra: ['us', 'um'] };
   const DIAMOND_IDS = SPECIAL.filter(sp => specialTier(sp) === DIAMOND_TIER).map(sp => sp.id);
   const DIAMOND_BY_TYPE = {};
   for (const id of DIAMOND_IDS){
     for (const t of SPECIAL_BY_ID.get(id).types) (DIAMOND_BY_TYPE[t] ||= []).push(id);
   }
   const VER_BY_ID = new Map(CARD_VERS.map((v, i) => [v.id, i]));
-  const DIAMOND_VERS = { mega: ['x', 'y', 'or', 'as'], gmax: ['sword', 'shield'], ultra: ['us', 'um'] };
   function legacySpecialVersion(sp){
-    if (sp.formType === 'variant') return specialVersion(sp);
-    const pool = DIAMOND_VERS[sp.formType] || ['x'];
+    const pool = DIAMOND_VERS[sp.formType];
+    if (!pool) return specialVersion(sp);
     return VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? 0;
   }
   function specialVersion(sp){
     const pool = sp.versions;
     if (pool?.length) return VER_BY_ID.get(pool[hashStr(String(sp.id)) % pool.length]) ?? 0;
-    return sp.formType === 'variant' ? 0 : legacySpecialVersion(sp);
+    return DIAMOND_VERS[sp.formType] ? legacySpecialVersion(sp) : 0;
   }
   function isMonKey(key){ const id = Number(String(key).split(':')[0]); return MON_BY_ID.has(id) || SPECIAL_BY_ID.has(id); }
   function isSpecialKey(key){ const id = Number(String(key).split(':')[0]); return SPECIAL_BY_ID.has(id); }
@@ -327,7 +329,7 @@
       id: sp.id, name: sp.name, female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
       age: code, life: 720, remaining: Math.max(0, 720 - sp.bst), maxAge: 720, bst: sp.bst,
-      nation: '第' + ver.gen + '世代', place: isDiamond ? '钻石限定' : '特殊形态', era: ver.name, role: '',
+      nation: '第' + ver.gen + '世代', place: isDiamond ? '钻石限定' : sp.region ? '地区形态' : '特殊形态', era: ver.name, role: '',
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: sp.bst, tier,
       art: 'modern', profile: 'pokemon', historical: null,
@@ -368,7 +370,7 @@
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: it.tier * 100, tier: it.tier,
       art: 'modern', profile: 'pokemon', historical: null,
-      __item: { ...it, key: it.cardId + ':0', itemKey: it.key, iconPath: 'art/items/' + it.key + '.webp' }
+      __item: { ...it, key: it.cardId + ':0', itemKey: it.key, iconPath: it.iconPath || 'art/items/' + it.key + '.webp' }
     };
   }
 
@@ -883,7 +885,7 @@
     const origin = card.querySelector('.origin');
     if (origin) origin.innerHTML = mon.isDiamond
       ? `✦ 钻石限定 · ${FORM_LABEL_CN[mon.formType] || '特殊形态'}<br>第${mon.gen}世代 · ${mon.ver.name}`
-      : `第${mon.gen}世代 · ${mon.formType ? '特殊形态' : (REGION[mon.ver.dex] || '') + '图鉴'}<br>${mon.ver.name} · ${mon.ver.year} 年`;
+      : `第${mon.gen}世代 · ${mon.formType === 'regional' ? '地区形态' : mon.formType ? '特殊形态' : (REGION[mon.ver.dex] || '') + '图鉴'}<br>${mon.ver.name} · ${mon.ver.year} 年`;
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>种族值</dt><dd><strong>${mon.bst}</strong></dd></div>
@@ -1117,6 +1119,7 @@
     ['mega', 'Mega'],
     ['gmax', '极巨化'],
     ['ultra', '究极'],
+    ['regional', '地区形态'],
     ['variant', '其他特殊形态'],
     ['move', '技能卡'],
     ['item', '道具卡']
@@ -2512,6 +2515,7 @@
   try { upgradeLayoutAndVisuals(); } catch (e){}
   setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 120);
   setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 800);
+  /*__BATTLE_GUIDE__*/
   const UPDATE_TIP_KEY = 'pokecard-update-tip-build';
   let updateTipAcknowledged = false;
   function showUpdateTip(){
@@ -2519,18 +2523,10 @@
     try {
       if (localStorage.getItem(UPDATE_TIP_KEY) === APP_BUILD){ updateTipAcknowledged = true; return; }
     } catch {}
-    const english = LANG === 'en';
-    openDialog(english ? 'What’s new' : '更新说明', `<p>${english
-      ? 'Regular Pokémon + Eviolite + Gigantamax form = Dynamax in battle + Max Moves'
-      : '常规宝可梦+进化奇石+极巨化形态=战斗中极巨化+极巨化技能'}</p>
-      <p>${english ? 'All type-specific packs can contain moves of the matching type.' : '所有属性卡包可开出同属性技能'}</p>
-      <div class="share-actions"><button type="button" class="claim" id="updateTipOkay">${english ? 'Got it' : '知道了'}</button></div>`,
-      null, {requiresAcknowledgement:true});
-    byId('updateTipOkay').addEventListener('click', () => {
+    openEvolutionGuide(() => {
       updateTipAcknowledged = true;
       try { localStorage.setItem(UPDATE_TIP_KEY, APP_BUILD); } catch {}
-      dialog.close();
-    }, {once:true});
+    });
   }
   document.addEventListener('pokecardready',showUpdateTip,{once:true});
   dialog.addEventListener('close',showUpdateTip);

@@ -43,10 +43,16 @@
   },
   "eviolite": {
     "tier": 3,
-    "originalEffect": "持有该宝可梦对应的超极巨化卡时，开战极巨化5回合，携带者生命值变为2倍。极巨招式可用时优先施放。",
+    "originalEffect": "开战采用已持有的对应超极巨化卡中强化最高的一张，极巨化5回合，形态卡生命值按2倍结算。极巨招式可用时优先施放。",
     "effectType": "battleEvolution",
     "effectValue": 1,
     "trigger": "battleStart"
+  },
+  "mega-evolution-stone": {
+    "originalEffect": "普通形态携带，开战时采用已持有的对应Mega卡中强化最高的一张，多个形态同级时随机选择，持续整场。"
+  },
+  "z-stone": {
+    "originalEffect": "携带者首次可行动时使用专属Z招式，每场限一次，之后照常使用装备招式。"
   },
   "expert-belt": {
     "tier": 3,

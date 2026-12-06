@@ -10,7 +10,7 @@ const moveInfo = key => movesById.get(cardId(key));
 const itemInfo = key => itemsById.get(cardId(key));
 const tierFor = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
 
-function battleCard(key, enhancement, selection, itemKey, evolutionKey){
+function battleCard(key, enhancement, selection, itemKey, evolutionKey, megaKeys, levels = {}){
   if (typeof key !== 'string' || !/^\d{1,5}:\d{1,4}$/.test(key)) return null;
   const [id,code] = key.split(':').map(Number);
   const variant = formById.get(id), standard = monById.get(id);
@@ -21,8 +21,7 @@ function battleCard(key, enhancement, selection, itemKey, evolutionKey){
   const base = variant?.stats || genStats?.[0] || standard[3];
   const bst = variant?.bst ?? genStats?.[1] ?? standard[4];
   // Alternate forms use the legacy version index for the deterministic enhancement seed.
-  const ids = variant?.formType === 'mega' ? ['x','y','or','as'] : variant?.formType === 'gmax' ? ['sword','shield'] : ['us','um'];
-  const legacyVersions = variant?.formType === 'variant' ? variant.versions : ids;
+  const legacyVersions = {mega:['x','y','or','as'],gmax:['sword','shield'],ultra:['us','um']}[variant?.formType] ?? variant?.versions;
   const legacyId = legacyVersions?.[hashStr(String(id)) % legacyVersions.length];
   const savedVi = variant ? Math.max(0, [...DATA.vers,...DATA.specialVers].findIndex(ver => ver.id === legacyId)) : vi;
   const stats = enhancedStats(base,nature,enhancement,`${id}:${savedVi * NAT_COUNT + nature.idx}`);
@@ -31,24 +30,36 @@ function battleCard(key, enhancement, selection, itemKey, evolutionKey){
   const learnForm = {id,versionId,types:variant?.types || standard[2]};
   const item = itemInfo(itemKey);
   const skillKey = firstMatchingSkill(selection,key => canLearn(learnForm,moveInfo(key)));
+  const skill = moveInfo(skillKey);
   let evolution = null;
-  const form = formById.get(cardId(evolutionKey));
-  if (item?.effectType === 'battleEvolution' && !variant && form?.baseId === id && form.key.endsWith('-gmax')){
-    evolution = battleCard(evolutionKey,enhancement);
+  const mon = {id,formType:variant?.formType};
+  if (item?.effectType === 'battleEvolution' && isDynamaxCandidate(mon,formById.get(cardId(evolutionKey)))){
+    evolution = battleCard(evolutionKey,levels[evolutionKey] ?? 0);
   }
+  const megaChoices = !variant && (skill?.megaForm || item?.effectType === 'megaEvolution') ? megaKeys ?? [] : [];
+  const megaForms = highestMegaForms(megaChoices.flatMap(key => {
+    const formId = cardId(key);
+    const form = formById.get(formId);
+    if (!isMegaCandidate(mon,form) || skill?.megaForm && formId !== skill.megaForm) return [];
+    const card = battleCard(key,levels[key] ?? 0);
+    return card ? [card] : [];
+  }));
+  if (!variant && skill?.megaForm && !megaForms.length) megaForms.push(battleCard(`${skill.megaForm}:${nature.idx}`,enhancement));
   return {id,key,bst,base,stats,versionId,name:variant?.name || standard[1],types:variant?.types || standard[2],
     ability: variant || version.gen >= standard[5] ? abilityFor(DATA.abilities,id,versionsById.get(versionId)) : null,
-    tier:variant && variant.formType !== 'variant' ? 5 : tierFor(bst),
-    skill:moveInfo(skillKey),skillKey,item,itemKey:item ? itemKey : '',evolution,enhancement,
+    tier:variant && ['mega','gmax','ultra'].includes(variant.formType) ? 5 : tierFor(bst),
+    skill,skillKey,item,itemKey:item ? itemKey : '',evolution,megaForms,enhancement,
     formType:variant?.formType,formKey:variant?.key,baseId:variant?.baseId};
 }
 
 function roster(player, cap = 1800){
   if (!Array.isArray(player.lineup) || player.lineup.length !== 3 || new Set(player.lineup).size !== 3) return null;
   const cards = player.lineup.map((key,i) => battleCard(key,player.enhancements?.[key] || 0,
-    player.skills?.[i],player.items?.[i],player.evolutions?.[i]));
+    player.skills?.[i],player.items?.[i],player.evolutions?.[i],player.megaKeys?.[i],player.enhancements ?? {}));
   if (cards.some(card => !card || (card.item?.effectType === 'battleEvolution' && !card.evolution))
       || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
+  if (cards.some(card => card.item?.effectType === 'megaEvolution' && !card.megaForms.length
+      || card.item?.effectType === 'zMove' && !zMoveFor(card))) return null;
   return cards;
 }
 

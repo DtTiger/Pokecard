@@ -1,0 +1,19 @@
+[
+  {"id":658,"name":"皮卡皮卡必杀击","pokemon":[25,10080,10081,10082,10083,10084,10158,10199],"type":"electric","damageClass":"physical","power":210},
+  {"id":695,"name":"遮天蔽日暗影箭","pokemon":[724],"type":"ghost","damageClass":"physical","power":180},
+  {"id":696,"name":"极恶飞跃粉碎击","pokemon":[727],"type":"dark","damageClass":"physical","power":180},
+  {"id":697,"name":"海神庄严交响乐","pokemon":[730],"type":"water","damageClass":"special","power":195},
+  {"id":698,"name":"巨人卫士・阿罗拉","pokemon":[785,786,787,788],"type":"fairy","damageClass":"special","power":0,"currentHpFraction":0.25,"description":"基础伤害为敌方当前共享生命值的25%，受屏障和等级保护影响。"},
+  {"id":699,"name":"七星夺魂腿","pokemon":[802],"type":"ghost","damageClass":"physical","power":195},
+  {"id":700,"name":"驾雷驭电戏冲浪","pokemon":[10100],"type":"electric","damageClass":"special","power":175,"zEffect":"paralyze","description":"主目标命中后麻痹3回合。"},
+  {"id":701,"name":"认真起来大爆击","pokemon":[143,10206],"type":"normal","damageClass":"physical","power":210},
+  {"id":702,"name":"九彩升华齐聚顶","pokemon":[133,10159,10205],"type":"normal","damageClass":"status","power":0,"target":"self","zEffect":"boost","statBoost":20,"description":"自身的攻击、防御、特攻、特防和速度各提高20%，持续3回合。"},
+  {"id":703,"name":"起源超新星大爆炸","pokemon":[151],"type":"psychic","damageClass":"special","power":185,"zEffect":"terrain","description":"命中后建立精神场地3回合。"},
+  {"id":719,"name":"千万伏特","pokemon":[10094,10095,10096,10097,10098,10099,10148,10160],"type":"electric","damageClass":"special","power":195,"critChance":45,"description":"暴击率额外增加45个百分点，基础暴击率合计50%。"},
+  {"id":723,"name":"焚天灭世炽光爆","pokemon":[10157],"type":"psychic","damageClass":"special","power":200,"strongerDamageClass":true,"ignoreAbility":true,"description":"攻击高于特攻时改为物理招式，并无视可被忽略的目标特性。"},
+  {"id":724,"name":"日光回旋下苍穹","pokemon":[791,10155],"type":"steel","damageClass":"physical","power":200,"ignoreAbility":true,"description":"无视可被忽略的目标特性。"},
+  {"id":725,"name":"月华飞溅落灵霄","pokemon":[792,10156],"type":"ghost","damageClass":"special","power":200,"ignoreAbility":true,"description":"无视可被忽略的目标特性。"},
+  {"id":726,"name":"亲密无间大乱揍","pokemon":[778,10144,10145],"type":"fairy","damageClass":"physical","power":190},
+  {"id":727,"name":"狼啸石牙飓风暴","pokemon":[745,10126,10152],"type":"rock","damageClass":"physical","power":190,"zEffect":"clearTerrain","description":"命中后清除现有场地。"},
+  {"id":728,"name":"炽魂热舞烈音爆","pokemon":[784,10146],"type":"dragon","damageClass":"special","power":185,"target":"all","extraTargets":2,"extraPower":0.5,"zEffect":"boost","statBoost":10,"description":"命中主目标及其余敌方，追加目标按50%威力结算。至少命中一只时，自身五项能力各提高10%，持续3回合。"}
+]

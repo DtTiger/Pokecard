@@ -1,6 +1,7 @@
 // Shared by the equipment picker and the trusted roster validator.
 function canLearn(card, move){
-  return !!(card && move && (move.customTerrain ? card.types?.includes(move.type) : LEARNSETS.byPokemon[card.id]?.includes(move.id)));
+  return !!(card && move && (move.pokemon ? move.pokemon.includes(card.id)
+    : move.customTerrain ? card.types?.includes(move.type) : LEARNSETS.byPokemon[card.id]?.includes(move.id)));
 }
 
 function firstMatchingSkill(selection, allowed){

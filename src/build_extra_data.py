@@ -82,6 +82,22 @@ TOTEM_SUFFIX = {
     "mimikyu-totem-disguised": "（化形布）",
     "mimikyu-totem-busted": "（现形布）",
 }
+REGIONAL_EDITIONS = {
+    'alola': ('阿罗拉', ('sun', 'moon', 'us', 'um'), 7),
+    'galar': ('伽勒尔', ('sword', 'shield'), 8),
+    'hisui': ('洗翠', ('pla',), 8),
+    'paldea': ('帕底亚', ('scarlet', 'violet'), 9),
+}
+TAUROS_BREEDS = {'combat': '斗战种', 'blaze': '火炽种', 'aqua': '水澜种'}
+
+
+def regional_form(key):
+    if key == 'darmanitan-galar-standard':
+        return 'galar'
+    if key.startswith('tauros-paldea-'):
+        return 'paldea'
+    region = key.rsplit('-', 1)[-1]
+    return region if region in REGIONAL_EDITIONS and key not in TOTEM_KEYS else None
 
 
 def read_json(path):
@@ -134,6 +150,8 @@ def form_type(key):
         return "ultra"
     if key in VARIANT_NAMES or key in TOTEM_KEYS:
         return "variant"
+    if regional_form(key):
+        return "regional"
     return ""
 
 
@@ -169,6 +187,10 @@ def fetch_form_detail(entry):
 
 
 def form_name(key, base_name, kind):
+    if kind == 'regional':
+        region = regional_form(key)
+        breed = TAUROS_BREEDS.get(key.split('-')[-2]) if key.startswith('tauros-paldea-') else None
+        return f'{base_name}（{REGIONAL_EDITIONS[region][0]}{"·" + breed if breed else ""}）'
     if kind == "variant":
         if key in VARIANT_NAMES:
             return VARIANT_NAMES[key][0]
@@ -192,7 +214,8 @@ def build_special_forms(pokedex, workers, refresh):
     cached_index = cache.get("index", {})
     required = VARIANT_NAMES.keys() | set(TOTEM_KEYS)
     cached_names = {entry["name"] for entry in cached_index.values()}
-    index = fetch_form_index() if refresh or not required <= cached_names else cached_index
+    has_regional_forms = all(any(regional_form(key) == region for key in cached_names) for region in REGIONAL_EDITIONS)
+    index = fetch_form_index() if refresh or not required <= cached_names or not has_regional_forms else cached_index
     previous = cache.get("details", {})
     details = {
         id_: previous[id_]
@@ -227,6 +250,10 @@ def build_special_forms(pokedex, workers, refresh):
         })
         if kind == "variant":
             forms[-1]["versions"] = VARIANT_NAMES[key][1] if key in VARIANT_NAMES else ("us", "um")
+        if kind == 'regional':
+            region = regional_form(key)
+            _, versions, generation = REGIONAL_EDITIONS[region]
+            forms[-1].update(region=region, versions=versions, gen=generation)
     for id_ in ULTRA_BEAST_IDS:
         base = pokedex[str(id_)]
         forms.append({

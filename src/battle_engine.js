@@ -9,8 +9,9 @@
     };
   }
   const fractionOf = (hp, fraction) => Math.max(1, Math.floor(hp * fraction));
+  const battleMechanicItem = item => ['battleEvolution','megaEvolution','zMove'].includes(item?.effectType);
   const effectOf = unit => unit.itemPaused || unit.exhausted
-    || abilityId(unit,unit.world?.round ?? 1) === 103 && unit.item?.effectType !== 'battleEvolution'
+    || abilityId(unit,unit.world?.round ?? 1) === 103 && !battleMechanicItem(unit.item)
     ? undefined : unit.item?.effectType;
   const itemValue = (item, fallback) => {
     const value = Number(item?.effectValue);
@@ -32,6 +33,7 @@
 
   /*__BATTLE_MOVES__*/
   /*__BATTLE_DYNAMAX__*/
+  /*__BATTLE_Z_MOVES__*/
   /*__BATTLE_FIELD__*/
   /*__BATTLE_ABILITIES__*/
   function combatTeam(mons, level, side){
@@ -52,22 +54,40 @@
       return unit;
     });
     const screen = units.find(unit => ['lightClay', 'screenDuration'].includes(effectOf(unit)));
+    for (const unit of units){
+      const move = effectOf(unit) === 'zMove' && zMoveFor(unit.c);
+      if (!move) continue;
+      unit.zMove = {target:'foe',tier:5,zMove:true,...move};
+      break;
+    }
     return {max, hp:max, scale, units, screen, effects:[]};
   }
 
-  function formChanges(round, units, teams){
+  function formChanges(round, units, teams, random){
     const events = [];
     for (const unit of units){
       const team = teams[unit.side], base = unit.baseCard;
-      const form = base.evolution;
-      const starting = round === 1 && effectOf(unit) === 'battleEvolution' && !base.formType
-        && form?.formType === 'gmax' && form.baseId === base.id && form.formKey?.endsWith('-gmax');
-      if (!starting && unit.dynamaxUntil !== round - 1) continue;
+      const dynamax = round === 1 && !team.dynamaxUsed && effectOf(unit) === 'battleEvolution' && !base.formType
+        && base.evolution?.formType === 'gmax' && base.evolution.baseId === base.id && base.evolution.formKey?.endsWith('-gmax');
+      const megaForms = base.megaForms;
+      const mega = round === 1 && !team.megaUsed && megaForms?.length
+        && (effectOf(unit) === 'megaEvolution' || unit.skill?.megaForm);
+      if (!dynamax && !mega && unit.dynamaxUntil !== round - 1) continue;
       const previousMax = team.max;
-      if (starting){
+      let form;
+      if (dynamax){
+        form = base.evolution;
+        team.dynamaxUsed = true;
         unit.dynamaxUntil = round + DYNAMAX_TURNS - 1;
-        unit.c = {...base,name:form.name,formKey:form.formKey,types:form.types};
-        unit.hpStat = base.stats[0] * 2 * team.scale;
+        unit.c = {...base,name:form.name,formKey:form.formKey,types:form.types,stats:form.stats,base:form.base};
+        unit.hpStat = form.stats[0] * 2 * team.scale;
+      } else if (mega){
+        form = megaForms[megaForms.length === 1 ? 0 : Math.floor(random() * megaForms.length)];
+        team.megaUsed = true;
+        unit.megaForm = form;
+        unit.c = {...base,id:form.id,baseId:base.id,name:form.name,formKey:form.formKey,
+          formType:form.formType,types:form.types,stats:form.stats,base:form.base,ability:form.ability};
+        unit.hpStat = battleHpStat(unit.c) * team.scale;
       } else {
         unit.dynamaxUntil = undefined;
         unit.abilityState.justReverted = round;
@@ -75,12 +95,13 @@
         unit.hpStat = battleHpStat(base) * team.scale;
       }
       team.max = Math.max(1,Math.round(team.units.reduce((sum,member)=>sum + member.hpStat,0)));
-      team.hp = starting ? team.hp + team.max - previousMax
+      team.hp = form ? Math.max(1,team.hp + team.max - previousMax)
         : Math.max(1,Math.round(team.hp * team.max / previousMax));
       const name = unit.c.name;
       events.push({round,side:unit.side,i:unit.i,itemTriggers:[],...health(teams),
         maxHp:{me:teams.me.max,foe:teams.foe.max},
-        form:{active:starting,name,key:starting ? form.key : '',remaining:starting ? DYNAMAX_TURNS : 0}});
+        form:{active:!!form,name,key:form?.key || '',enhancement:form?.enhancement,type:mega ? 'mega' : 'gmax',
+          remaining:dynamax ? DYNAMAX_TURNS : 0}});
     }
     return events;
   }
@@ -261,7 +282,7 @@
       return result();
     }
     itemTriggers.push(...source.statTriggers[attackIndex], ...d.statTriggers[defenseIndex]);
-    const powerFactor = 0.5 + context.power / 160;
+    const powerFactor = 0.5 + context.power / 100;
     const isFirstHit = !a.attackBonusApplied;
     let damage = ev.atk * mult * powerFactor * (stab ? 1.15 : 1)
       * skillAttackFactor(a,{type:atkType,firstTarget:isFirstHit},round)
@@ -284,7 +305,7 @@
     const itemCrit = attackEffect === 'criticalStage' ? [1 / 24, 1 / 8, 1 / 2, 1][stage] : 0;
     const skillCrit = activeEffects(a,round).reduce((sum,effect) => sum + (effect.critBonus || 0),0) / 100;
     const moveCrit = !move?.critMainOnly || context.main ? (move?.critChance || 0) / 100 : 0;
-    const critTotal = .05 + itemCrit + moveCrit + skillCrit + ability.crit;
+    const critTotal = move?.currentHpFraction ? 0 : .05 + itemCrit + moveCrit + skillCrit + ability.crit;
     const critChance = Math.min(1,critTotal);
     const critReduction = defendEffect === 'incomingCritReduction' && !move?.bypassCritGuard
       ? itemValue(d.item,.1) : 0;
@@ -299,6 +320,7 @@
       if (abilityId(a,round) === 97) damage *= 1.10;
     }
 
+    if (move?.currentHpFraction) damage = defender.hp * move.currentHpFraction;
     ev.theoreticalDamage = damage;
     let itemDefense = 1;
     let itemGuard = itemTriggers.some(t => t.side === d.side && t.kind === 'guard');
@@ -323,7 +345,7 @@
     }
 
     ev.itemReduction = 1 - itemDefense;
-    const defenseFactor = defenseMultiplier(ev.def);
+    const defenseFactor = move?.currentHpFraction ? 1 : defenseMultiplier(ev.def);
     ev.defReduction = 1 - defenseFactor;
     const afterItem = damage * itemDefense;
     const afterDefense = afterItem * defenseFactor;
@@ -484,7 +506,7 @@
     for (let round = 1; round <= MAX_ROUND && alive(); round++){
       teams.round = round;
       for (const team of [teams.me,teams.foe]) team.effects = team.effects.filter(effect => effect.end >= round);
-      const forms = formChanges(round,units,teams);
+      const forms = formChanges(round,units,teams,random);
       const opening = beginAbilityRound(round,units,teams,random);
       const order = actionOrder(units, teams, firstSide, random, round);
       const statuses = units.flatMap(unit=>{

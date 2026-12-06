@@ -302,7 +302,7 @@ function saveBoard(){
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = 0; writeBoard(); }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],evolutions:string[],enhancements:Record<string,number>|null,build:string}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],evolutions:string[],megaKeys:string[][],enhancements:Record<string,number>|null,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -377,13 +377,14 @@ function safeLineup(list){
   if (!Array.isArray(list)) return [];
   return list.slice(0, 3).map(k => typeof k === 'string' && /^\d{1,6}:\d{1,6}$/.test(k) ? k : '');
 }
+function safeCardKey(key, minId, maxId){
+  if (typeof key !== 'string' || !/^\d{1,6}:\d{1,6}$/.test(key)) return '';
+  const id = Number(key.split(':')[0]);
+  return id >= minId && id <= maxId ? key : '';
+}
 function safeSlotCards(list, minId, maxId){
   if (!Array.isArray(list) || list.length !== 3) return ['', '', ''];
-  return Array.from(list, key => {
-    if (typeof key !== 'string' || !/^\d{1,6}:\d{1,6}$/.test(key)) return '';
-    const id = Number(key.split(':')[0]);
-    return id >= minId && id <= maxId ? key : '';
-  });
+  return Array.from(list, key => safeCardKey(key,minId,maxId));
 }
 function safeSkillSets(list){
   return Array.from({length:3}, (_,i) => {
@@ -490,7 +491,7 @@ function sendBattle(a,b){
   const result = battle.simulate(a.cards,b.cards,a.level,b.level,a.id <= b.id ? 'me' : 'foe',seed);
   const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
     name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
-    skills:foe.skills,items:foe.items,evolutions:foe.evolutions,enhancements:foe.enhancements || {},bot:!!foe.bot}});
+    skills:foe.skills,items:foe.items,evolutions:foe.evolutions,megaKeys:foe.megaKeys,enhancements:foe.enhancements || {},bot:!!foe.bot}});
   const settlementA = grantBattleResult(a,room,result.result,result.consumedItems.me,b.index);
   const reverse = b.client && perspective(result);
   const settlementB = reverse && grantBattleResult(b,room,reverse.result,reverse.consumedItems.me);
@@ -653,14 +654,17 @@ server.on('upgrade', (req, socket) => {
       const skills = safeSkillSets(msg.skills);
       const items = safeSlotCards(msg.items, 40000, 49999).map((key, i) => lineup[i] ? key : '');
       const evolutions = safeSlotCards(msg.evolutions, 10001, 29999).map((key, i) => lineup[i] && items[i] === '40008:0' ? key : '');
+      const megaKeys = lineup.map((key,i) => key && Array.isArray(msg.megaKeys?.[i])
+        ? msg.megaKeys[i].slice(0,8).map(key=>safeCardKey(key,10001,29999)).filter(Boolean) : []);
+      const enhancements = safeEnhancements(msg.enhancements,[...lineup,...evolutions,...megaKeys.flat()]);
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, skills, items, evolutions, enhancements:safeEnhancements(msg.enhancements,lineup), build:msg.build,
+        lineup, skills, items, evolutions, megaKeys, enhancements, build:msg.build,
         deadline:Date.now()+MATCH_TIMEOUT
       };
       me.cards = battle.roster(me);
       if (!me.cards){
-        client.send({t:'error',code:'bad-lineup',msg:'需要三只合法宝可梦，种族值总和不能超过 1800。携带进化奇石的宝可梦必须配对对应的超极巨化卡。'});
+        client.send({t:'error',code:'bad-lineup',msg:'需要三只合法宝可梦，种族值总和不能超过 1800。进化奇石、Mega进化石和Z之石需要装配给符合条件的宝可梦。'});
         return;
       }
       me.skills = me.cards.map(card => card.skillKey);

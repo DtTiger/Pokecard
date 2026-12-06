@@ -167,28 +167,30 @@
   function fb(c){
     return `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
-  function cardOf(key, level, selection = '', itemKey = '', evolutionKey){
+  function cardOf(key, level, selection = '', itemKey = '', evolutionKey, megaKeys, levels){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
     const m = S.info(key, level);
     if (!m || Number(m.id) !== keyId(key) || !Array.isArray(m.stats) || !Array.isArray(m.types)) return null;
     const skillKey = S.firstMatchingSkill(selection,key => S.canLearn(m,moveInfo(key)));
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
+    const matchingForms = (keys, eligible) => keys.flatMap(key => {
+      const form = S.SPECIAL_BY_ID.get(keyId(key));
+      if (!eligible(form)) return [];
+      return [{...S.info(key,levels ? enhancementLevel(levels[key]) : undefined),key,formKey:form.key}];
+    });
     let evolution = null;
     if (item?.effectType === 'battleEvolution' && !m.formType){
-      const eligible = form => form?.baseId === m.id && form.key.endsWith('-gmax');
-      const candidates = evolutionKey === undefined
-        ? save.keys.filter(k => {
-          const form = S.SPECIAL_BY_ID.get(keyId(k));
-          return eligible(form);
-        }).sort((a,b) => S.SPECIAL_BY_ID.get(keyId(b)).bst - S.SPECIAL_BY_ID.get(keyId(a)).bst || keyId(a)-keyId(b) || a.localeCompare(b))
-        : [evolutionKey];
-      const formKey = candidates[0];
-      if (formKey && isMonKey(formKey)){
-        const form = S.info(formKey, m.enhancement);
-        if (form && eligible(S.SPECIAL_BY_ID.get(form.id))) evolution = {...form, key:formKey};
-      }
+      const keys = evolutionKey === undefined ? save.keys : [evolutionKey];
+      evolution = matchingForms(keys,form=>isDynamaxCandidate(m,form)).sort(compareTransformCards)[0] ?? null;
     }
-    return {...m,key,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution};
+    const megaChoices = !m.formType && (skill?.megaForm || item?.effectType === 'megaEvolution') ? megaKeys ?? save.keys : [];
+    const megaForms = highestMegaForms(matchingForms(megaChoices,form=>isMegaCandidate(m,form)
+      && (!skill?.megaForm || form.id === skill.megaForm)));
+    if (!m.formType && skill?.megaForm && !megaForms.length){
+      const key = `${skill.megaForm}:${m.nat}`;
+      megaForms.push({...S.info(key,m.enhancement),key,formKey:S.SPECIAL_BY_ID.get(skill.megaForm).key});
+    }
+    return {...m,key,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
@@ -226,6 +228,10 @@
     .po-bar button{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;min-width:34px;padding:0 8px;
       border-radius:17px;border:1px solid var(--pline);background:#fff;font-size:12px;font-weight:750;color:inherit}
     .po-bar button svg{width:16px;height:16px}
+    .po-bar .po-evolution-btn{min-height:38px;padding:0 10px;border-color:#dbc8df;background:#f5edf6;color:#50375d;white-space:nowrap}
+    .po-bar .po-evolution-btn:hover{background:#ebdfef}
+    .po-bar .po-evolution-btn:focus-visible{outline:2px solid #78468c;outline-offset:2px}
+    .po-bar .po-evolution-btn[hidden]{display:none}
     .po-body{flex:1;padding:12px 16px max(20px,env(safe-area-inset-bottom));max-width:520px;width:100%;margin:0 auto}
     .po-card{background:var(--pp);border:1px solid var(--pline);border-radius:14px;padding:12px}
     .po-row{display:flex;align-items:center;gap:8px}
@@ -485,6 +491,7 @@
     .mt-unit .ord.on{opacity:1;transform:scale(1)}
     .mt-unit.is-dynamax{border-color:#d44280;background:linear-gradient(145deg,#fff5fa,#ffd9eb);box-shadow:inset 0 0 14px #d442802b}
     .mt-unit.is-dynamax .mt-art img{transform:scale(1.2);filter:drop-shadow(0 0 5px #e95299ab)}
+    .mt-unit.is-mega{border-color:#a06d21;box-shadow:inset 0 0 14px #a06d213b}
     .mt-unit.form-shift .mt-art{animation:mt-form-shift .44s steps(5,end) both}
     @keyframes mt-form-shift{0%{transform:scale(.8);filter:brightness(1.7)}38%{transform:scale(1.22);filter:brightness(1.3)}100%{transform:scale(1);filter:none}}
     .mt-dynamax-timer{position:absolute;right:2px;top:2px;z-index:3;color:#fff;background:#942450;border-radius:4px;padding:2px 4px;font-size:8px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -622,7 +629,7 @@
   } catch (e){}
 
   /* ---------------- 覆盖层 + 页面栈 ---------------- */
-  let overlay = null, body = null, titleEl = null;
+  let overlay = null, body = null, titleEl = null, evolutionButton = null;
   const stack = [];
 
   function ensureOverlay(){
@@ -632,11 +639,14 @@
     overlay.className = 'notr';
     overlay.hidden = true;
     overlay.innerHTML = `<div class="po-bar"><button type="button" data-close>${icon('back')}返回</button><h2></h2>
+      <button type="button" class="po-evolution-btn" id="poEvolutionGuide" aria-haspopup="dialog" hidden></button>
       <button type="button" class="po-help" id="poHelp" aria-label="规则说明" title="规则说明">${icon('help')}</button></div>`
       + '<div class="po-body"></div>';
     document.body.appendChild(overlay);
     body = overlay.querySelector('.po-body');
     titleEl = overlay.querySelector('.po-bar h2');
+    evolutionButton = overlay.querySelector('#poEvolutionGuide');
+    evolutionButton.addEventListener('click',()=>openEvolutionGuide());
     overlay.querySelector('[data-close]').addEventListener('click', back);
     overlay.querySelector('#poHelp').addEventListener('click', () => {
       const top = stack[stack.length - 1];
@@ -658,13 +668,15 @@
     overlay.hidden = false;
     document.documentElement.style.overflow = 'hidden';
     titleEl.textContent = top.title === '选择道具' ? tr(top.title) : top.title;
+    evolutionButton.hidden = top.build !== buildEntry;
+    evolutionButton.textContent = LANG === 'en' ? 'How to evolve' : tr('进化方法');
     body.innerHTML = '';
     top.build();
     overlay.scrollTop = top.scroll || 0;
   }
   document.addEventListener('langchange', () => {
     const top = stack.at(-1);
-    if (top && (top.build === buildLineup || top.title === '选择道具')) paint();
+    if (top && (top.build === buildEntry || top.build === buildLineup || top.title === '选择道具')) paint();
   });
   function go(title, build, opts){
     const cur = stack[stack.length - 1];
@@ -780,7 +792,11 @@
     return true;
   }
 
-  const itemEffect = item => tr(item.description || '战斗中无效果。');
+  function itemEffect(item, card){
+    const z = item.effectType === 'zMove' && card && zMoveFor(card);
+    const description = tr(item.description || '战斗中无效果。');
+    return z ? `${z.name}${z.description ? ` · ${z.description}` : ` · 威力 ${z.power}。`} ${description}` : description;
+  }
   const skillClass = skill => ({physical:'物理', special:'特殊', status:'变化'})[skill.damageClass];
   function itemIcon(item){
     const path = item.iconPath || (/^[\w-]+$/.test(item.itemKey || item.key || '') && `art/items/${item.itemKey || item.key}.webp`);
@@ -818,7 +834,7 @@
     const attackLabel = isPhysical(c) ? '攻击' : '特攻';
     return `<span class="po-combat"><span>${attackLabel} <strong>${atkOf(c)}</strong></span><span>速度 <strong>${c.stats[5]}</strong></span></span>`;
   }
-  const FORM_NAMES = {mega: 'Mega', gmax: '极巨化', ultra: '究极', variant: '其他特殊形态'};
+  const FORM_NAMES = {mega: 'Mega', gmax: '极巨化', ultra: '究极', regional: '地区形态', variant: '其他特殊形态'};
   const versionName = c => c.ver?.name || versions()[c.vi]?.name || (typeof c.ver === 'string' ? c.ver : '');
   const unitTypes = c => c.types.map(type => typeTag(type)).join('');
   const unitAbility = ability => ability?.name ? `<span class="poke-ability-tag">${esc(ability.name)}</span>` : '';
@@ -856,10 +872,10 @@
         </div>
       </div>
       <div class="po-equip-slots">
-        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="第 ${i + 1} 位道具槽${item ? ` · ${esc(itemName)}` : ''}"${item ? ` title="${esc(itemEffect(item))}"` : ''}>
+        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="第 ${i + 1} 位道具槽${item ? ` · ${esc(itemName)}` : ''}"${item ? ` title="${esc(itemEffect(item,c))}"` : ''}>
           <span class="po-equip-label">${esc(tr('道具槽'))}</span>
           ${item ? `<span class="po-row">${itemIcon(item)}<strong class="po-equip-name">${esc(itemName)}</strong></span>
-            <small class="po-equip-effect">${esc(itemEffect(item))}</small>` : `<small>${esc(tr('点击装备'))}</small>`}
+            <small class="po-equip-effect">${esc(itemEffect(item,c))}</small>` : `<small>${esc(tr('点击装备'))}</small>`}
         </button>
         <button type="button" class="po-equip-slot skill ${skill ? 'filled' : 'empty'}" data-skill-slot="${i}" aria-label="第 ${i + 1} 位技能槽${skill ? ` · ${esc(typeName(skill.type))} · ${esc(skill.name)}` : ''}"${skill ? typeColorStyle(skill.type) : ''}>
           <span class="po-equip-label">技能槽</span>
@@ -1115,7 +1131,7 @@
       return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used ? ' disabled' : ''}>
         ${itemIcon(c)}<span class="po-picker-card"><span class="po-row">
           <span class="name">${esc(tr(c.name))}</span>${S.equipmentGem(c.tier)}${c.quantity > 1 ? `<small>x${c.quantity}</small>` : ''}${selected ? `<small>${esc(tr('（当前）'))}</small>` : ''}
-        </span><span class="po-row po-muted"><span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter,tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c))}</span></span></span></button>`;
+        </span><span class="po-row po-muted"><span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter,tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c,mon))}</span></span></span></button>`;
     }, equip);
   }
 
@@ -1277,10 +1293,10 @@
         for (const receipt of m.receipts || []) receiveBattleResult({room:receipt.room,reward:receipt.reward,combat:{result:receipt.result}});
         if (Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
         if (!joinedMons){
-          const {lineup, enhancements, skills, evolutions} = payload;
+          const {lineup, enhancements, skills, evolutions, megaKeys} = payload;
           const items = payload.items.map((key,i)=>key === activeLineup().items[i] && S.equipmentCount(key) ? key : '');
-          joinedMons = lineup.map((key,i)=>cardOf(key,enhancements[key],skills[i],items[i],evolutions[i]));
-          send({t:'join',build:APP_BUILD,lineup,enhancements,skills,items,evolutions});
+          joinedMons = lineup.map((key,i)=>cardOf(key,enhancements[key],skills[i],items[i],evolutions[i],megaKeys[i],enhancements));
+          send({t:'join',build:APP_BUILD,lineup,enhancements,skills,items,evolutions,megaKeys});
           cb.onStatus('已连接服务器，正在排队…');
         }
       } else if (m.t === 'waiting'){
@@ -1293,7 +1309,8 @@
         }
         const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items), evolutions = slotKeys(foe.evolutions);
         const mons = lineup.map((key, i) =>
-          cardOf(key, enhancementLevel(foe.enhancements?.[key]), skills[i], items[i], evolutions[i])).filter(Boolean);
+          cardOf(key, enhancementLevel(foe.enhancements?.[key]), skills[i], items[i], evolutions[i], foe.megaKeys?.[i] ?? [],
+            foe.enhancements ?? {})).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
@@ -1330,7 +1347,7 @@
       <b>${nameplate(c)}</b>
       <div class="mt-unit-types">${unitTypes(c)}</div>
       ${matchPreview ? unitMeta(c) : `<div class="mt-unit-ability">${unitAbility(c.ability)}</div>`}
-      <div class="mt-sub">${matchPreview ? '' : `<span class="nat">${esc(c.nature)}</span>`}速${c.stats[5]}</div>
+      <div class="mt-sub">${matchPreview ? '' : `<span class="nat">${esc(c.nature)}</span>`}<span class="mt-unit-speed">速${c.stats[5]}</span></div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
   }
@@ -1542,10 +1559,16 @@
       pokeToast(unpaired.formType ? '进化奇石需要由普通形态携带。' : `请先持有${unpaired.name}对应的超极巨化卡。`);
       return;
     }
+    const missingMega = mons.find(card=>card.item?.effectType === 'megaEvolution' && !card.megaForms.length);
+    if (missingMega){ pokeToast('请给普通形态装备Mega进化石，并先持有对应的Mega形态卡。'); return; }
+    const missingZ = mons.find(card=>card.item?.effectType === 'zMove' && !zMoveFor(card));
+    if (missingZ){ pokeToast(`${missingZ.name}没有专属Z招式，请调整道具。`); return; }
     const level = Math.max(1, Math.min(LV_MAX, lvOf()));
-    const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
+    const enhancable = mons.flatMap(card => [card,card.evolution,...card.megaForms]);
+    const enhancements = Object.fromEntries(enhancable.filter(c => c?.enhancement).map(c => [c.key,c.enhancement]));
     const payload = {level, lineup: mons.map(c => c.key), enhancements,
-                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), evolutions: mons.map(c => c.evolution?.key || '')};
+                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), evolutions: mons.map(c => c.evolution?.key || ''),
+                     megaKeys: mons.map(c => c.megaForms.map(form=>form.key))};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -1715,18 +1738,24 @@
     function showForm(ev){
       const el = units[ev.side][ev.i], card = originalCards[ev.side][ev.i];
       const form = ev.form;
-      if (form.active) dynamaxEnd.set(el,ev.round + form.remaining - 1);
+      const mega = form.type === 'mega';
+      if (form.active && !mega) dynamaxEnd.set(el,ev.round + form.remaining - 1);
       else dynamaxEnd.delete(el);
       const image = el.querySelector('.mt-art img');
-      const portrait = form.key ? S.info(form.key,card.enhancement) : card;
+      const portrait = form.key ? S.info(form.key,form.enhancement ?? card.enhancement) : card;
       image.src = new URL(artOf(portrait || card),document.baseURI).href;
       image.onerror = () => { image.onerror = null; image.src = defaultArt(portrait || card); };
-      el.querySelector('.poke-name').textContent = form.name;
+      el.querySelector('.poke-nameplate').outerHTML = nameplate(portrait || card,form.name);
       el.querySelector('.mt-unit-types').innerHTML = unitTypes(portrait || card);
-      el.classList.toggle('is-dynamax',form.active);
+      const statsCard = mega && portrait ? portrait : card;
+      el.querySelector('.mt-unit-ability').innerHTML = unitAbility(statsCard.ability);
+      el.querySelector('.mt-unit-speed').textContent = `速${(portrait || card).stats[5]}`;
+      el.querySelector('.mt-sub .nat').textContent = (portrait || card).nature;
+      el.classList.toggle('is-dynamax',form.active && !mega);
+      el.classList.toggle('is-mega',form.active && mega);
       el.classList.add('form-shift');
       setTimeout(()=>el.classList.remove('form-shift'),440);
-      showBanner(form.active ? `${form.name} · 极巨化` : `${form.name} · 恢复原状`,450);
+      showBanner(`${form.name} · ${mega ? 'Mega进化' : form.active ? '极巨化' : '恢复原状'}`,450);
       updateCountdown(ev.round);
       updateHP(ev);
     }

@@ -1183,6 +1183,62 @@
     "gen": 1
   },
   {
+    "id": 10091,
+    "baseId": 19,
+    "key": "rattata-alola",
+    "name": "小拉达（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "dark",
+      "normal"
+    ],
+    "stats": [
+      30,
+      56,
+      35,
+      25,
+      35,
+      72
+    ],
+    "bst": 253,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10092,
+    "baseId": 20,
+    "key": "raticate-alola",
+    "name": "拉达（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "dark",
+      "normal"
+    ],
+    "stats": [
+      75,
+      71,
+      70,
+      40,
+      80,
+      77
+    ],
+    "bst": 413,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
     "id": 10093,
     "baseId": 20,
     "key": "raticate-totem-alola",
@@ -1349,6 +1405,451 @@
     "versions": [
       "sun",
       "moon"
+    ]
+  },
+  {
+    "id": 10100,
+    "baseId": 26,
+    "key": "raichu-alola",
+    "name": "雷丘（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "electric",
+      "psychic"
+    ],
+    "stats": [
+      60,
+      85,
+      50,
+      95,
+      85,
+      110
+    ],
+    "bst": 485,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10101,
+    "baseId": 27,
+    "key": "sandshrew-alola",
+    "name": "穿山鼠（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "ice",
+      "steel"
+    ],
+    "stats": [
+      50,
+      75,
+      90,
+      10,
+      35,
+      40
+    ],
+    "bst": 300,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10102,
+    "baseId": 28,
+    "key": "sandslash-alola",
+    "name": "穿山王（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "ice",
+      "steel"
+    ],
+    "stats": [
+      75,
+      100,
+      120,
+      25,
+      65,
+      65
+    ],
+    "bst": 450,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10103,
+    "baseId": 37,
+    "key": "vulpix-alola",
+    "name": "六尾（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "ice"
+    ],
+    "stats": [
+      38,
+      41,
+      40,
+      50,
+      65,
+      65
+    ],
+    "bst": 299,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10104,
+    "baseId": 38,
+    "key": "ninetales-alola",
+    "name": "九尾（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "ice",
+      "fairy"
+    ],
+    "stats": [
+      73,
+      67,
+      75,
+      81,
+      100,
+      109
+    ],
+    "bst": 505,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10105,
+    "baseId": 50,
+    "key": "diglett-alola",
+    "name": "地鼠（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "ground",
+      "steel"
+    ],
+    "stats": [
+      10,
+      55,
+      30,
+      35,
+      45,
+      90
+    ],
+    "bst": 265,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10106,
+    "baseId": 51,
+    "key": "dugtrio-alola",
+    "name": "三地鼠（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "ground",
+      "steel"
+    ],
+    "stats": [
+      35,
+      100,
+      60,
+      50,
+      70,
+      110
+    ],
+    "bst": 425,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10107,
+    "baseId": 52,
+    "key": "meowth-alola",
+    "name": "喵喵（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "dark"
+    ],
+    "stats": [
+      40,
+      35,
+      35,
+      50,
+      40,
+      90
+    ],
+    "bst": 290,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10108,
+    "baseId": 53,
+    "key": "persian-alola",
+    "name": "猫老大（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "dark"
+    ],
+    "stats": [
+      65,
+      60,
+      60,
+      75,
+      65,
+      115
+    ],
+    "bst": 440,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10109,
+    "baseId": 74,
+    "key": "geodude-alola",
+    "name": "小拳石（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "rock",
+      "electric"
+    ],
+    "stats": [
+      40,
+      80,
+      100,
+      30,
+      30,
+      20
+    ],
+    "bst": 300,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10110,
+    "baseId": 75,
+    "key": "graveler-alola",
+    "name": "隆隆石（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "rock",
+      "electric"
+    ],
+    "stats": [
+      55,
+      95,
+      115,
+      45,
+      45,
+      35
+    ],
+    "bst": 390,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10111,
+    "baseId": 76,
+    "key": "golem-alola",
+    "name": "隆隆岩（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "rock",
+      "electric"
+    ],
+    "stats": [
+      80,
+      120,
+      130,
+      55,
+      65,
+      45
+    ],
+    "bst": 495,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10112,
+    "baseId": 88,
+    "key": "grimer-alola",
+    "name": "臭泥（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "poison",
+      "dark"
+    ],
+    "stats": [
+      80,
+      80,
+      50,
+      40,
+      50,
+      25
+    ],
+    "bst": 325,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10113,
+    "baseId": 89,
+    "key": "muk-alola",
+    "name": "臭臭泥（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "poison",
+      "dark"
+    ],
+    "stats": [
+      105,
+      105,
+      75,
+      65,
+      100,
+      50
+    ],
+    "bst": 500,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10114,
+    "baseId": 103,
+    "key": "exeggutor-alola",
+    "name": "椰蛋树（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "grass",
+      "dragon"
+    ],
+    "stats": [
+      95,
+      105,
+      85,
+      125,
+      75,
+      45
+    ],
+    "bst": 530,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
+    ]
+  },
+  {
+    "id": 10115,
+    "baseId": 105,
+    "key": "marowak-alola",
+    "name": "嘎啦嘎啦（阿罗拉）",
+    "formType": "regional",
+    "types": [
+      "fire",
+      "ghost"
+    ],
+    "stats": [
+      60,
+      80,
+      110,
+      50,
+      80,
+      45
+    ],
+    "bst": 425,
+    "gen": 7,
+    "region": "alola",
+    "versions": [
+      "sun",
+      "moon",
+      "us",
+      "um"
     ]
   },
   {
@@ -1833,6 +2334,493 @@
     ],
     "bst": 320,
     "gen": 1,
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10161,
+    "baseId": 52,
+    "key": "meowth-galar",
+    "name": "喵喵（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "steel"
+    ],
+    "stats": [
+      50,
+      65,
+      55,
+      40,
+      40,
+      40
+    ],
+    "bst": 290,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10162,
+    "baseId": 77,
+    "key": "ponyta-galar",
+    "name": "小火马（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "psychic"
+    ],
+    "stats": [
+      50,
+      85,
+      55,
+      65,
+      65,
+      90
+    ],
+    "bst": 410,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10163,
+    "baseId": 78,
+    "key": "rapidash-galar",
+    "name": "烈焰马（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "psychic",
+      "fairy"
+    ],
+    "stats": [
+      65,
+      100,
+      70,
+      80,
+      80,
+      105
+    ],
+    "bst": 500,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10164,
+    "baseId": 79,
+    "key": "slowpoke-galar",
+    "name": "呆呆兽（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "psychic"
+    ],
+    "stats": [
+      90,
+      65,
+      65,
+      40,
+      40,
+      15
+    ],
+    "bst": 315,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10165,
+    "baseId": 80,
+    "key": "slowbro-galar",
+    "name": "呆壳兽（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "poison",
+      "psychic"
+    ],
+    "stats": [
+      95,
+      100,
+      95,
+      100,
+      70,
+      30
+    ],
+    "bst": 490,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10166,
+    "baseId": 83,
+    "key": "farfetchd-galar",
+    "name": "大葱鸭（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "fighting"
+    ],
+    "stats": [
+      52,
+      95,
+      55,
+      58,
+      62,
+      55
+    ],
+    "bst": 377,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10167,
+    "baseId": 110,
+    "key": "weezing-galar",
+    "name": "双弹瓦斯（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "poison",
+      "fairy"
+    ],
+    "stats": [
+      65,
+      90,
+      120,
+      85,
+      70,
+      60
+    ],
+    "bst": 490,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10168,
+    "baseId": 122,
+    "key": "mr-mime-galar",
+    "name": "魔墙人偶（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "ice",
+      "psychic"
+    ],
+    "stats": [
+      50,
+      65,
+      65,
+      90,
+      90,
+      100
+    ],
+    "bst": 460,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10169,
+    "baseId": 144,
+    "key": "articuno-galar",
+    "name": "急冻鸟（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "psychic",
+      "flying"
+    ],
+    "stats": [
+      90,
+      85,
+      85,
+      125,
+      100,
+      95
+    ],
+    "bst": 580,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10170,
+    "baseId": 145,
+    "key": "zapdos-galar",
+    "name": "闪电鸟（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "fighting",
+      "flying"
+    ],
+    "stats": [
+      90,
+      125,
+      90,
+      85,
+      90,
+      100
+    ],
+    "bst": 580,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10171,
+    "baseId": 146,
+    "key": "moltres-galar",
+    "name": "火焰鸟（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "dark",
+      "flying"
+    ],
+    "stats": [
+      90,
+      85,
+      90,
+      100,
+      125,
+      90
+    ],
+    "bst": 580,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10172,
+    "baseId": 199,
+    "key": "slowking-galar",
+    "name": "呆呆王（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "poison",
+      "psychic"
+    ],
+    "stats": [
+      95,
+      65,
+      80,
+      110,
+      110,
+      30
+    ],
+    "bst": 490,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10173,
+    "baseId": 222,
+    "key": "corsola-galar",
+    "name": "太阳珊瑚（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "ghost"
+    ],
+    "stats": [
+      60,
+      55,
+      100,
+      65,
+      100,
+      30
+    ],
+    "bst": 410,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10174,
+    "baseId": 263,
+    "key": "zigzagoon-galar",
+    "name": "蛇纹熊（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "dark",
+      "normal"
+    ],
+    "stats": [
+      38,
+      30,
+      41,
+      30,
+      41,
+      60
+    ],
+    "bst": 240,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10175,
+    "baseId": 264,
+    "key": "linoone-galar",
+    "name": "直冲熊（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "dark",
+      "normal"
+    ],
+    "stats": [
+      78,
+      70,
+      61,
+      50,
+      61,
+      100
+    ],
+    "bst": 420,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10176,
+    "baseId": 554,
+    "key": "darumaka-galar",
+    "name": "火红不倒翁（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "ice"
+    ],
+    "stats": [
+      70,
+      90,
+      45,
+      15,
+      45,
+      50
+    ],
+    "bst": 315,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10177,
+    "baseId": 555,
+    "key": "darmanitan-galar-standard",
+    "name": "达摩狒狒（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "ice"
+    ],
+    "stats": [
+      105,
+      140,
+      55,
+      30,
+      55,
+      95
+    ],
+    "bst": 480,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10179,
+    "baseId": 562,
+    "key": "yamask-galar",
+    "name": "哭哭面具（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "ground",
+      "ghost"
+    ],
+    "stats": [
+      38,
+      55,
+      85,
+      30,
+      65,
+      30
+    ],
+    "bst": 303,
+    "gen": 8,
+    "region": "galar",
+    "versions": [
+      "sword",
+      "shield"
+    ]
+  },
+  {
+    "id": 10180,
+    "baseId": 618,
+    "key": "stunfisk-galar",
+    "name": "泥巴鱼（伽勒尔）",
+    "formType": "regional",
+    "types": [
+      "ground",
+      "steel"
+    ],
+    "stats": [
+      109,
+      81,
+      99,
+      66,
+      84,
+      32
+    ],
+    "bst": 471,
+    "gen": 8,
+    "region": "galar",
     "versions": [
       "sword",
       "shield"
@@ -2582,6 +3570,509 @@
     ],
     "bst": 502,
     "gen": 8
+  },
+  {
+    "id": 10229,
+    "baseId": 58,
+    "key": "growlithe-hisui",
+    "name": "卡蒂狗（洗翠）",
+    "formType": "regional",
+    "types": [
+      "fire",
+      "rock"
+    ],
+    "stats": [
+      60,
+      75,
+      45,
+      65,
+      50,
+      55
+    ],
+    "bst": 350,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10230,
+    "baseId": 59,
+    "key": "arcanine-hisui",
+    "name": "风速狗（洗翠）",
+    "formType": "regional",
+    "types": [
+      "fire",
+      "rock"
+    ],
+    "stats": [
+      95,
+      115,
+      80,
+      95,
+      80,
+      90
+    ],
+    "bst": 555,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10231,
+    "baseId": 100,
+    "key": "voltorb-hisui",
+    "name": "霹雳电球（洗翠）",
+    "formType": "regional",
+    "types": [
+      "electric",
+      "grass"
+    ],
+    "stats": [
+      40,
+      30,
+      50,
+      55,
+      55,
+      100
+    ],
+    "bst": 330,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10232,
+    "baseId": 101,
+    "key": "electrode-hisui",
+    "name": "顽皮雷弹（洗翠）",
+    "formType": "regional",
+    "types": [
+      "electric",
+      "grass"
+    ],
+    "stats": [
+      60,
+      50,
+      70,
+      80,
+      80,
+      150
+    ],
+    "bst": 490,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10233,
+    "baseId": 157,
+    "key": "typhlosion-hisui",
+    "name": "火暴兽（洗翠）",
+    "formType": "regional",
+    "types": [
+      "fire",
+      "ghost"
+    ],
+    "stats": [
+      73,
+      84,
+      78,
+      119,
+      85,
+      95
+    ],
+    "bst": 534,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10234,
+    "baseId": 211,
+    "key": "qwilfish-hisui",
+    "name": "千针鱼（洗翠）",
+    "formType": "regional",
+    "types": [
+      "dark",
+      "poison"
+    ],
+    "stats": [
+      65,
+      95,
+      85,
+      55,
+      55,
+      85
+    ],
+    "bst": 440,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10235,
+    "baseId": 215,
+    "key": "sneasel-hisui",
+    "name": "狃拉（洗翠）",
+    "formType": "regional",
+    "types": [
+      "fighting",
+      "poison"
+    ],
+    "stats": [
+      55,
+      95,
+      55,
+      35,
+      75,
+      115
+    ],
+    "bst": 430,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10236,
+    "baseId": 503,
+    "key": "samurott-hisui",
+    "name": "大剑鬼（洗翠）",
+    "formType": "regional",
+    "types": [
+      "water",
+      "dark"
+    ],
+    "stats": [
+      90,
+      108,
+      80,
+      100,
+      65,
+      85
+    ],
+    "bst": 528,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10237,
+    "baseId": 549,
+    "key": "lilligant-hisui",
+    "name": "裙儿小姐（洗翠）",
+    "formType": "regional",
+    "types": [
+      "grass",
+      "fighting"
+    ],
+    "stats": [
+      70,
+      105,
+      75,
+      50,
+      75,
+      105
+    ],
+    "bst": 480,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10238,
+    "baseId": 570,
+    "key": "zorua-hisui",
+    "name": "索罗亚（洗翠）",
+    "formType": "regional",
+    "types": [
+      "normal",
+      "ghost"
+    ],
+    "stats": [
+      35,
+      60,
+      40,
+      85,
+      40,
+      70
+    ],
+    "bst": 330,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10239,
+    "baseId": 571,
+    "key": "zoroark-hisui",
+    "name": "索罗亚克（洗翠）",
+    "formType": "regional",
+    "types": [
+      "normal",
+      "ghost"
+    ],
+    "stats": [
+      55,
+      100,
+      60,
+      125,
+      60,
+      110
+    ],
+    "bst": 510,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10240,
+    "baseId": 628,
+    "key": "braviary-hisui",
+    "name": "勇士雄鹰（洗翠）",
+    "formType": "regional",
+    "types": [
+      "psychic",
+      "flying"
+    ],
+    "stats": [
+      110,
+      83,
+      70,
+      112,
+      70,
+      65
+    ],
+    "bst": 510,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10241,
+    "baseId": 705,
+    "key": "sliggoo-hisui",
+    "name": "黏美儿（洗翠）",
+    "formType": "regional",
+    "types": [
+      "steel",
+      "dragon"
+    ],
+    "stats": [
+      58,
+      75,
+      83,
+      83,
+      113,
+      40
+    ],
+    "bst": 452,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10242,
+    "baseId": 706,
+    "key": "goodra-hisui",
+    "name": "黏美龙（洗翠）",
+    "formType": "regional",
+    "types": [
+      "steel",
+      "dragon"
+    ],
+    "stats": [
+      80,
+      100,
+      100,
+      110,
+      150,
+      60
+    ],
+    "bst": 600,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10243,
+    "baseId": 713,
+    "key": "avalugg-hisui",
+    "name": "冰岩怪（洗翠）",
+    "formType": "regional",
+    "types": [
+      "ice",
+      "rock"
+    ],
+    "stats": [
+      95,
+      127,
+      184,
+      34,
+      36,
+      38
+    ],
+    "bst": 514,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10244,
+    "baseId": 724,
+    "key": "decidueye-hisui",
+    "name": "狙射树枭（洗翠）",
+    "formType": "regional",
+    "types": [
+      "grass",
+      "fighting"
+    ],
+    "stats": [
+      88,
+      112,
+      80,
+      95,
+      95,
+      60
+    ],
+    "bst": 530,
+    "gen": 8,
+    "region": "hisui",
+    "versions": [
+      "pla"
+    ]
+  },
+  {
+    "id": 10250,
+    "baseId": 128,
+    "key": "tauros-paldea-combat-breed",
+    "name": "肯泰罗（帕底亚·斗战种）",
+    "formType": "regional",
+    "types": [
+      "fighting"
+    ],
+    "stats": [
+      75,
+      110,
+      105,
+      30,
+      70,
+      100
+    ],
+    "bst": 490,
+    "gen": 9,
+    "region": "paldea",
+    "versions": [
+      "scarlet",
+      "violet"
+    ]
+  },
+  {
+    "id": 10251,
+    "baseId": 128,
+    "key": "tauros-paldea-blaze-breed",
+    "name": "肯泰罗（帕底亚·火炽种）",
+    "formType": "regional",
+    "types": [
+      "fighting",
+      "fire"
+    ],
+    "stats": [
+      75,
+      110,
+      105,
+      30,
+      70,
+      100
+    ],
+    "bst": 490,
+    "gen": 9,
+    "region": "paldea",
+    "versions": [
+      "scarlet",
+      "violet"
+    ]
+  },
+  {
+    "id": 10252,
+    "baseId": 128,
+    "key": "tauros-paldea-aqua-breed",
+    "name": "肯泰罗（帕底亚·水澜种）",
+    "formType": "regional",
+    "types": [
+      "fighting",
+      "water"
+    ],
+    "stats": [
+      75,
+      110,
+      105,
+      30,
+      70,
+      100
+    ],
+    "bst": 490,
+    "gen": 9,
+    "region": "paldea",
+    "versions": [
+      "scarlet",
+      "violet"
+    ]
+  },
+  {
+    "id": 10253,
+    "baseId": 194,
+    "key": "wooper-paldea",
+    "name": "乌波（帕底亚）",
+    "formType": "regional",
+    "types": [
+      "poison",
+      "ground"
+    ],
+    "stats": [
+      55,
+      45,
+      45,
+      25,
+      25,
+      15
+    ],
+    "bst": 210,
+    "gen": 9,
+    "region": "paldea",
+    "versions": [
+      "scarlet",
+      "violet"
+    ]
   },
   {
     "id": 10272,

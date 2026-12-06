@@ -60,7 +60,7 @@
   const hasMajorStatus = (unit,round) => ailment(unit,round,...negativeStatuses);
   const copyableAbility = id => id && !STATIC_ABILITIES.has(id);
   const suppressesTargetAbility = (a,d,round,move) => !UNBREAKABLE.has(abilityId(d,round))
-    && (BREAKER.has(abilityId(a,round)) || abilityId(a,round) === 298 && move?.damageClass === 'status');
+    && (move?.ignoreAbility || BREAKER.has(abilityId(a,round)) || abilityId(a,round) === 298 && move?.damageClass === 'status');
 
   function abilityStatFactor(unit,index,round){
     const id = abilityId(unit,round);
@@ -182,7 +182,7 @@
 
   function abilityAttackTypes(a,move,round){
     const id = abilityId(a,round);
-    if (move?.maxMove) return [move.type];
+    if (move?.maxMove || move?.zMove) return [move.type];
     if (id === 96) return ['normal'];
     if (id === 204 && moveHasTag(move,'sound')) return ['water'];
     const types = move ? [move.type] : a.c.types;
@@ -190,7 +190,7 @@
   }
 
   function abilityRedirect(a,d,move,round){
-    if (!move || move.maxMove || move.extraTargets || move.target !== 'foe' || [104,163,164,239,242].includes(abilityId(a,round))) return d;
+    if (!move || move.maxMove || move.ignoreAbility || move.extraTargets || move.target !== 'foe' || [104,163,164,239,242].includes(abilityId(a,round))) return d;
     const type = abilityAttackTypes(a,move,round)[0];
     const magnet = {electric:31,water:114}[type];
     if (!magnet) return d;
@@ -203,7 +203,7 @@
     const id = abilityId(a,round);
     if (EXPLOSIVE_SKILLS.has(move.id) && a.world?.units.some(other=>abilityId(other,round) === 6)) return '湿气阻止爆炸';
     if (id === 158 && move.damageClass === 'status' && move.target === 'foe' && d.c.types.includes('dark')) return '恶属性免疫恶作剧之心';
-    if ([168,236].includes(id) && !move.maxMove && abilityUse(a,'changeType')){
+    if ([168,236].includes(id) && !move.maxMove && !move.zMove && abilityUse(a,'changeType')){
       a.c = {...a.c,types:[move.type]};
       a.abilityState.typeRestore = round + 2;
     }
@@ -496,7 +496,7 @@
   }
 
   const transferableAbilityItem = (unit,round) => unit.item && abilityId(unit,round) !== 60
-    && !['battleEvolution','paradoxAbilityBoost'].includes(unit.item.effectType) && !unit.abilityState.itemOwner;
+    && !battleMechanicItem(unit.item) && unit.item.effectType !== 'paradoxAbilityBoost' && !unit.abilityState.itemOwner;
   function moveAbilityItem(from,to,expires){
     to.item = from.item;
     to.abilityState.itemOwner = from;
@@ -594,7 +594,7 @@
         state.itemOwner = null;
         state.itemExpires = null;
       }
-      if (state.typeRestore === round && !unit.dynamaxUntil) unit.c = {...unit.c,types:unit.baseCard.types};
+      if (state.typeRestore === round && !unit.dynamaxUntil) unit.c = {...unit.c,types:(unit.megaForm ?? unit.baseCard).types};
       if (!id) continue;
       if (round === 1){
         if (id === 22 && enemy){
@@ -646,7 +646,7 @@
       }
       if (id === 150 && round === 3){
         unit.skill = state.temporarySkill;
-        if (!unit.dynamaxUntil) unit.c = unit.baseCard;
+        if (!unit.dynamaxUntil && !unit.megaForm) unit.c = unit.baseCard;
       }
       if (id === 248 && state.iceBroken && weatherAt(world,round) === 'snow'
           && weatherAt(world,round-1) !== 'snow' && abilityUse(unit,'restoreIce')) state.iceBroken = false;
@@ -668,8 +668,8 @@
         if (round%2 === 0) abilityMorph(unit,'morpeko-hangry');
         else unit.c = unit.baseCard;
       }
-      if (state.formName && !unit.dynamaxUntil) abilityMorph(unit,state.formName);
-      if (state.appearance && !unit.dynamaxUntil) abilityMorph(unit,state.appearance,true);
+      if (state.formName && !unit.dynamaxUntil && !unit.megaForm) abilityMorph(unit,state.formName);
+      if (state.appearance && !unit.dynamaxUntil && !unit.megaForm) abilityMorph(unit,state.appearance,true);
       if (id === 198 && enemy?.abilityState.justReverted === round) state.stakeoutTarget = enemy;
       if ([222,223].includes(id)){
         const source = adjacentAllies(unit).find(ally=>ally.abilityState.suppressedFrom === round && copyableAbility(rawAbility(ally,round)));
@@ -699,7 +699,7 @@
   function abilityAfterMove(a,d,move,round,event,random){
     const id = abilityId(a,round), state = a.abilityState;
     if (id === 54 && move?.damageClass !== 'status') state.loafRound = round+1;
-    if (id === 255 && !move?.maxMove && state.lockedSkill == null) state.lockedSkill = move?.id ?? 0;
+    if (id === 255 && !move?.maxMove && !move?.zMove && state.lockedSkill == null) state.lockedSkill = move?.id ?? 0;
     if (id === 241 && [57,291].includes(move?.id)) state.missile = true;
     if (move?.id === 366){
       for (const unit of ownTeam(a).units){

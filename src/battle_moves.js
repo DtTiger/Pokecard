@@ -87,7 +87,7 @@
     return (hard ? [20,15,10,5,3] : [30,25,20,15,10])[tier] / 100;
   }
 
-  const hasSuppressibleItem = unit => unit.item && unit.item.effectType !== 'battleEvolution';
+  const hasSuppressibleItem = unit => unit.item && !battleMechanicItem(unit.item);
 
   function applySecondary(move, context){
     const {a,d,round,main,first,power,random,logs,attacker,ev} = context;
@@ -265,6 +265,10 @@
     if (unit.charging?.round === round) return unit.charging.move;
     if (unit.locked?.round === round) return unit.locked.move;
     if (abilityId(unit,round) === 54 && unit.abilityState.loafRound === round) return null;
+    const z = unit.zMove;
+    if (z && !unit.zUsed && effectOf(unit) === 'zMove' && !(taunted && z.damageClass === 'status')){
+      return z.strongerDamageClass && unit.roundStats[1] > unit.roundStats[3] ? {...z,damageClass:'physical'} : z;
+    }
     if (abilityId(unit,round) === 255 && unit.abilityState.lockedSkill === 0) return null;
     const move = unit.skill;
     if (!move || unit.delayedHit || round < unit.readyRound || move.id === 252 && round !== 1) return null;
@@ -333,6 +337,7 @@
       return [ev];
     }
     if (!delayed && a.skill?.id === 210 && round >= a.readyRound && move?.id !== 210) a.combo = 0;
+    if (move?.zMove) a.zUsed = true;
     const cast = move && !forcedCharge && !forcedRepeat && !delayed
       ? {castMoveId:move.id,...(move.tier >= 3 ? {castTier:move.tier,castType:move.type} : {})} : {};
 
@@ -351,7 +356,7 @@
       || ([389,909].includes(move?.id) && (d.acted || !d.isAttacking) ? '对手没有待执行的攻击' : '');
     if (failed){
       if (move?.maxMove) a.maxReadyRound = round + move.cooldown + 1;
-      else if (move) a.readyRound = round + (move.cooldown ?? cooldownFor(move.power)) + 1;
+      else if (move && !move.zMove) a.readyRound = round + (move.cooldown ?? cooldownFor(move.power)) + 1;
       return [skillEvent(round,a,d,move,teams,cast,`${move?.name ?? '行动'} · ${failed}`)];
     }
     const redirected = abilityRedirect(a,d,move,round);
@@ -361,12 +366,13 @@
       const ev = skillEvent(round,a,d,move,teams,cast,move.name);
       const foeTarget = move.target === 'foe';
       if (move.maxMove) a.maxReadyRound = round + move.cooldown + 1;
-      else a.readyRound = round + (healAlly ? 1 : 5) + 1;
+      else if (!move.zMove) a.readyRound = round + (healAlly ? 1 : 5) + 1;
       if (foeTarget && move.id === 86 && chosenAttack(a,d,move,round).mult === 0){
         ev.actionText += ' · 属性免疫';
         return [ev];
       }
       if (move.maxMove) applyMaxEffect(move,a,d,attacker,defender,round,ev,random);
+      else if (move.zMove) applyZEffect(move,a,d,round,ev);
       else if (!abilityBlocksUtility(a,d,move,round,ev)){
         const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
         applyUtility(prepared,a,d,attacker,round,ev);
@@ -388,7 +394,7 @@
     const continues = move?.id === 200 && !forcedRepeat;
     if (continues) a.locked = {round:round+1,move};
     else if (move?.maxMove) a.maxReadyRound = round + move.cooldown + 1;
-    else if (move) a.readyRound = round + cooldownFor(totalPower) + 1;
+    else if (move && !move.zMove) a.readyRound = round + cooldownFor(totalPower) + 1;
     act.items = act.items || [];
     const events = [];
     for (const effect of a.effects) effect.usedThisCast = false;
@@ -407,7 +413,8 @@
       const connected = events.some(ev => ev.shieldType !== 'immune');
       if (connected){
         if (move.maxMove && defender.hp && attacker.hp) applyMaxEffect(move,a,d,attacker,defender,round,last,random);
-        if (!move.maxMove) a.skillHit = true;
+        if (move.zMove && defender.hp && attacker.hp) applyZEffect(move,a,redirected,round,last);
+        if (!move.maxMove && !move.zMove) a.skillHit = true;
         if (move.selfDrop) changeStats(a,move,round,move.selfDrop.turns,move.selfDrop.stats,last.itemTriggers,false);
       }
       const recovery = move.recover ? 'recover' : forcedRepeat && move.id === 200 ? 'confuse' : '';
