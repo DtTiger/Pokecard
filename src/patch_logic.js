@@ -18,6 +18,7 @@
   const ITEMS = P.items || [];
   const LEARNSETS = P.learnsets;
   /*__BATTLE_LEARNSETS__*/
+  /*__BATTLE_ABILITY_LOOKUP__*/
   const TYPE_CN = {normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
   const REGION = {kanto:'关都',"original-johto":'城都',hoenn:'丰缘',"original-sinnoh":'神奥',"extended-sinnoh":'神奥',"updated-johto":'城都',"original-unova":'合众',"updated-unova":'合众',kalos:'卡洛斯',"updated-hoenn":'丰缘',"original-alola":'阿罗拉',"updated-alola":'阿罗拉',galar:'伽勒尔',hisui:'洗翠',paldea:'帕底亚'};
 
@@ -209,7 +210,7 @@
     }));
     return out;
   });
-  /* 属性球的稀有度构成 = 该属性池的真实分布（也直接用于包面标记） */
+  /* 按属性池的真实分布计算属性球的稀有度权重。 */
   for (const key in PACK_CONF){
     const conf = PACK_CONF[key];
     if (!conf.type) continue;
@@ -227,10 +228,7 @@
     if (conf.weights[4] > 2){ conf.weights[2] += conf.weights[4] - 2; conf.weights[4] = 2; }
     if (conf.weights[3] > 7){ conf.weights[2] += conf.weights[3] - 7; conf.weights[3] = 7; }
     conf.weights = conf.weights.map(w => +w.toFixed(1));
-    let best = 0;
-    for (let i = 1; i < 5; i++) if (conf.weights[i] > conf.weights[best]) best = i;
     conf.labels = counts.map((c, i) => c > 0 ? ['N','R','SR','SSR','UR'][i] : null).filter(Boolean);
-    conf.mark = `${TYPE_CN[conf.type]}属性 · ${['N','R','SR','SSR','UR'][best]} ${Math.round(conf.weights[best])}%`;
   }
   for (const key in PACK_CONF){
     const conf = PACK_CONF[key];
@@ -303,7 +301,8 @@
       attributes, tags: [], x: 0, score: bst, tier,
       art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: m[0], name: m[1], types: m[2], base, stats, bst, gen: m[5],
-               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement, tier }
+               flag: m[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement, tier,
+               ability: ver.gen >= m[5] ? abilityFor(P.abilities,m[0],ver) : null }
     };
   }
   function specialCard(sp, natIdx, level){
@@ -332,7 +331,7 @@
       art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: sp.id, name: sp.name, types: sp.types, base: sp.stats, stats, bst: sp.bst, gen: ver.gen,
                flag: isDiamond ? 'D' : MON_BY_ID.get(sp.baseId)?.[6], ver, vi, nat: nat.idx, nature: nat.name, up: nat.up, down: nat.down, enhancement,
-               isDiamond, formType: sp.formType, baseId: sp.baseId, tier }
+               isDiamond, formType: sp.formType, baseId: sp.baseId, tier, ability: abilityFor(P.abilities,sp.id,ver) }
     };
   }
   function moveCard(cardId){
@@ -502,8 +501,16 @@
   for (const it of ITEMS) if (it.obtainable) (ITEMS_BY_TIER[it.tier] || (ITEMS_BY_TIER[it.tier] = [])).push(it.cardId);
   const candyOdds = normalizePackWeights(PACK_CONF.candy.weights.map((weight, grade) => ITEMS_BY_TIER[grade]?.length ? weight : 0));
   const MOVES_BY_TIER = PACK_GRADES.map((_, tier) => MOVES.filter(move => !move.base && !move.legacy && move.tier === tier).map(move => move.cardId));
+  const MOVES_BY_TYPE = new Map(typeBallPacks.map(key => {
+    const {type} = PACK_CONF[key];
+    return [type, MOVES_BY_TIER.map(ids => ids.filter(id => MOVE_BY_CARD_ID.get(id).type === type))];
+  }));
   const skillOdds = normalizePackWeights([0, 1000, 500, 300, 180, 20]);
   const skillShare = .55;
+  function drawTypeSkill(type, grade){
+    const ids = MOVES_BY_TYPE.get(type)?.[grade];
+    return ids?.length && Math.random() < skillShare ? moveCard(pick(ids)) : null;
+  }
   const pokemonPackOdds = new Map([...pokemonPackPools].map(([conf, pools]) => {
     const odds = PACK_GRADES.slice(0, DIAMOND_TIER).map(() => 0);
     for (const pool of pools) pool.odds.forEach((chance, grade) => {
@@ -617,11 +624,15 @@
       return {person, queue: []};
     }
     if (Math.random() < packOdds(conf)[DIAMOND_TIER]){
-      return {person: monCard(pickDia(DIAMOND_BY_TYPE[conf.type]), 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
+      const skill = drawTypeSkill(conf.type, DIAMOND_TIER);
+      return {person: skill || monCard(pickDia(DIAMOND_BY_TYPE[conf.type]), 0, Math.floor(Math.random() * NAT_COUNT)), queue: []};
     }
     const pool = pick(pokemonPackPools.get(conf));
     if (!pool) return _drawFromPack(key, state, lv);
-    const id = pick(pool.buckets[rollPackGrade(pool.odds)]);
+    const grade = rollPackGrade(pool.odds);
+    const skill = drawTypeSkill(conf.type, grade);
+    if (skill) return {person: skill, queue: []};
+    const id = pick(pool.buckets[grade]);
     return {person: monCard(id, pool.vi, Math.floor(Math.random() * NAT_COUNT)), queue: []};
   };
   drawPerson = function(){ return monCard(MON[Math.floor(Math.random() * MON.length)], Math.floor(Math.random() * VERS.length), Math.floor(Math.random() * NAT_COUNT)); };
@@ -826,7 +837,16 @@
   /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
   const _renderPerson = renderPerson;
   renderPerson = function(p, source, animate){
-    if (source !== 'binder') byId('binderNatureNav').hidden = true;
+    byId('binderNatureNav').hidden = true;
+    byId('binderNatureProgress').hidden = true;
+    const detail = byId('binderAbility');
+    detail.hidden = source !== 'binder' || !p.__mon?.ability;
+    if (!detail.hidden){
+      const {id,name,trigger,description} = p.__mon.ability;
+      detail.innerHTML = `<strong>${safe(name)}</strong><p>${safe(SHORT_ABILITY_TEXT[id] || abilityDescription(trigger,description))}</p>`;
+    } else {
+      detail.replaceChildren();
+    }
     _renderPerson(p, source, animate);
     try { decorateCard(p); } catch (err){}
   };
@@ -865,22 +885,16 @@
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>种族值</dt><dd><strong>${mon.bst}</strong></dd></div>
-      <div><dt>属性</dt><dd>${mon.types.map(t => TYPE_CN[t] || t).join(' / ')}</dd></div>
+      <div><dt>属性</dt><dd class="poke-card-types">${mon.types.map(t => typeBadge(t)).join('')}</dd></div>
       <div><dt>${mon.isDiamond ? '状态' : '版本'}</dt><dd>${mon.isDiamond ? (FORM_LABEL_CN[mon.formType] || '特殊') : mon.ver.name}</dd></div>`;
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';   // 原「已度过的寿命」进度条让给性格条
     const wish = card.querySelector('.wish');
     if (wish) wish.remove();
     const heading = card.querySelector('.tags-heading strong');
-    if (heading) heading.textContent = '属性';
+    if (heading) heading.textContent = '特性';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
-    if (row){
-      const chips = mon.types.map(t => `<span class="tp-chip" style="--tc:${TYPE_COLOR[t] || '#999'}">${TYPE_CN[t] || t}</span>`).join('')
-        + (mon.isDiamond ? '<span class="tp-chip tp-diamond">✦ 钻石限定</span>'
-          : mon.flag === 'L' ? '<span class="tp-chip tp-legend">传说</span>'
-          : mon.flag === 'M' ? '<span class="tp-chip tp-legend">幻之宝可梦</span>' : '');
-      row.outerHTML = `<div class="tag-row">${chips}</div>`;
-    }
+    if (row) row.outerHTML = `<div class="tag-row"><span class="poke-ability-name">${safe(mon.ability?.name || '—')}</span></div>`;
     const score = card.querySelector('.card-score');
     if (score) score.textContent = mon.bst;
     /* 性格条 + 雷达图上的增减箭头 */
@@ -916,11 +930,13 @@
     const category = {physical:'物理', special:'特殊', status:'变化'}[mv.damageClass];
     if (origin) origin.innerHTML = `技能卡 · ${category}招式<br>第${mv.gen}世代 · ${mv.base ? 'BASE · 自动解锁' : '可装配至出战宝可梦技能槽'}`;
     const cooldown = mv.recover ? '强制休息 1 回合' : `${mv.cooldown ?? Math.floor(mv.power / 60)} 回合`;
+    const critical = mv.fixedCrit ? '<div><dt>暴击</dt><dd>必定</dd></div>'
+      : mv.critChance ? `<div><dt>${mv.critMainOnly ? '主目标暴击加成' : '暴击加成'}</dt><dd>+${mv.critChance} 个百分点</dd></div>` : '';
     const life = card.querySelector('dl.life');
     if (life) life.innerHTML = `
       <div><dt>威力</dt><dd><strong>${mv.power}</strong></dd></div>
       <div><dt>冷却</dt><dd>${cooldown}</dd></div>
-      <div><dt>命中</dt><dd>${mv.accuracy ?? 100}%</dd></div>`;
+      ${critical}`;
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';
     const wish = card.querySelector('.wish');
@@ -928,7 +944,7 @@
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '招式属性';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
-    if (row) row.outerHTML = `<div class="tag-row"><span class="tp-chip" style="--tc:${TYPE_COLOR[mv.type] || '#999'}">${TYPE_CN[mv.type] || mv.type}</span><span class="tp-chip" style="--tc:#8fb6ff">${category}</span></div>`;
+    if (row) row.outerHTML = `<div class="tag-row">${typeBadge(mv.type)}<span class="tp-chip" style="--tc:#8fb6ff">${category}</span></div>`;
     const score = card.querySelector('.card-score');
     if (score) score.textContent = mv.power;
     const radar = card.querySelector('.attributes');
@@ -961,7 +977,7 @@
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '道具标签';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
-    const filterChip = it.effectTypeFilter ? `<span class="tp-chip" style="--tc:${TYPE_COLOR[it.effectTypeFilter] || '#999'}">${TYPE_CN[it.effectTypeFilter] || it.effectTypeFilter}系</span>` : '';
+    const filterChip = it.effectTypeFilter ? typeBadge(it.effectTypeFilter) : '';
     if (row) row.outerHTML = `<div class="tag-row"><span class="tp-chip tp-legend">${it.category || '通用'}</span>${filterChip}</div>`;
     const score = card.querySelector('.card-score');
     if (score) score.textContent = it.tier * 100;
@@ -977,6 +993,36 @@
     fitCardText();
   }
   const TYPE_COLOR = {normal:'#a8a878',fire:'#f08030',water:'#6890f0',electric:'#f8d030',grass:'#78c850',ice:'#98d8d8',fighting:'#c03028',poison:'#a040a0',ground:'#e0c068',flying:'#a890f0',psychic:'#f85888',bug:'#a8b820',rock:'#b8a038',ghost:'#705898',dragon:'#7038f8',dark:'#705848',steel:'#b8b8d0',fairy:'#ee99ac'};
+  const typeBadge = type => `<span class="tp-chip poke-type" data-poke-type="${safe(type)}" style="--tc:${TYPE_COLOR[type] || '#a8a878'}">${safe(TYPE_CN[type] || type)}</span>`;
+  const typeOptionStyle = type => TYPE_COLOR[type] ? ` style="background:color-mix(in srgb,${TYPE_COLOR[type]} 52%,#fff);color:#17121d"` : '';
+  const SHORT_ABILITY_TEXT = {
+    26:'免疫地面攻击，且不享受仅对接地宝可梦生效的场地增益。重力和黑色铁球可使自身接地。',
+    31:'吸走双方的单体电属性招式，并免疫该招式。首次吸收后，特攻提高10%，持续2回合。',
+    54:'每次攻击后，下一回合必定休息，无法行动。',
+    109:'攻防结算时忽略对手相关能力的提升和降低。',
+    112:'前5回合攻击和速度减半。',
+    114:'吸走双方的单体水属性招式，并免疫该招式。首次吸收后，特攻提高10%，持续2回合。',
+    129:'己方血池不超过一半时，攻击和特攻减半。',
+    180:'队友消耗道具后，首次将自己的道具交给该队友。',
+    216:'其他宝可梦首次完成舞蹈招式后，自身速度提高15%持续1回合，并承接原招的能力变化、扣血与异常。单项能力变化上限10%。',
+    238:'首次受伤后，场上其他宝可梦的速度降低10%，持续2回合。',
+  };
+  function wireTypeSelect(select){
+    if (!select) return;
+    const paint = () => {
+      const color = TYPE_COLOR[select.value];
+      if (color) select.style.setProperty('--tc',color);
+      else select.style.removeProperty('--tc');
+    };
+    select.classList.add('poke-type-select');
+    select.addEventListener('change',paint);
+    paint();
+  }
+  function abilityDescription(trigger,description){
+    const when = trigger.replace(/时$/, '');
+    if (['自身特性生效期间','本特性生效时'].includes(trigger) || description.startsWith(when)) return description;
+    return `${trigger}，${description.replace(/。?$/,'。')}`;
+  }
 
   /* ---------- 点雷达图看单项：换成宝可梦口径（种族值 / 实际能力 / 全图鉴排名） ---------- */
   function statRank(i, base, gen = 9){
@@ -1001,7 +1047,7 @@
 
   /* 供战斗模块复用同一套性格/能力值与图鉴元数据 */
   window.__pokeMon = {
-    STAT_CN, NATURES, TYPE_CN, TYPE_COLOR, VERS, CARD_VERS, REGION,
+    STAT_CN, NATURES, TYPE_CN, TYPE_COLOR, VERS, CARD_VERS, REGION, typeBadge, typeOptionStyle, wireTypeSelect,
     natureOf, natureStats, natureText, statRank, artPath,
     info: (key, level) => pokemonFromKey(key, level).__mon,
     isMonKey, isSpecialKey, isMoveKey, isItemKey,
@@ -1013,6 +1059,21 @@
     awardItem(key){
       const item = ITEMS.find(entry => entry.key === key);
       if (item) collectCard(itemCard(item.cardId), []);
+    },
+    consumeItem(key){
+      if (!isItemKey(key)) return false;
+      const count = equipmentCount(key);
+      if (!count) return false;
+      if (count > 2){
+        save.equipmentCounts[key] = count - 1;
+      } else {
+        if (save.equipmentCounts) delete save.equipmentCounts[key];
+        if (count === 1){
+          save.keys = save.keys.filter(owned=>owned !== key);
+          save.favorites = save.favorites.filter(favorite=>favorite !== key);
+        }
+      }
+      return true;
     },
     SPECIAL_BY_ID, MOVE_BY_CARD_ID, ITEM_BY_CARD_ID, DIAMOND_TIER
   };
@@ -1152,7 +1213,7 @@
     box.innerHTML = `<input id="poDexName" type="search" autocomplete="off" aria-label="按名称或编号搜索" placeholder="名称或编号"><button type="button" id="poDexClear" aria-label="清除搜索" hidden>${icon('close')}</button>`;
     const filters = document.createElement('div');
     filters.className = 'po-dex-filters notr';
-    const opt = (id, label, options, emptyLabel) => `<label><span>${label}</span><select id="${id}" aria-label="${label}">${emptyLabel != null ? `<option value="">${emptyLabel}</option>` : ''}${options.map(([v, l]) => `<option value="${v}">${safe(l)}</option>`).join('')}</select></label>`;
+    const opt = (id, label, options, emptyLabel) => `<label><span>${label}</span><select id="${id}" aria-label="${label}">${emptyLabel != null ? `<option value="">${emptyLabel}</option>` : ''}${options.map(([v, l]) => `<option value="${v}"${id === 'poDexType' ? typeOptionStyle(v) : ''}>${safe(l)}</option>`).join('')}</select></label>`;
     filters.innerHTML =
       opt('poDexKind', '类型', KIND_OPTIONS, null) +
       opt('poDexGen', '世代', GEN_OPTIONS.map(g => [g, '第' + g + '世代']), '全部') +
@@ -1195,6 +1256,7 @@
     bindSelect('#poDexGen', v => { dexGen = v; });
     bindSelect('#poDexVer', v => { dexVer = v; });
     bindSelect('#poDexType', v => { dexType = v; });
+    wireTypeSelect(filters.querySelector('#poDexType'));
     const sort = tools.querySelector('#poDexSort');
     sort.value = binderSort;
     sort.addEventListener('change', () => {
@@ -1225,9 +1287,7 @@
   }
 
   const natureNav = byId('binderNatureNav');
-  const naturePosition = byId('binderNaturePosition');
   const natureProgress = byId('binderNatureProgress');
-  const [prevNature, nextNature] = natureNav.querySelectorAll('button');
   let detailNatures = [], natureIndex = 0;
   function renderBinderNature(direction = 0){
     const focus = natureNav.contains(document.activeElement) ? document.activeElement : null;
@@ -1235,13 +1295,12 @@
     resetCardSwipe();
     renderPerson(p, 'binder');
     natureNav.hidden = detailNatures.length < 2;
+    natureProgress.hidden = natureNav.hidden;
     if (natureNav.hidden) return;
-    naturePosition.textContent = `${p.__mon.nature} · ${natureIndex + 1} / ${detailNatures.length}`;
     natureProgress.max = detailNatures.length;
     natureProgress.value = natureIndex + 1;
-    prevNature.disabled = natureIndex === 0;
-    nextNature.disabled = natureIndex === detailNatures.length - 1;
-    if (focus && !focus.disabled) focus.focus({preventScroll:true});
+    natureProgress.setAttribute('aria-valuetext',`${natureIndex + 1} / ${detailNatures.length}`);
+    if (focus) focus.focus({preventScroll:true});
     if (direction && !motion.matches && typeof card.animate === 'function'){
       card.animate([{transform:`translateX(${direction * 16}px)`,opacity:.68},{transform:'none',opacity:1}],
         {duration:185,easing:'cubic-bezier(.16,1,.3,1)'});
@@ -1257,9 +1316,8 @@
   };
   binderSwipeEnabled = () => screen === 'result' && resultSource === 'binder' && !dialog.open && detailNatures.length > 1;
   stepBinderNature = direction => {
-    const next = natureIndex + direction;
-    if (!binderSwipeEnabled() || next < 0 || next >= detailNatures.length) return false;
-    natureIndex = next;
+    if (!binderSwipeEnabled()) return false;
+    natureIndex = (natureIndex + direction + detailNatures.length) % detailNatures.length;
     sfx('flip');
     renderBinderNature(direction);
     return true;
@@ -1315,11 +1373,12 @@
         const ser = cell.querySelector('.serial');
         if (p.__mon){
           addEnhancementBadge(strong, p.__mon.enhancement);
-          small.textContent = `种族值 ${p.__mon.bst} · ${p.__mon.nature}`;
+          small.classList.add('binder-pokemon-details');
+          small.innerHTML = `<span class="binder-types">${p.__mon.types.map(t=>typeBadge(t)).join('')}</span>${p.__mon.ability ? `<span class="binder-ability-name">${safe(p.__mon.ability.name)}</span>` : ''}`;
           cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
           if (ser) ser.textContent = `NO. ${String(p.__mon.baseId ?? p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
         } else if (p.__move){
-          small.textContent = `${TYPE_CN[p.__move.type] || p.__move.type} · 威力 ${p.__move.power}`;
+          small.innerHTML = `${typeBadge(p.__move.type)} <span>威力 ${p.__move.power}</span>`;
           cell.title = `${p.__move.name} · ${p.__move.description || ''}`;
           if (ser) ser.textContent = `NO. ${String(p.__move.cardId).padStart(5, '0')} · 技能`;
         } else if (p.__item){
@@ -1678,17 +1737,28 @@
       border:1px solid #e7d4a980;border-radius:7px;background:#271f30ed;color:#fff1cd;
       font:750 11px/1.2 var(--sans);font-variant-numeric:tabular-nums}
     #resultView:has(.binder-nature-nav:not([hidden])) .card-stage{touch-action:pan-y}
-    .binder-nature-nav{position:sticky;z-index:5;bottom:max(8px,env(safe-area-inset-bottom));margin:8px auto 0;
-      width:95%;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:8px;align-items:center;
-      padding:4px;border:1px solid #cfc4d2;border-radius:14px;background:#faf6ed;box-shadow:0 5px 12px #221b251f}
-    .binder-nature-nav button{min-width:40px;min-height:40px;display:grid;place-items:center;border-radius:9px;color:#392d46}
-    .binder-nature-nav button:disabled{opacity:.35;cursor:default}
+    .poke-card-types,.binder-types{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
+    .poke-card-types{justify-content:center}
+    .poke-type{background:color-mix(in srgb,var(--tc) 65%,#fff);color:#18121e}
+    select.poke-type-select{box-shadow:inset 0 -3px var(--tc,transparent)}
+    .poke-card-types .poke-type,.binder-meta .poke-type{height:auto;min-height:17px;padding:1px 5px;margin:0;font-size:10px;line-height:1.25}
+    .binder-meta small.binder-pokemon-details{display:flex;align-items:center;gap:4px;flex-wrap:wrap;white-space:normal;overflow:visible}
+    .binder-ability-name{color:#42314a;font-weight:650;overflow-wrap:anywhere}
+    .poke-ability-name{font-weight:750;overflow-wrap:anywhere}
+    .binder-ability{margin:10px auto 0;width:96%;padding:10px 13px;border:1px solid #cfc4d2;
+      border-radius:12px;background:#faf6ed;color:#35283b;font:13px/1.5 var(--sans);overflow-wrap:anywhere}
+    .binder-ability strong{display:block;margin-bottom:2px;color:#3d284a}
+    .binder-ability p{margin:0}
+    .binder-nature-nav{position:absolute;z-index:5;top:clamp(46px,16vw,112px);inset-inline:0%;
+      display:flex;justify-content:space-between;pointer-events:none}
+    .binder-nature-nav button{pointer-events:auto;min-width:40px;min-height:40px;display:grid;place-items:center;
+      border:1px solid #d8c9dc;border-radius:11px;color:#392d46;background:#faf6edf5;box-shadow:0 2px 8px #221b2522}
     .binder-nature-nav button:focus-visible{outline:2px solid #74598e;outline-offset:0}
-    .binder-nature-position{display:grid;gap:4px;text-align:center;color:#392d46;font:700 12px var(--sans);font-variant-numeric:tabular-nums}
-    .binder-nature-position progress{appearance:none;width:100%;height:4px;border:0;border-radius:4px;background:#e1d9e3;color:#6f5387}
-    .binder-nature-position progress::-webkit-progress-bar{background:#e1d9e3;border-radius:4px}
-    .binder-nature-position progress::-webkit-progress-value{background:#6f5387;border-radius:4px}
-    .binder-nature-position progress::-moz-progress-bar{background:#6f5387;border-radius:4px}`;
+    .binder-nature-progress{display:block;appearance:none;width:96%;height:4px;margin:9px auto 0;border:0;border-radius:4px;background:#e1d9e3;color:#6f5387}
+    .binder-nature-nav[hidden],.binder-ability[hidden],.binder-nature-progress[hidden]{display:none}
+    .binder-nature-progress::-webkit-progress-bar{background:#e1d9e3;border-radius:4px}
+    .binder-nature-progress::-webkit-progress-value{background:#6f5387;border-radius:4px}
+    .binder-nature-progress::-moz-progress-bar{background:#6f5387;border-radius:4px}`;
     document.head.appendChild(st);
   } catch (err){}
 
@@ -2430,9 +2500,28 @@
   try { upgradeLayoutAndVisuals(); } catch (e){}
   setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 120);
   setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 800);
+  const UPDATE_TIP_KEY = 'pokecard-update-tip-build';
+  let updateTipShown = false;
+  function showUpdateTip(){
+    if (updateTipShown || screen !== 'home' || dialog.open || !byId('gameBoot').hidden) return;
+    try {
+      if (localStorage.getItem(UPDATE_TIP_KEY) === APP_BUILD){ updateTipShown = true; return; }
+    } catch {}
+    const english = LANG === 'en';
+    openDialog(english ? 'What’s new' : '更新说明', `<p>${english
+      ? 'Regular Pokémon + Eviolite + Gigantamax form = Dynamax in battle + Max Moves'
+      : '常规宝可梦+进化奇石+极巨化形态=战斗中极巨化+极巨化技能'}</p>
+      <p>${english ? 'All type-specific packs can contain moves of the matching type.' : '所有属性卡包可开出同属性技能'}</p>
+      <div class="share-actions"><button type="button" class="claim" id="updateTipOkay">${english ? 'Got it' : '知道了'}</button></div>`);
+    byId('updateTipOkay').addEventListener('click', () => dialog.close());
+    updateTipShown = true;
+    try { localStorage.setItem(UPDATE_TIP_KEY, APP_BUILD); } catch {}
+  }
+  document.addEventListener('pokecardready',showUpdateTip,{once:true});
+  dialog.addEventListener('close',showUpdateTip);
   try {
     const _show = show;
-    show = function(target){ _show(target); try { giftRefresh(); } catch (e){} };
+    show = function(target){ _show(target); try { giftRefresh(); } catch (e){} showUpdateTip(); };
   } catch (e){}
   try {  // 升级时（2 级解锁）立刻重新判断要不要显示礼物按钮
     const _renderLevel = renderLevel;

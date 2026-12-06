@@ -43,9 +43,10 @@
   },
   "eviolite": {
     "tier": 3,
-    "originalEffect": "持有该宝可梦任意版本的Mega、极巨化宝可梦，即完成进化，持续至本次战斗结束，首轮不攻击",
+    "originalEffect": "持有该宝可梦对应的超极巨化卡时，开战极巨化5回合，携带者生命值变为2倍。极巨招式可用时优先施放。",
     "effectType": "battleEvolution",
-    "effectValue": 1
+    "effectValue": 1,
+    "trigger": "battleStart"
   },
   "expert-belt": {
     "tier": 3,

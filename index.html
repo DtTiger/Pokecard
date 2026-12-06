@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="tab-layout">
 <head>
-<meta name="pokecard-build" content="97b7f4d420ccd5d3">
+<meta name="pokecard-build" content="36dd7b7622680a0e">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070d">
@@ -1260,12 +1260,14 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   <section class="result" id="resultView" hidden aria-label="抽到的人生档案">
     <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏档案" aria-pressed="false"></button></div>
     <p class="past-line" id="pastLine" hidden></p>
-    <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article></div>
-    <nav class="binder-nature-nav notr" id="binderNatureNav" aria-label="已持有的性格" hidden>
-      <button type="button" data-nature-step="-1" aria-label="上一个性格" data-icon="back"></button>
-      <div class="binder-nature-position"><span id="binderNaturePosition" aria-live="polite"></span><progress id="binderNatureProgress" aria-label="性格浏览进度"></progress></div>
-      <button type="button" data-nature-step="1" aria-label="下一个性格" data-icon="arrow"></button>
-    </nav>
+    <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article>
+      <nav class="binder-nature-nav notr" id="binderNatureNav" aria-label="已持有的性格" hidden>
+        <button type="button" data-nature-step="-1" aria-label="上一个性格" data-icon="back"></button>
+        <button type="button" data-nature-step="1" aria-label="下一个性格" data-icon="arrow"></button>
+      </nav>
+    </div>
+    <div id="binderAbility" class="binder-ability" hidden></div>
+    <progress class="binder-nature-progress" id="binderNatureProgress" aria-label="性格浏览进度" hidden></progress>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
   </section>
   <section class="market" id="marketView" hidden aria-labelledby="marketTitle">
@@ -1335,7 +1337,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 </div>
 <script>
 (() => {
-  const {path, mirror, integrity} = {"path": "assets/game.97b7f4d420ccd5d3.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-MCSJUqfbJKiwBf4UDSR6ItSYYqUn2jxnF+3icOYfI8M38VDQ3i1FFIdAQ/ThmGZg"};
+  const {path, mirror, integrity} = {"path": "assets/game.36dd7b7622680a0e.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-Rkp/FFpE1rFG/n8OfdrQH/cwT8eIgOd6DgDsKZ1dSqxzx/A6DISalH+tJsN11ROb"};
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
   const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';
@@ -1463,7 +1465,11 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 
   ensureLatest().then(ok => {
     if (!ok) return;                              // 正在强更，别启动旧版本
-    return openGame().then(() => { boot.hidden = true; watchFreshness(); });
+    return openGame().then(() => {
+      boot.hidden = true;
+      document.dispatchEvent(new Event('pokecardready'));
+      watchFreshness();
+    });
   }).catch(() => {
     boot.hidden = false;
     const span = boot.querySelector('.boot-text') || boot.querySelector('span');

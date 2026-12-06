@@ -300,7 +300,7 @@ CORE_ITEMS = (
     ("iron-ball", 1, "速度减半，并令携带者落地，通常因此能受到地面招式攻击。", "ironBall", 0.5, "turnOrder", "数值为速度倍率，另附带落地效果。"),
     ("sticky-barb", 1, "每回合损失最大HP的1/8。受到接触攻击时可转移给未携带道具的攻击者。", "stickyBarb", 0.125, "turnEnd", "数值为扣血比例，接触转移由同一代码另行处理。"),
     ("big-root", 2, "吸取招式及部分持续吸取效果的HP回复量提高30%。", "drainHealMultiplier", 1.3, "drainHeal", ""),
-    ("bright-powder", 2, "对手对携带者使用招式的命中率变为0.9倍。", "incomingAccuracyMultiplier", 0.9, "accuracyRoll", ""),
+    ("bright-powder", 2, "使有概率暴击的攻击暴击率降低10个百分点。", "incomingCritReduction", 0.1, "criticalRoll", ""),
 )
 
 TYPE_ITEMS = (

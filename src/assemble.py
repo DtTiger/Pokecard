@@ -52,9 +52,12 @@ for form in special_forms:
 moves_gt80 = json.load(open(os.path.join(ROOT, 'data', 'moves_gt80.json'), encoding='utf-8'))
 battle_moves = json.loads((Path(ROOT) / 'data' / 'battle_moves.json').read_text(encoding='utf-8'))
 learnsets = json.loads((Path(ROOT) / 'data' / 'learnsets.json').read_text(encoding='utf-8'))
+abilities = json.loads((Path(ROOT) / 'data' / 'abilities.json').read_text(encoding='utf-8'))
 active_move_ids = {move['id'] for move in battle_moves}
 # Retain the card IDs already present in older saves, while drawing from the new catalog.
-moves = battle_moves + [{**move, 'legacy': True} for move in moves_gt80 if move['id'] not in active_move_ids]
+retired_moves = json.loads((Path(ROOT) / 'data' / 'retired_moves.json').read_text(encoding='utf-8'))
+legacy_moves = {move['id']: move for move in moves_gt80 + retired_moves if move['id'] not in active_move_ids}
+moves = battle_moves + [{**move, 'legacy': True} for move in legacy_moves.values()]
 held_items = json.load(open(os.path.join(ROOT, 'data', 'held_items.json'), encoding='utf-8'))
 item_rules = json.loads((Path(ROOT) / 'data' / 'item_rules.json').read_text(encoding='utf-8'))
 assert item_rules.keys() <= {item['key'] for item in held_items}, 'unknown item in local table'
@@ -102,15 +105,21 @@ data_js = 'window.__POKE_PATCH__=' + json.dumps(
          {'id': 'lgp', 'name': "Let's Go! 皮卡丘", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#f2c53d'},
          {'id': 'lge', 'name': "Let's Go! 伊布", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#b57850'},
      ],
-     'special': special_forms, 'moves': moves, 'items': held_items, 'itemCopy': item_copy, 'learnsets': learnsets},
+     'special': special_forms, 'moves': moves, 'items': held_items, 'itemCopy': item_copy,
+     'learnsets': learnsets, 'abilities': abilities},
     ensure_ascii=False, separators=(',', ':')
 ) + ';\n'
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()
 learnset_rules = (Path(ROOT) / 'battle_learnsets.js').read_text(encoding='utf-8')
 logic = logic.replace('/*__BATTLE_LEARNSETS__*/', learnset_rules, 1)
+ability_lookup = (Path(ROOT) / 'battle_ability_lookup.js').read_text(encoding='utf-8')
+logic = logic.replace('/*__BATTLE_ABILITY_LOOKUP__*/', ability_lookup, 1)
 battle = open(os.path.join(ROOT, 'battle_ui.js'), encoding='utf-8').read()
 battle_engine = (Path(ROOT) / 'battle_engine.js').read_text(encoding='utf-8')
 battle_engine = battle_engine.replace('/*__BATTLE_MOVES__*/', (Path(ROOT) / 'battle_moves.js').read_text(encoding='utf-8'), 1)
+battle_engine = battle_engine.replace('/*__BATTLE_DYNAMAX__*/', (Path(ROOT) / 'battle_dynamax.js').read_text(encoding='utf-8'), 1)
+battle_engine = battle_engine.replace('/*__BATTLE_ABILITIES__*/', (Path(ROOT) / 'battle_abilities.js').read_text(encoding='utf-8'), 1)
+battle_engine = battle_engine.replace('/*__BATTLE_FIELD__*/', (Path(ROOT) / 'battle_field.js').read_text(encoding='utf-8'), 1)
 roster_adapter = (Path(ROOT) / 'battle_rosters.js').read_text(encoding='utf-8')
 pack_config = (Path(ROOT) / 'pack_config.js').read_text(encoding='utf-8')
 relay_source = (Path(REPO) / 'server' / 'server.js').read_text(encoding='utf-8')
@@ -316,6 +325,7 @@ runtime_prelude = '\n'.join([
     data_js.replace('window.__POKE_PATCH__=', 'const DATA = ', 1),
     'const LEARNSETS = DATA.learnsets;',
     learnset_rules,
+    ability_lookup,
     'const randomFor = ' + html.split('const randomFor = ', 1)[1].split('\n};', 1)[0] + '\n};',
     '  const STAT_CN =' + logic.split('  const STAT_CN =', 1)[1].split('  /* 每个版本', 1)[0],
     '  const PROTECTION_LEVEL_CUTOFF' + battle.split('  const PROTECTION_LEVEL_CUTOFF', 1)[1].split('  const REDUCE', 1)[0],
@@ -323,7 +333,7 @@ runtime_prelude = '\n'.join([
     '  const HP_EARLY_LEVEL' + battle.split('  const HP_EARLY_LEVEL', 1)[1].split('  const nameplate', 1)[0],
     battle_engine,
     roster_adapter,
-    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, BOT_TEAM_LIMIT, MAX_ROUND}};",
+    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND}};",
 ])
 (Path(REPO) / 'server' / 'battle-runtime.cjs').write_text(runtime_prelude + '\n', encoding='utf-8', newline='\n')
 assert html.count(build_marker) == 1, 'service worker build marker not unique'

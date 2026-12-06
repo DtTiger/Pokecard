@@ -1,9 +1,6 @@
 // Shared by the equipment picker and the trusted roster validator.
 function canLearn(card, move){
-  if (!card || !move) return false;
-  const version = card.versionId || card.ver?.id;
-  const group = LEARNSETS.versions[version];
-  return group !== undefined && !!LEARNSETS.groups[group]?.[card.id]?.includes(move.id);
+  return !!(card && move && (move.customTerrain ? card.types?.includes(move.type) : LEARNSETS.byPokemon[card.id]?.includes(move.id)));
 }
 
 function firstMatchingSkill(selection, allowed){

@@ -4,6 +4,7 @@ const formById = new Map(DATA.special.map(form => [form.id,form]));
 const movesById = new Map(DATA.moves.map(move => [move.cardId,move]));
 const itemsById = new Map(DATA.items.map(item => [item.cardId,item]));
 const itemsBySlug = new Map(DATA.items.map(item => [item.key,item]));
+const versionsById = new Map([...DATA.vers,...DATA.specialVers].map(version=>[version.id,version]));
 const cardId = key => Number(String(key).split(':')[0]);
 const moveInfo = key => movesById.get(cardId(key));
 const itemInfo = key => itemsById.get(cardId(key));
@@ -27,28 +28,32 @@ function battleCard(key, enhancement, selection, itemKey, evolutionKey){
   const stats = enhancedStats(base,nature,enhancement,`${id}:${savedVi * NAT_COUNT + nature.idx}`);
   const formVersions = variant?.versions?.length ? variant.versions : legacyVersions;
   const versionId = variant ? formVersions?.[hashStr(String(id)) % formVersions.length] || DATA.vers[0].id : version.id;
-  const learnForm = {id,versionId};
+  const learnForm = {id,versionId,types:variant?.types || standard[2]};
   const item = itemInfo(itemKey);
   const skillKey = firstMatchingSkill(selection,key => canLearn(learnForm,moveInfo(key)));
   let evolution = null;
   const form = formById.get(cardId(evolutionKey));
-  if (item?.effectType === 'battleEvolution' && !variant && form?.baseId === id && ['mega','gmax'].includes(form.formType)){
+  if (item?.effectType === 'battleEvolution' && !variant && form?.baseId === id && form.key.endsWith('-gmax')){
     evolution = battleCard(evolutionKey,enhancement);
   }
-  return {id,key,bst,stats,versionId,name:variant?.name || standard[1],types:variant?.types || standard[2],
+  return {id,key,bst,base,stats,versionId,name:variant?.name || standard[1],types:variant?.types || standard[2],
+    ability: variant || version.gen >= standard[5] ? abilityFor(DATA.abilities,id,versionsById.get(versionId)) : null,
     tier:variant && variant.formType !== 'variant' ? 5 : tierFor(bst),
-    skill:moveInfo(skillKey),skillKey,item,itemKey:item ? itemKey : '',evolution,enhancement};
+    skill:moveInfo(skillKey),skillKey,item,itemKey:item ? itemKey : '',evolution,enhancement,
+    formType:variant?.formType,formKey:variant?.key,baseId:variant?.baseId};
 }
 
 function roster(player, cap = 1800){
   if (!Array.isArray(player.lineup) || player.lineup.length !== 3 || new Set(player.lineup).size !== 3) return null;
   const cards = player.lineup.map((key,i) => battleCard(key,player.enhancements?.[key] || 0,
     player.skills?.[i],player.items?.[i],player.evolutions?.[i]));
-  if (cards.some(card => !card) || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
+  if (cards.some(card => !card || (card.item?.effectType === 'battleEvolution' && !card.evolution))
+      || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
   return cards;
 }
 
 const BOT_TEAM_LIMIT = 2000;
+const HARD_BOT_TEAM_LIMIT = 2200;
 const BOT_PRESETS = [
   {name:'小林', slots:[[150,94,'life-orb'],[249,143,'leftovers'],[445,434,'sitrus-berry']]},
   {name:'阿彻', slots:[[383,619,'soft-sand'],[250,257,'leftovers'],[149,200,'sitrus-berry']]},
@@ -61,29 +66,45 @@ const BOT_PRESETS = [
   {name:'千夜', slots:[[1007,370,'black-belt'],[1008,85,'magnet'],[983,874,'leftovers']]},
   {name:'霜见', slots:[[646,824,'never-melt-ice'],[800,473,'twisted-spoon'],[134,676,'sitrus-berry']]}
 ];
-const preparedBots = BOT_PRESETS.map((preset,index) => {
+const HARD_BOT_PRESETS = [
+  {name:'小林',slots:[[493,63,'life-orb'],[10043,370,'leftovers'],[10049,444,'sitrus-berry']]},
+  {name:'阿彻',slots:[[493,76,'scope-lens'],[10044,473,'assault-vest'],[10076,418,'sitrus-berry']]},
+  {name:'小满',slots:[[493,434,'life-orb'],[10079,245,'sharp-beak'],[10062,94,'leftovers']]},
+  {name:'晴川',slots:[[493,63,'life-orb'],[10079,200,'sharp-beak'],[10325,434,'sitrus-berry']]},
+  {name:'小岚',slots:[[493,416,'life-orb'],[10044,248,'leftovers'],[10319,85,'magnet']]},
+  {name:'阿澈',slots:[[493,63,'assault-vest'],[10079,19,'sharp-beak'],[10089,434,'leftovers']]}
+];
+function prepareBot(preset,index,hard){
   const lineup = preset.slots.map(([id],slot) => {
-    const vi = DATA.vers.findLastIndex(version => LEARNSETS.groups[LEARNSETS.versions[version.id]]?.[id]?.length);
-    if (vi < 0) throw new Error(`Missing learnset for ${id}`);
+    if (formById.has(id)) return `${id}:${(index * 3 + slot) % NAT_COUNT}`;
+    const vi = DATA.vers.findIndex(version => version.id === LEARNSETS.latestVersion[id]);
+    if (vi < 0) throw new Error(`Missing card version for ${id}`);
     return `${id}:${vi * NAT_COUNT + (index * 3 + slot) % NAT_COUNT}`;
   });
   const skills = preset.slots.map(([,preferred], i) => {
     const card = battleCard(lineup[i],0);
-    const group = LEARNSETS.groups[LEARNSETS.versions[card.versionId]];
-    const moves = (group[card.id] || []).map(id => movesById.get(30000 + id)).filter(move => move && !move.legacy);
+    const moves = DATA.moves.filter(move => !move.legacy && canLearn(card,move));
     const chosen = moves.find(move => move.id === preferred) || moves.sort((a,b) =>
       Number(card.types.includes(b.type)) - Number(card.types.includes(a.type)) || b.tier - a.tier || b.power - a.power)[0];
     return chosen ? `${chosen.cardId}:0` : '';
   });
   const items = preset.slots.map((slot) => `${itemsBySlug.get(slot[2])?.cardId || itemsBySlug.get('sitrus-berry').cardId}:0`);
-  const bot = {id:`bot-${index}`,name:preset.name,lineup,skills,items,evolutions:['','','']};
-  if (!roster(bot,BOT_TEAM_LIMIT) || skills.some(key => !key)) throw new Error(`Invalid preset: ${preset.name}`);
+  const bot = {id:`bot-${index}`,index,name:preset.name,lineup,skills,items,evolutions:['','','']};
+  const cards = roster(bot,hard ? HARD_BOT_TEAM_LIMIT : BOT_TEAM_LIMIT);
+  if (!cards || cards.some(card=>!card.skill || !card.item)
+      || (hard && cards.reduce((sum,card)=>sum + card.bst,0) !== HARD_BOT_TEAM_LIMIT)) throw new Error(`Invalid preset: ${preset.name}`);
   return bot;
-});
+}
+const preparedBots = BOT_PRESETS.map((preset,index)=>prepareBot(preset,index,false));
+const preparedHardBots = HARD_BOT_PRESETS.map((preset,index)=>prepareBot(preset,index + preparedBots.length,true));
 
-function createBot(level,enhancement,seed,previousIndex){
-  let index = seed % preparedBots.length;
-  if (index === previousIndex) index = (index + 1) % preparedBots.length;
-  const bot = preparedBots[index];
-  return {...bot,index,level,points:0,bot:true,enhancements:Object.fromEntries(bot.lineup.map(key => [key,enhancement]))};
+function createBot(level,hard,seed,previousIndex){
+  const pool = hard ? preparedHardBots : preparedBots;
+  let index = seed % pool.length;
+  if (pool[index].index === previousIndex) index = (index + 1) % pool.length;
+  const bot = pool[index];
+  const average = hard ? 10 + Math.floor(seed / pool.length) % 41 : 0;
+  const spread = Math.min(5,average - 10,50 - average);
+  const levels = hard ? [average-spread,average,average+spread] : [0,0,0];
+  return {...bot,level,points:0,bot:true,enhancements:Object.fromEntries(bot.lineup.map((key,i)=>[key,levels[(i+index) % 3]]))};
 }

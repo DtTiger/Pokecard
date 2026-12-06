@@ -496,11 +496,11 @@
     "name": "光粉",
     "category": "通用",
     "tier": 2,
-    "originalEffect": "对手对携带者使用招式的命中率变为0.9倍。",
-    "effectType": "incomingAccuracyMultiplier",
-    "effectValue": 0.9,
+    "originalEffect": "使有概率暴击的攻击暴击率降低10个百分点。",
+    "effectType": "incomingCritReduction",
+    "effectValue": 0.1,
     "effectTypeFilter": "",
-    "trigger": "accuracyRoll",
+    "trigger": "criticalRoll",
     "notes": ""
   },
   {

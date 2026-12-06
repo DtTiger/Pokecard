@@ -1,11 +1,13 @@
-  const HARD_STATUS = {freeze:'冰冻', sleep:'睡眠', confuse:'混乱', paralyze:'麻痹', flinch:'畏缩', recover:'休息'};
+  const HARD_STATUS = {freeze:'冰冻', sleep:'睡眠', confuse:'混乱', paralyze:'麻痹', flinch:'畏缩', charm:'着迷', recover:'休息'};
   const STATUS_NAMES = {...HARD_STATUS, burn:'灼伤', poison:'中毒', toxic:'剧毒', bind:'束缚', curse:'诅咒', nightmare:'恶梦', yawn:'瞌睡'};
   const activeEffects = (unit, round) => unit.effects.filter(effect => effect.start <= round && round <= effect.end);
   const ailment = (unit, round, ...names) => activeEffects(unit, round).some(effect => names.includes(effect.status));
   const skillLog = (unit, name, text, kind) => ({side:unit.side, who:unit.c.name, name, text, kind});
   const cooldownFor = power => Math.floor((power + 1e-9) / 60);
   const percentOf = (hp, pct) => hp > 0 && pct > 0 ? fractionOf(hp, pct / 100) : 0;
-  const grounded = (unit,round) => effectOf(unit) === 'ironBall' || effectOf(unit) !== 'groundImmunityUntilHit'
+  const grounded = (unit,round) => activeEffects(unit,round).some(effect=>effect.gravity)
+    || effectOf(unit) === 'ironBall' || effectOf(unit) !== 'groundImmunityUntilHit'
+    && ![26,312].includes(abilityId(unit,round))
     && (!unit.c.types.includes('flying') || activeEffects(unit,round).some(effect => effect.loseFlying));
 
   function addEffect(unit, move, round, turns, effect){
@@ -14,21 +16,40 @@
     return record;
   }
 
-  function applyStatus(unit, move, round, status, turns, amount = 0, logs = []){
-    for (const guard of activeEffects(unit, round)){
-      if (guard.statusImmunity?.includes(status)) return false;
-      if (guard.controlWard && HARD_STATUS[status] && status !== 'recover'){
-        guard.controlWard = false;
-        logs.push(skillLog(unit, guard.source, `抵消${STATUS_NAMES[status]}`, 'guard'));
+  function applyStatus(unit, move, round, status, turns, amount = 0, logs = [], {self = false, maxControlRoll, reflected = false,
+    fromFoe = !self && move.abilitySource?.side !== unit.side} = {}){
+    const preventsAction = status !== 'recover' && Object.hasOwn(HARD_STATUS,status);
+    if (status !== 'recover' && (fieldBlocksStatus(unit,status,round)
+        || abilityBlocksStatus(unit,status,round,{move,self,logs}))) return false;
+    if (preventsAction && maxControlRoll){
+      turns = 1;
+      if (unit.receivedControl && maxControlRoll() >= .35){
+        logs.push(skillLog(unit,move.name,`抵抗${STATUS_NAMES[status]}`,'guard'));
         return false;
       }
+    } else if (!fromFoe || abilityId(move.abilitySource,round) !== 151){
+      for (const guard of activeEffects(unit, round)){
+        if (guard.statusImmunity?.includes(status)) return false;
+        if (!self && guard.controlWard && preventsAction){
+          guard.controlWard = false;
+          logs.push(skillLog(unit, guard.source, `抵消${STATUS_NAMES[status]}`, 'guard'));
+          return false;
+        }
+      }
     }
-    addEffect(unit, move, round, turns, {status, amount});
-    logs.push(skillLog(unit, move.name, `${STATUS_NAMES[status]} ${turns} 回合`, HARD_STATUS[status] ? 'flinch' : 'recoil'));
+    addEffect(unit, move, round, turns, {status, amount, fromFoe});
+    if (preventsAction && !self) unit.receivedControl = true;
+    logs.push({...skillLog(unit, move.name, `${STATUS_NAMES[status]} ${turns} 回合`, HARD_STATUS[status] ? 'flinch' : 'recoil'),i:unit.i,status});
+    if (!self && !reflected && abilityId(unit,round) === 28 && move.abilitySource
+        && ['burn','poison','toxic','paralyze'].includes(status) && abilityUse(unit,'synchronize')){
+      applyStatus(move.abilitySource,{name:'同步',damageClass:'status'},round,status,status === 'paralyze' ? 1 : 2,
+        status === 'paralyze' ? 0 : 4,logs,{reflected:true});
+    }
     return true;
   }
 
   function changeStats(unit, move, round, turns, changes, logs, hostile = true){
+    changes = abilityStatChange(unit,move,round,turns,changes,logs,hostile);
     if (!changes.length) return;
     if (changes.some(([, value]) => value < 0)){
       const effect = effectOf(unit);
@@ -39,6 +60,7 @@
       }
     }
     addEffect(unit, move, round, turns, {stats:changes, positive:changes[0][1] > 0});
+    reactAbilityStats(unit,round,changes);
     logs.push(skillLog(unit, move.name, changes.map(([stat,value]) => `${STAT_CN[stat]} ${value > 0 ? '+' : ''}${value}%`).join('、'), changes[0][1] > 0 ? 'boost' : 'guard'));
   }
 
@@ -65,50 +87,60 @@
     return (hard ? [20,15,10,5,3] : [30,25,20,15,10])[tier] / 100;
   }
 
+  const hasSuppressibleItem = unit => unit.item && unit.item.effectType !== 'battleEvolution';
+
   function applySecondary(move, context){
     const {a,d,round,main,first,power,random,logs,attacker,ev} = context;
     const effect = move.secondary;
     if (!effect || (!main && !effect.allTargets)) return;
     if (move.id === 252 && !first || move.id === 403 && a.roundStats[5] <= d.roundStats[5]
-        || move.id === 556 && d.acted || move.id === 914 && !d.effects.some(e => e.start === round + 1 && e.stats && e.positive)) return;
-    if (random() >= effectChance(power, effect.hard)) return;
+        || move.id === 556 && d.acted || move.id === 914 && !d.effects.some(e => e.start === round + 1
+          && (e.stats ?? e.abilityStats)?.some(([,value]) => value > 0))) return;
+    const originalChance = effect.chance == null ? effectChance(power,effect.hard) : effect.chance / 100;
+    const chance = abilityId(a,round) === 32 && !move.maxMove ? Math.min(.75,originalChance+.10) : originalChance;
+    if (random() >= chance) return;
     const target = effect.self ? a : d;
     if (effect.randomStatus){
       const status = effect.randomStatus[Math.floor(random() * effect.randomStatus.length)];
       const dot = HARD_STATUS[status] ? 0 : 4;
       applyStatus(d, move, round, status, dot ? 2 : 1, dot, logs);
     }
-    if (effect.status) applyStatus(target, move, round, effect.status, effect.turns, effect.dot, logs);
-    if (effect.stats) changeStats(target, move, round, effect.turns, effect.stats, logs);
+    if (effect.status) applyStatus(target, move, round, effect.status, effect.turns, effect.dot, logs,{self:effect.self});
+    if (effect.stats) changeStats(target, move, round, effect.turns, effect.stats, logs,!effect.self);
     if (effect.healBlock) addEffect(d, move, round, effect.turns, {healBlock:effect.healBlock});
     if (effect.dispel) dispel(d, round);
-    if (effect.suppressItem && d.item && !d.itemSuppressedOnce){
+    if (effect.suppressItem && hasSuppressibleItem(d) && !d.itemSuppressedOnce
+        && !(abilityId(d,round) === 60 && abilityUse(d,'stickyHold'))){
       addEffect(d, move, round, 2, {suppressItem:true});
       d.itemSuppressedOnce = true;
       logs.push(skillLog(d, move.name, '道具效果暂停 2 回合', 'break'));
     }
     if (effect.eatBerry && d.item?.key?.endsWith('-berry')){
-      d.item = null;
+      const berry = d.item;
+      consumeBerry(d);
+      logs.push({...trigger(d,berry,'树果已被消耗','break'),consumed:true,i:d.i});
       ev.healDmg += applySkillHeal(attacker, a, a, percentOf(ev.dmg, effect.eatBerry), round);
     }
   }
 
   function targetPower(move, a, d, team, round){
-    const hits = move.hits === 3.5 && effectOf(a) === 'multiHitMinimum' ? 4.5 : move.hits || 1;
+    const hits = move.hits === 3.5 && abilityId(a,round) === 92 ? 4
+      : move.hits === 3.5 && effectOf(a) === 'multiHitMinimum' ? 4.5 : move.hits || 1;
     let power = (move.power || 0) * hits;
     switch (move.id){
       case 57: if (d.charging?.move.id === 291) power *= 1.2; break;
-      case 67: if (d.hpStat >= a.hpStat * 1.25) power = 110; else if (d.hpStat > a.hpStat) power = 80; break;
+      case 67: if (abilityWeight(d,round) >= abilityWeight(a,round) * 1.25) power = 110;
+        else if (abilityWeight(d,round) > abilityWeight(a,round)) power = 80; break;
       case 205: case 210: power *= 1 + Math.min(2, a.combo) * .5; break;
       case 263: if (ailment(a, round, 'burn', 'poison', 'toxic', 'paralyze')) power = 100; break;
-      case 282: if (d.item) power *= 1.5; break;
+      case 282: if (hasSuppressibleItem(d)) power *= 1.5; break;
       case 323: power = Math.max(60, 130 * team.hp / team.max); break;
       case 360: if (a.roundStats[5] <= d.roundStats[5] * .5) power = 115; else if (a.roundStats[5] <= d.roundStats[5] * .75) power = 85; break;
       case 371: if (d.acted) power = 90; break;
-      case 389: case 909: if (d.acted || !d.isAttacking) power *= .5; break;
       case 474: if (ailment(d, round, 'poison', 'toxic')) power = 110; break;
-      case 484: if (a.hpStat >= d.hpStat * 1.5) power = 120; else if (a.hpStat >= d.hpStat * 1.25) power = 90; break;
-      case 506: if (ailment(d, round, 'burn', 'poison', 'toxic', ...Object.keys(HARD_STATUS))) power = 110; break;
+      case 484: if (abilityWeight(a,round) >= abilityWeight(d,round) * 1.5) power = 120;
+        else if (abilityWeight(a,round) >= abilityWeight(d,round) * 1.25) power = 90; break;
+      case 506: if (abilityId(d,round) === 213 || ailment(d, round, 'burn', 'poison', 'toxic', ...Object.keys(HARD_STATUS))) power = 110; break;
       case 512: if (!a.item) power = 100; break;
     }
     return Math.round(power * 2) / 2;
@@ -126,7 +158,7 @@
   }
 
   function skillGuard(d, team, move, type, physical, area, round){
-    if (move?.id === 566) return {factor:1, shield:null, guard:null};
+    if (move?.id === 566 || move?.maxEffect === 'pierce') return {factor:1, shield:null, guard:null};
     const guards = activeEffects(d, round).filter(effect => effect.guard
       && (!effect.guardType || effect.guardType === type) && (!effect.guardClass || effect.guardClass === (physical ? 'physical' : 'special'))
       && (!effect.area || area) && !(move?.id === 280 && effect.guardClass === 'physical'));
@@ -140,6 +172,15 @@
 
   function applyUtility(move, a, d, attacker, round, ev){
     const {itemTriggers:logs} = ev;
+    if (move.terrain){
+      setEnvironment(a.world,'terrain',move.terrain,round+1,move.terrainTurns);
+      return;
+    }
+    if (WEATHER_MOVES[move.id]){
+      setEnvironment(a.world,'weather',WEATHER_MOVES[move.id],round+1,move.id === 883 ? 3 : 4,
+        move.id === 883 ? .15 : .25);
+      return;
+    }
     const add = (unit, turns, effect) => addEffect(unit, move, round, turns, effect);
     const team = (turns, effect, filter = () => true) => attacker.units.filter(filter)
       .forEach(unit => add(unit, turns, {...effect, positive:true}));
@@ -147,7 +188,7 @@
     const onGround = unit => grounded(unit,round);
     const stats = (changes, turns, targets = attacker.units) => targets.forEach(unit => changeStats(unit, move, round, turns, changes, logs));
     const heal = (target, pct) => { ev.healDmg += applySkillHeal(attacker, a, target, percentOf(target.hpStat, pct), round); };
-    const status = (target, value, turns, amount) => applyStatus(target, move, round, value, turns, amount, logs);
+    const status = (target, value, turns, amount) => applyStatus(target, move, round, value, turns, amount, logs,{self:target === a});
     const teamGuard = (guard, turns, effect = {}, filter) => team(turns, {guard,...effect}, filter);
     switch (move.id){
       case 14: stats([[1,15]],3); break;
@@ -156,36 +197,39 @@
       case 92: status(d,'toxic',3,4); break;
       case 97: case 397: stats([[5,15]],2); break;
       case 105: heal(a,35); break;
-      case 109: status(d,'confuse',1); break;
-      case 113: teamGuard(30,5,{guardClass:'special'}); break;
-      case 115: case 694: teamGuard(30,5,{guardClass:'physical'}); break;
+      case 109: case 186: status(d,'confuse',1); break;
+      case 113: teamGuard(20,5,{guardClass:'special'}); break;
+      case 115: teamGuard(20,5,{guardClass:'physical'}); break;
+      case 694:
+        if (weatherAt(a.world,round) === 'snow') teamGuard(20,5);
+        else ev.actionText += ' · 需要雪天';
+        break;
       case 116: team(3,{critBonus:15}); break;
       case 156:
+        if (attacker.hp >= attacker.max || activeEffects(a,round).some(e=>e.healBlock)
+            || !status(a,'sleep',2)){
+          ev.actionText += ' · 未能入睡';
+          break;
+        }
         heal(a,50);
-        a.effects = a.effects.filter(e => !e.status || ['recover','yawn','curse','nightmare'].includes(e.status));
-        status(a,'sleep',2);
+        a.effects = a.effects.filter(e => !e.status || e.status === 'sleep' && e.start === round+1
+          || ['recover','yawn','curse','nightmare'].includes(e.status));
         break;
       case 164:
+        if (attacker.hp <= percentOf(a.hpStat,12)){
+          ev.actionText += ' · 血量不足';
+          break;
+        }
         ev.recoilDmg = damageTeam(attacker,percentOf(a.hpStat,12));
         add(attacker,2,{shield:percentOf(a.hpStat,22)});
         break;
-      case 171: if (ailment(d,round,'sleep')) status(d,'nightmare',1,15); break;
+      case 171: if (abilityId(d,round) === 213 || ailment(d,round,'sleep')) status(d,'nightmare',1,15); break;
       case 174: ev.recoilDmg = damageTeam(attacker,percentOf(a.hpStat,12)); status(d,'curse',2,8); break;
-      case 182: case 197: case 596: add(attacker,1,{oneGuard:move.id === 182 ? 50 : move.id === 197 ? 45 : 30, reflect:move.id === 596}); break;
+      case 182: case 197: case 596: add(attacker,1,{oneGuard:move.id === 182 ? 40 : move.id === 197 ? 35 : 20, reflect:move.id === 596}); break;
       case 191: team(3,{attack:15,attackType:'ground'},onGround); break;
-      case 201:
-        stats([[4,20]],4,attacker.units.filter(typed('rock')));
-        teamGuard(15,4,{area:true}, unit => ['ground','steel','rock'].some(type => typed(type)(unit)));
-        break;
       case 204: stats([[1,-15]],2,[d]); break;
       case 219: team(3,{statusImmunity:['burn','poison','toxic'],controlWard:true}); break;
       case 236: case 355: heal(a,30); if (move.id === 355) add(a,1,{loseFlying:true}); break;
-      case 240: case 241: {
-        const water = move.id === 240, type = water ? 'water' : 'fire';
-        team(4,{attack:25,attackType:type},typed(type));
-        teamGuard(15,4,{guardType:water ? 'fire' : 'water'});
-        break;
-      }
       case 261: status(d,'burn',3,5); break;
       case 268: team(1,{attack:30,attackType:'electric',oneHit:true}); stats([[4,10]],1); break;
       case 269: add(d,1,{taunt:true}); break;
@@ -200,28 +244,31 @@
       case 390: team(3,{poisonOnHit:true}); break;
       case 417: stats([[3,15]],3); break;
       case 432: dispel(d,round); stats([[5,-10]],1,[d]); break;
-      case 469: teamGuard(35,3,{area:true}); break;
-      case 483: case 678: {
-        const type = move.id === 483 ? 'bug' : 'psychic';
-        team(5,{attack:15,attackType:type,guard:30},typed(type));
-        break;
-      }
-      case 580: team(5,{attack:30,attackType:'grass'},typed('grass')); break;
-      case 581: teamGuard(25,3,{guardType:'dragon'}); team(3,{controlWard:true},onGround); break;
+      case 469: teamGuard(25,3,{area:true}); break;
+      case 483: team(5,{attack:15,attackType:'bug',guard:20},typed('bug')); break;
       case 601: stats([[3,15],[4,15]],3); break;
-      case 604: team(4,{attack:25,attackType:'electric'},unit => onGround(unit) && typed('electric')(unit));
-        team(4,{statusImmunity:['sleep']},onGround); break;
+      case 608: stats([[1,-10]],2,[d]); break;
       case 676: heal(d,25); break;
-      case 883: teamGuard(20,3); team(3,{attack:15,attackType:'ice'},typed('ice')); break;
-      case 913: team(3,{critBonus:10}); team(3,{critBonus:15},typed('dragon')); break;
+      case 913: team(3,{critBonus:10},unit=>!unit.c.types.includes('dragon')); team(3,{critBonus:15},typed('dragon')); break;
     }
   }
 
+  const maxMoveReady = (unit,round) => round <= unit.dynamaxUntil && round >= unit.maxReadyRound;
+
   function moveForRound(unit, team, round){
-    if (unit.charging?.round === round || unit.locked?.round === round) return unit.skill;
+    const effects = activeEffects(unit,round);
+    const taunted = effects.some(effect => effect.taunt);
+    if (maxMoveReady(unit,round)){
+      const max = maxMoveFor(unit);
+      return taunted && max.damageClass === 'status' ? null : max;
+    }
+    if (unit.charging?.round === round) return unit.charging.move;
+    if (unit.locked?.round === round) return unit.locked.move;
+    if (abilityId(unit,round) === 54 && unit.abilityState.loafRound === round) return null;
+    if (abilityId(unit,round) === 255 && unit.abilityState.lockedSkill === 0) return null;
     const move = unit.skill;
-    if (!move || unit.delayedHit || round < unit.readyRound) return null;
-    const taunted = activeEffects(unit,round).some(effect => effect.taunt);
+    if (!move || unit.delayedHit || round < unit.readyRound || move.id === 252 && round !== 1) return null;
+    if (effects.some(effect=>effect.seal || effect.torment && unit.lastMove === `skill:${move.id}`)) return null;
     if (taunted && move.damageClass === 'status' || team.hp === team.max && [105,156,236,355].includes(move.id)) return null;
     return move;
   }
@@ -229,7 +276,7 @@
   function settleAilments(unit, team, round, logs){
     const ticks = new Map();
     for (const effect of activeEffects(unit, round)){
-      if (effect.status === 'yawn') applyStatus(unit, {name:effect.source}, round, 'sleep', 1, 0, logs);
+      if (effect.status === 'yawn') applyStatus(unit, {name:effect.source}, round, 'sleep', 1, 0, logs,{fromFoe:effect.fromFoe});
       if (!effect.amount) continue;
       const pct = effect.amount + (effect.status === 'toxic' ? 2 * (round - effect.start) : 0);
       const group = effect.status === 'toxic' ? 'poison' : effect.status;
@@ -237,8 +284,16 @@
     }
     let damage = 0;
     for (const effect of ticks.values()){
+      const ability = abilityId(unit,round);
+      if (ability === 98) continue;
+      if (ability === 90 && ['poison','toxic'].includes(effect.status)){
+        const healed = applySkillHeal(team,unit,unit,percentOf(unit.hpStat,Math.min(5,effect.pct)),round);
+        if (healed) logs.push(abilityLog(unit,round,`回复 ${healed} HP`,'heal'));
+        continue;
+      }
+      if (ability === 85 && effect.status === 'burn') effect.pct *= .5;
       const dealt = damageTeam(team, percentOf(unit.hpStat,effect.pct));
-      if (dealt) logs.push(skillLog(unit,effect.source,`${STATUS_NAMES[effect.status]}损失 ${dealt} HP`,'recoil'));
+      if (dealt) logs.push({...skillLog(unit,effect.source,`${STATUS_NAMES[effect.status]}损失 ${dealt} HP`,'recoil'),i:unit.i,status:effect.status});
       damage += dealt;
     }
     return damage;
@@ -251,27 +306,38 @@
 
   function performTurn(round, act, d, teams, protection, random, delayed){
     const a = act.unit;
-    const attacker = teams[a.side], defender = teams[d.side], move = act.move;
+    if (a.exhausted && !delayed) return [];
+    const attacker = teams[a.side], defender = teams[d.side];
+    let move = act.move;
+    if (!delayed && maxMoveReady(a,round)){
+      // Finish an equipped move after a ready Max Move, without dropping its pending phase.
+      if (a.charging?.round === round) a.charging.round++;
+      if (a.locked?.round === round) a.locked.round++;
+    }
     const forcedCharge = !delayed && a.charging?.round === round, forcedRepeat = !delayed && a.locked?.round === round;
-    const skip = !delayed && (round === 1 && a.c.evolution ? '完成进化，本回合无法行动' :
-      a.flinched ? '畏缩，本回合无法行动' :
-      activeEffects(a, round).filter(e => HARD_STATUS[e.status]).sort((p,q) => q.end - p.end)
-        .map(e => `${HARD_STATUS[e.status]}，本回合无法行动`)[0]);
+    const blockedByAbility = !delayed && abilityActionBlocked(a,round,move);
+    const blockingStatus = !delayed && !blockedByAbility && activeEffects(a,round)
+      .filter(effect=>HARD_STATUS[effect.status]).sort((p,q)=>q.end-p.end)[0];
+    const blocked = blockedByAbility || blockingStatus?.status;
     if (forcedCharge) a.charging = null;
     if (forcedRepeat) a.locked = null;
     if (delayed) a.delayedHit = false;
-    if (skip){
+    if (blocked){
       a.combo = 0;
-      const ev = skillEvent(round,a,d,move,teams,{},skip);
+      if (blockingStatus?.fromFoe) a.abilityState.controlBlockedRound = round;
+      const ev = skillEvent(round,a,d,move,teams,{status:blocked},`${HARD_STATUS[blocked]}，本回合无法行动`);
       if (forcedCharge || forcedRepeat){
-        const confused = forcedRepeat && applyStatus(a,move,round,'confuse',1,0,ev.itemTriggers);
+        const confused = forcedRepeat && move.id === 200 && applyStatus(a,move,round,'confuse',1,0,ev.itemTriggers,{self:true});
         a.readyRound = round + (confused ? 1 : move.cooldown ?? cooldownFor(move.power)) + 1;
       }
       return [ev];
     }
-    const cast = move && !forcedCharge && !forcedRepeat && !delayed ? {castMoveId:move.id} : {};
+    if (!delayed && a.skill?.id === 210 && round >= a.readyRound && move?.id !== 210) a.combo = 0;
+    const cast = move && !forcedCharge && !forcedRepeat && !delayed
+      ? {castMoveId:move.id,...(move.tier >= 3 ? {castTier:move.tier,castType:move.type} : {})} : {};
 
-    if (move?.charge && !forcedCharge && !delayed){
+    const sunny = [76,669].includes(move?.id) && (isSunny(weatherAt(a.world,round)) || abilityId(a,round) === 310);
+    if (move?.charge && !forcedCharge && !delayed && !sunny){
       a.charging = {round:round+1, move};
       return [skillEvent(round,a,d,move,teams,cast,`${move.name} · 蓄力`)];
     }
@@ -280,56 +346,82 @@
       a.delayedHit = true;
       return [skillEvent(round,a,d,move,teams,cast,`${move.name} · 将在第 ${round+2} 回合开始结算`)];
     }
+    const failed = abilityBeforeMove(a,d,move,round)
+      || (move?.id === 252 && round !== 1 ? '仅首回合可使用' : '')
+      || ([389,909].includes(move?.id) && (d.acted || !d.isAttacking) ? '对手没有待执行的攻击' : '');
+    if (failed){
+      if (move?.maxMove) a.maxReadyRound = round + move.cooldown + 1;
+      else if (move) a.readyRound = round + (move.cooldown ?? cooldownFor(move.power)) + 1;
+      return [skillEvent(round,a,d,move,teams,cast,`${move?.name ?? '行动'} · ${failed}`)];
+    }
+    const redirected = abilityRedirect(a,d,move,round);
     const healAlly = move?.id === 676 && attacker.hp <= attacker.max * .5;
     if (move?.damageClass === 'status' || healAlly){
-      if (healAlly) d = a;
+      d = healAlly ? adjacentAllies(a).sort((x,y)=>y.hpStat-x.hpStat)[0] ?? a : redirected;
       const ev = skillEvent(round,a,d,move,teams,cast,move.name);
       const foeTarget = move.target === 'foe';
-      a.readyRound = round + (healAlly ? 1 : 5) + 1;
-      if ((foeTarget && move.id === 86 && chosenAttack(a,d,move,round).mult === 0) || ((move.accuracy ?? 100) < 100 && random() >= move.accuracy / 100)){
-        ev.actionText += ' · 未命中或无效';
+      if (move.maxMove) a.maxReadyRound = round + move.cooldown + 1;
+      else a.readyRound = round + (healAlly ? 1 : 5) + 1;
+      if (foeTarget && move.id === 86 && chosenAttack(a,d,move,round).mult === 0){
+        ev.actionText += ' · 属性免疫';
         return [ev];
       }
-      applyUtility(move,a,d,attacker,round,ev);
+      if (move.maxMove) applyMaxEffect(move,a,d,attacker,defender,round,ev,random);
+      else if (!abilityBlocksUtility(a,d,move,round,ev)){
+        const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
+        applyUtility(prepared,a,d,attacker,round,ev);
+      }
+      abilityAfterMove(a,d,move,round,ev,random);
       Object.assign(ev,health(teams));
       if (ev.healDmg) ev.actionText += ` · 回复 ${ev.healDmg} HP`;
       if (ev.recoilDmg) ev.actionText += ` · 损失 ${ev.recoilDmg} HP`;
       return [ev];
     }
 
-    const targets = [d];
+    const targets = [redirected];
     if (move?.extraTargets){
       targets.push(...defender.units.filter(unit => unit !== d && (move.target === 'all' || Math.abs(unit.i - d.i) === 1)).slice(0,move.extraTargets));
+      if (move.friendlyArea) targets.push(...attacker.units.filter(unit=>unit !== a && Math.abs(unit.i-a.i) === 1));
     }
     const powers = targets.map((target,i) => move ? targetPower(move,a,target,attacker,round) * (i ? move.extraPower : 1) : 0);
     const totalPower = powers.reduce((sum,power) => sum+power,0) * (move?.fixedCrit ? 1.5 : 1);
     const continues = move?.id === 200 && !forcedRepeat;
-    if (continues) a.locked = {round:round+1};
+    if (continues) a.locked = {round:round+1,move};
+    else if (move?.maxMove) a.maxReadyRound = round + move.cooldown + 1;
     else if (move) a.readyRound = round + cooldownFor(totalPower) + 1;
     act.items = act.items || [];
     const events = [];
     for (const effect of a.effects) effect.usedThisCast = false;
     a.attackBonusApplied = false;
     const first = move && !a.skillHit;
-    for (let i=0; i<targets.length && attacker.hp && defender.hp; i++){
+    for (let i=0; i<targets.length; i++){
       const target = targets[i];
-      const ev = attackEvent(round,act,target,attacker,defender,protection[target.side],random,
-        {power:powers[i],totalPower,main:i===0,area:targets.length>1,first});
-      if (i === 0) Object.assign(ev,cast);
+      if (!teams[target.side].hp) continue;
+      const ev = attackEvent(round,act,target,attacker,teams[target.side],target.side === a.side ? 0 : protection[target.side],random,
+        {power:powers[i],totalPower,main:i===0,area:targets.length>1,first,teams});
+      if (!events.length) Object.assign(ev,cast);
       events.push(ev);
     }
     const last = events.at(-1);
     if (last && move){
-      const connected = events.some(ev => !ev.miss && ev.mult !== 0);
+      const connected = events.some(ev => ev.shieldType !== 'immune');
       if (connected){
-        a.skillHit = true;
+        if (move.maxMove && defender.hp && attacker.hp) applyMaxEffect(move,a,d,attacker,defender,round,last,random);
+        if (!move.maxMove) a.skillHit = true;
         if (move.selfDrop) changeStats(a,move,round,move.selfDrop.turns,move.selfDrop.stats,last.itemTriggers,false);
       }
-      const recovery = move.recover ? 'recover' : forcedRepeat ? 'confuse' : '';
-      if (recovery && applyStatus(a,move,round,recovery,1,0,last.itemTriggers)) a.readyRound = round + 2;
+      const recovery = move.recover ? 'recover' : forcedRepeat && move.id === 200 ? 'confuse' : '';
+      if (recovery && applyStatus(a,move,round,recovery,1,0,last.itemTriggers,{self:true})) a.readyRound = round + 2;
       if (move.hpCost) last.recoilDmg += damageTeam(attacker, percentOf(a.hpStat,move.hpCost));
+      if (move.selfFaint){
+        a.exhausted = true;
+        last.itemTriggers.push(skillLog(a,move.name,'自身倒下，退出剩余回合的行动','recoil'));
+      }
+      if (move.id === 205 && connected && a.combo < 2) a.locked = {round:round+1,move};
+      if (move.id === 205 && (!connected || a.combo === 2)) a.combo = -1;
       if (move.id === 205 || move.id === 210) a.combo = connected ? a.combo+1 : 0;
       Object.assign(last,health(teams));
     }
+    if (last) abilityAfterMove(a,d,move,round,last,random);
     return events;
   }

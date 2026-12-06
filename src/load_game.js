@@ -127,7 +127,11 @@
 
   ensureLatest().then(ok => {
     if (!ok) return;                              // 正在强更，别启动旧版本
-    return openGame().then(() => { boot.hidden = true; watchFreshness(); });
+    return openGame().then(() => {
+      boot.hidden = true;
+      document.dispatchEvent(new Event('pokecardready'));
+      watchFreshness();
+    });
   }).catch(() => {
     boot.hidden = false;
     const span = boot.querySelector('.boot-text') || boot.querySelector('span');

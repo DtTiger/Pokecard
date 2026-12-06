@@ -18,10 +18,10 @@
   const DAILY_BATTLES = 5;
   const TEAM_SIZE = 3;
   const MATCH_TIMEOUT = 8000;
-  const MATCH_START_DELAY = 2000;
+  const MATCH_START_DELAY = 1000, SKIP_DELAY = 5000;
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
-  const T_LUNGE = 350, T_GAP = 290;
+  const T_LUNGE = 400, T_GAP = 340;
   const PROTECTION_LEVEL_CUTOFF = 50;
   const LEVEL_GAP_LIMIT = 50;
   const PROTECTION_SCALE = 1000;
@@ -31,10 +31,13 @@
     const gap = Math.max(0, Math.min(LEVEL_GAP_LIMIT, attackerLevel - defenderLevel));
     return gap * PROTECTION_PER_LEVEL;
   }
-  const DEFENSE_PIVOT = 200;
-  const defenseMultiplier = defense => DEFENSE_PIVOT / (DEFENSE_PIVOT + Math.max(0, defense));
+  function defenseReduction(defense){
+    const effectiveDefense = Math.max(0, defense);
+    return effectiveDefense / (3 * (effectiveDefense + 75));
+  }
+  const defenseMultiplier = defense => 1 - defenseReduction(defense);
   const percent = ratio => `${Math.round(ratio * 1000) / 10}%`;
-  const defensePercent = defense => percent(1 - defenseMultiplier(defense));
+  const defensePercent = defense => percent(defenseReduction(defense));
   const protectionPercent = protection => percent(protection / PROTECTION_SCALE);
   const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e){ return false; } })();
 
@@ -171,18 +174,18 @@
     const skillKey = S.firstMatchingSkill(selection,key => S.canLearn(m,moveInfo(key)));
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
     let evolution = null;
-    if (item?.effectType === 'battleEvolution' && !m.isDiamond){
-      const eligible = form => form?.isDiamond && form.baseId === m.id && ['mega','gmax'].includes(form.formType);
+    if (item?.effectType === 'battleEvolution' && !m.formType){
+      const eligible = form => form?.baseId === m.id && form.key.endsWith('-gmax');
       const candidates = evolutionKey === undefined
         ? save.keys.filter(k => {
           const form = S.SPECIAL_BY_ID.get(keyId(k));
-          return form?.baseId === m.id && ['mega','gmax'].includes(form.formType);
+          return eligible(form);
         }).sort((a,b) => S.SPECIAL_BY_ID.get(keyId(b)).bst - S.SPECIAL_BY_ID.get(keyId(a)).bst || keyId(a)-keyId(b) || a.localeCompare(b))
         : [evolutionKey];
       const formKey = candidates[0];
       if (formKey && isMonKey(formKey)){
         const form = S.info(formKey, m.enhancement);
-        if (eligible(form)) evolution = {...form, key:formKey};
+        if (form && eligible(S.SPECIAL_BY_ID.get(form.id))) evolution = {...form, key:formKey};
       }
     }
     return {...m,key,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution};
@@ -190,21 +193,17 @@
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
   const teamHpBonus = mons => mons.reduce((sum, card) => sum + card.stats[0] - card.base[0], 0);
-  /* 血量 = 上阵三只实际 HP 之和 × 等级倍率。150–300 级保持 3 倍，其后线性升到 4 倍。 */
-  const HP_EARLY_LEVEL = 150, HP_LATE_LEVEL = 300;
-  const teamHpStat = mons => mons.reduce((sum, card) => sum + (card.stats ? card.stats[0] : 0), 0);
-  const hpScale = lv => {
-    const level = Math.min(LV_MAX, Math.max(1, lv));
-    if (level <= HP_EARLY_LEVEL) return 1 + 2 * level / HP_EARLY_LEVEL;
-    return 3 + Math.max(0, level - HP_LATE_LEVEL) / (LV_MAX - HP_LATE_LEVEL);
-  };
+  /* 200 级血量封顶，沿用 150 级达到 3 倍的成长曲线。 */
+  const HP_EARLY_LEVEL = 150;
+  const battleHpStat = card => (card.stats?.[0] || 0) * (card.formType === 'gmax' ? 1.5 : 1);
+  const teamHpStat = mons => mons.reduce((sum, card) => sum + battleHpStat(card), 0);
+  const hpScale = lv => 1 + 2 * Math.min(HP_EARLY_LEVEL, Math.max(1, lv)) / HP_EARLY_LEVEL;
   const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span>${enhancementBadge(c.enhancement)}</span>`;
   const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
-  const typeCN = c => c.types.map(typeName).join('/');
   function typeColorStyle(type){
     const color = S.TYPE_COLOR?.[type];
     return /^#[\da-f]{3,8}$/i.test(color) ? ` style="--po-type-color:${color}"` : '';
@@ -477,13 +476,37 @@
       font-size:9px;font-weight:900;line-height:16px;text-align:center;opacity:0;transform:scale(.4);
       transition:transform .16s,opacity .16s;z-index:2}
     .mt-unit .ord.on{opacity:1;transform:scale(1)}
+    .mt-unit.is-dynamax{border-color:#d44280;background:linear-gradient(145deg,#fff5fa,#ffd9eb);box-shadow:inset 0 0 14px #d442802b}
+    .mt-unit.is-dynamax .mt-art img{transform:scale(1.2);filter:drop-shadow(0 0 5px #e95299ab)}
+    .mt-unit.form-shift .mt-art{animation:mt-form-shift .44s steps(5,end) both}
+    @keyframes mt-form-shift{0%{transform:scale(.8);filter:brightness(1.7)}38%{transform:scale(1.22);filter:brightness(1.3)}100%{transform:scale(1);filter:none}}
+    .mt-dynamax-timer{position:absolute;right:2px;top:2px;z-index:3;color:#fff;background:#942450;border-radius:4px;padding:2px 4px;font-size:8px;font-weight:800;font-variant-numeric:tabular-nums}
+    .mt-status-list{position:absolute;left:3px;bottom:3px;z-index:3;display:flex;gap:1px;max-width:65%;overflow:hidden}
+    .mt-status-list span,.mt-status-fx{display:grid;place-items:center;background:var(--status-color);color:#fff;font-weight:900}
+    .mt-status-list span{border-radius:4px;font-size:8px;min-width:12px;height:12px}
+    .mt-status-fx{position:absolute;pointer-events:none;z-index:5;inset:12%;border-radius:50%;font-size:19px;box-shadow:0 0 7px var(--status-color);animation:mt-status-frame .48s steps(5,end) both}
+    .mt-status-fx[data-status="freeze"]{border-radius:15%;animation-name:mt-ice-frame}
+    .mt-status-fx[data-status="sleep"],.mt-status-fx[data-status="yawn"]{animation-name:mt-sleep-frame}
+    .mt-status-fx[data-status="burn"]{animation-name:mt-burn-frame}
+    @keyframes mt-status-frame{0%{transform:scale(.45) rotate(-15deg);opacity:0}32%{transform:scale(1.06);opacity:1}100%{transform:scale(1.26) rotate(18deg);opacity:0}}
+    @keyframes mt-ice-frame{0%{transform:scale(.35);opacity:0}42%{transform:scale(1.15);opacity:1}80%{transform:scale(1);opacity:.65}100%{transform:scale(1.22);opacity:0}}
+    @keyframes mt-sleep-frame{0%{transform:translate(0,10px) scale(.65);opacity:0}38%{opacity:1}100%{transform:translate(9px,-14px) scale(1.1);opacity:0}}
+    @keyframes mt-burn-frame{0%{transform:translateY(10px) scaleX(.8);opacity:0}34%{transform:scale(1.1);opacity:1}100%{transform:translateY(-12px) scale(.8,1.3);opacity:0}}
+    .mt-skill-banner{position:absolute;top:35%;left:4%;right:4%;z-index:12;padding:8px;text-align:center;pointer-events:none;
+      color:#fff9e7;font-size:15px;font-weight:900;text-shadow:0 1px 3px #17121f;background:linear-gradient(90deg,transparent,#201628 14%,var(--skill-color) 50%,#201628 86%,transparent);
+      animation:mt-skill-banner .5s ease-out both}
+    .mt-skill-banner[hidden],.mt-dynamax-timer[hidden]{display:none}
+    @keyframes mt-skill-banner{0%{opacity:0;transform:translateX(-12px)}18%,77%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(8px)}}
+    .mt-attack-trail{position:absolute;z-index:7;pointer-events:none;height:7px;border-radius:50%;transform-origin:0 50%;
+      background:linear-gradient(90deg,transparent,var(--fx-color) 68%,#fff);box-shadow:0 0 7px var(--fx-color);animation:mt-trail .36s ease-out both}
+    .mt-attack-trail.special{height:12px;background:linear-gradient(90deg,transparent,var(--fx-color) 55%,#fff);box-shadow:0 0 11px var(--fx-color)}
+    @keyframes mt-trail{0%{transform:rotate(var(--theta)) scaleX(.15);opacity:0}32%{opacity:.9}74%{transform:rotate(var(--theta)) scaleX(1);opacity:1}100%{transform:rotate(var(--theta)) scaleX(1);opacity:0}}
     .mt-unit.turn{box-shadow:0 0 0 2px var(--fx-color,#dcbd84),0 10px 20px -12px var(--fx-color,#b8873f);z-index:4}
     .mt-unit[data-shield-type]{box-shadow:0 0 0 2px #6688b8}
     .mt-unit[data-shield-type="item"]{box-shadow:0 0 0 2px #d89b38}
     .mt-unit[data-shield-type="immune"]{box-shadow:0 0 0 2px #8b76a8}
     .mt-unit.hit{animation:mt-hit .32s ease}
     .mt-unit.hit-heavy{animation:mt-hit-heavy .38s ease}
-    .mt-unit.dodge{animation:mt-dodge .36s cubic-bezier(.25,.9,.3,1)}
     .mt-unit.lunge-u{animation:mt-lunge-u .44s cubic-bezier(.25,.92,.3,1)}
     .mt-unit.lunge-d{animation:mt-lunge-d .44s cubic-bezier(.25,.92,.3,1)}
     .mt-unit.down{filter:grayscale(1) brightness(.95);opacity:.4}
@@ -491,7 +514,6 @@
     @keyframes mt-lunge-d{0%{transform:translate3d(0,0,0)}18%{transform:translate3d(0,-5px,0) scale(.96)}42%{transform:translate3d(0,20px,0) scale(1.07)}100%{transform:translate3d(0,0,0)}}
     @keyframes mt-hit{0%,100%{transform:translate3d(0,0,0)}22%{transform:translate3d(6px,0,0)}52%{transform:translate3d(-5px,0,0)}78%{transform:translate3d(3px,0,0)}}
     @keyframes mt-hit-heavy{0%,100%{transform:translate3d(0,0,0)}18%{transform:translate3d(-8px,2px,0) scale(.95)}44%{transform:translate3d(7px,-2px,0) scale(1.03)}72%{transform:translate3d(-4px,1px,0)}}
-    @keyframes mt-dodge{0%,100%{transform:translate3d(0,0,0);opacity:1}35%{transform:translate3d(14px,-3px,0);opacity:.72}70%{transform:translate3d(6px,0,0);opacity:.9}}
     .mt-mid{display:flex;align-items:center;gap:8px;color:#9b6c22;font-size:9.5px;font-weight:900;letter-spacing:.22em;padding:0 2px}
     .mt-mid:before,.mt-mid:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#a7772f44,transparent)}
     .mt-banner{position:absolute;left:50%;top:6px;transform:translate(-50%,-16px);padding:3px 14px;border-radius:12px;
@@ -546,7 +568,8 @@
     .mt-skip{margin-top:10px}
     @media(prefers-reduced-motion:reduce){
       .mt-hp i,.mt-hp .mt-hp-lag{transition:none}
-      .mt-slash,.mt-ring,.mt-shield-fx,.mt-stage.quake,.mt-unit.lunge-u,.mt-unit.lunge-d,.mt-unit.hit,.mt-unit.hit-heavy,.mt-unit.dodge{animation:none!important}
+      .mt-slash,.mt-ring,.mt-shield-fx,.mt-stage.quake,.mt-unit.lunge-u,.mt-unit.lunge-d,.mt-unit.hit,.mt-unit.hit-heavy{animation:none!important}
+      .mt-status-fx,.mt-unit.form-shift .mt-art,.mt-skill-banner,.mt-attack-trail{animation:none!important}
     }
 
     /* ---------- 对战奖励（一条显示） ---------- */
@@ -707,7 +730,12 @@
       assigned.push(key);
       return key;
     });
-    const items = validated(team.items,isItemKey,S.itemInfo);
+    const assignedItems = [];
+    const items = validated(team.items,isItemKey,S.itemInfo).map(key=>{
+      if (!key || assignedItems.filter(assigned=>assigned === key).length >= S.equipmentCount(key)) return '';
+      assignedItems.push(key);
+      return key;
+    });
     const changed = (list, before) => list.some((key, i) => key !== before?.[i]);
     if (initialized !== team.lineupInitialized || changed(next, team.lineup)
         || changed(skills, team.skills) || changed(items, team.items)){
@@ -910,14 +938,15 @@
   }
   function pickerSelect(id, label, options, all = true, selected = ''){
     const choices = all ? [['', '全部'], ...options] : options;
-    return `<label class="po-sort-line notr"><span>${label}</span><select id="${id}">${choices.map(([value, text]) =>
-      `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
+    return `<label class="po-sort-line notr"><span>${label}</span><select id="${id}"${label === '属性' ? ' data-type-picker' : ''}>${choices.map(([value, text]) =>
+      `<option value="${esc(value)}"${value === selected ? ' selected' : ''}${label === '属性' ? S.typeOptionStyle?.(value) || '' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
   }
   const searchText = value => String(value ?? '').normalize('NFKC').trim().toLowerCase();
   const matchesName = (card, term) => searchText(card.name).includes(term) ||
     (/^\d+$/.test(term) && [card.id, card.baseId, card.cardId, keyId(card.key)].some(id => Number(id) === Number(term)));
 
   function wirePicker(results, row, pick){
+    body.querySelectorAll('[data-type-picker]').forEach(select=>S.wireTypeSelect?.(select));
     const list = body.querySelector('[data-picker-list]');
     const input = body.querySelector('[data-picker-name]');
     const more = body.querySelector('[data-picker-more]');
@@ -1020,7 +1049,7 @@
   function buildItemPicker(slot){ buildEquipmentPicker('items', slot); }
   function skillOption(skill, selected, used){
     const grade = skill.base ? 'BASE' : RARITIES[skill.tier]?.key || 'R';
-    const description = skill.description || (skill.recoil > 0 ? `造成伤害，反伤为实际伤害的 ${skill.recoil}%。` : '按招式属性和对应攻防结算伤害。');
+    const description = skill.description || (skill.recoil > 0 ? `造成伤害，施放者按实际伤害的 ${skill.recoil}% 扣减己方血池。` : '按招式属性和对应攻防结算伤害。');
     return `<button type="button" class="po-line po-skill-entry" data-pick="${esc(skill.key)}"${selected ? ' aria-current="true"' : ''}${used ? ' disabled' : ''}>
       <span class="po-skill-identity">${skillIcon(skill)}
         <span class="po-picker-card">
@@ -1223,11 +1252,9 @@
     const send = obj => { try { socket.send(JSON.stringify(obj)); } catch (e){} };
 
     const submitted = pvp.name;
+    let joinedMons;
     socket.onopen = () => {
       send({t: 'hello', id: pvp.id, name: submitted || undefined, nicknamePending: pvp.nicknamePending, level: payload.level});
-      const {lineup, enhancements, skills, items, evolutions} = payload;
-      send({t: 'join', build: APP_BUILD, lineup, enhancements, skills, items, evolutions});
-      cb.onStatus('已连接服务器，正在排队…');
     };
     socket.onmessage = ev => {
       let m = null;
@@ -1237,6 +1264,13 @@
         acceptServerName(m, submitted);
         for (const receipt of m.receipts || []) receiveBattleResult({room:receipt.room,reward:receipt.reward,combat:{result:receipt.result}});
         if (Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
+        if (!joinedMons){
+          const {lineup, enhancements, skills, evolutions} = payload;
+          const items = payload.items.map((key,i)=>key === activeLineup().items[i] && S.equipmentCount(key) ? key : '');
+          joinedMons = lineup.map((key,i)=>cardOf(key,enhancements[key],skills[i],items[i],evolutions[i]));
+          send({t:'join',build:APP_BUILD,lineup,enhancements,skills,items,evolutions});
+          cb.onStatus('已连接服务器，正在排队…');
+        }
       } else if (m.t === 'waiting'){
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
@@ -1251,7 +1285,7 @@
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
-                       bot:foe.bot === true, combat:m.combat, reward:m.reward, room:m.room});
+                       bot:foe.bot === true, combat:m.combat, reward:m.reward, room:m.room, myMons:joinedMons});
       } else if (m.t === 'board' && Array.isArray(m.list)){
         replaceBoard(m.list);
       } else if (m.t === 'error'){
@@ -1270,8 +1304,6 @@
     }, 1000);
   }
 
-  const evolvedCard = c => c.evolution ? {...c, ...c.evolution} : c;
-
   function unitCard(c, side, i, matchPreview){
     const gear = matchPreview ? matchGear(c) : '';
     const portrait = `<div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>`;
@@ -1281,6 +1313,7 @@
     ].filter(Boolean).join('');
     return `<div class="mt-unit ${side}${isDiamond(c) ? ' is-dia' : ''}" data-side="${side}" data-i="${i}">
       <span class="ord"></span>
+      ${matchPreview ? '' : '<span class="mt-dynamax-timer" hidden></span><span class="mt-status-list"></span>'}
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(c)}</b>
       <div class="mt-sub"><span class="nat">${c.nature}</span>速${c.stats[5]}</div>
@@ -1290,6 +1323,7 @@
   function stageHTML(myMons, foeMons, banner, matchPreview = false){
     return `<div class="mt-stage" data-stage>
       <div class="mt-banner" data-banner>${banner || ''}</div>
+      ${matchPreview ? '' : '<div class="mt-skill-banner" data-skill-banner hidden aria-hidden="true"></div>'}
       <div class="mt-row foe">${foeMons.map((c, i) => unitCard(c, 'foe', i, matchPreview)).join('')}</div>
       <div class="mt-mid">VS</div>
       <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i, matchPreview)).join('')}</div>
@@ -1402,12 +1436,13 @@
   function rulesHTML(){
     const daily = `每天前 ${DAILY_BATTLES} 场对战每场额外送 1 包（高级球 90% / 究极球 9% / 大师球 1%），大师球每天最多 1 张。`;
     return `<p>每只宝可梦最多装备本版本能学的 1 招。BASE 招式自动解锁。技能槽为空或招式正在冷却时，使用威力 0 的普通攻击或普通特攻，取对当前目标伤害较高的一种。</p>
-      <p>本系招式伤害 ×1.15，暴击伤害 ×1.5。攻击范围、命中、攻防和属性克制按各目标结算，实际伤害计入共享血池。</p>
-      <p>防御降低物理伤害，特防降低特殊伤害。${DEFENSE_PIVOT} 点减伤 ${defensePercent(DEFENSE_PIVOT)}，超过 ${DEFENSE_PIVOT} 点后仍有收益。</p>
+      <p>本系招式伤害 ×1.15。基础暴击率 5%，暴击加成相加，上限 100%，暴击伤害 ×1.5。攻击范围、攻防和属性克制按各目标结算。</p>
+      <p>防御降低物理伤害，特防降低特殊伤害。100 点减伤 ${defensePercent(100)}，225 点减伤 ${defensePercent(225)}，单靠属性计算的减伤率逐渐接近 33.3%。</p>
+      <p>该宝可梦血量是单只宝可梦的战斗 HP 属性乘以训练家等级的血量倍率。持续伤害按每只受影响宝可梦的血量分别计算，再从队伍共享血池扣除。</p>
       <p>受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。</p>
       <p>变化类招式冷却 5 回合，有威力的招式每满 60 点有效威力冷却 1 回合。多回合招式在最后一个施放阶段完成后开始冷却。攻击后招式自带的强制无法行动回合覆盖该招冷却。</p>
       <p><b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。</p>
-      <p>服务器结算真人与人机对战。8 秒未匹配到玩家时分配人机，每场有 20% 概率获得文柚果。</p>
+      <p>服务器结算真人与人机对战。8 秒未匹配到玩家时分配人机。当天已完成 50 场人机对战后，人机改用种族值 2200 的阵容。每场有 20% 概率获得文柚果。</p>
       <p>${daily}</p>`;
   }
   function buildRulesPage(){
@@ -1488,6 +1523,11 @@
     if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
     const totalBst = mons.reduce((n, c) => n + c.bst, 0);
     if (totalBst > TEAM_BST_LIMIT){ pokeToast(`${BST_HINT}（现在 ${totalBst}），去阵型换一只`); return; }
+    const unpaired = mons.find(card=>card.item?.effectType === 'battleEvolution' && !card.evolution);
+    if (unpaired){
+      pokeToast(unpaired.formType ? '进化奇石需要由普通形态携带。' : `请先持有${unpaired.name}对应的超极巨化卡。`);
+      return;
+    }
     const level = Math.max(1, Math.min(LV_MAX, lvOf()));
     const enhancements = Object.fromEntries(mons.filter(c => c.enhancement).map(c => [c.key, c.enhancement]));
     const payload = {level, lineup: mons.map(c => c.key), enhancements,
@@ -1506,7 +1546,7 @@
     const onMatched = foe => {
       if (stack.at(-1) !== matching) return;
       receiveBattleResult(foe);
-      const myMons = mons;
+      const myMons = foe.myMons || mons;
       const note = foe.bot ? '8 秒内未匹配到玩家，服务器已安排练习对手' : '';
       go('匹配成功', () => buildMatchSuccess(myMons, foe, note, level), {replace: true});
       pokeToast('匹配成功', {duration: 1000, animate: false});
@@ -1547,17 +1587,16 @@
     const protection = levelProtection(Math.max(myLevel, foe.level), Math.min(myLevel, foe.level));
     const levelNote = protection ? `${myLevel < foe.level ? '我方' : '对手'}获得 ${protectionPercent(protection)} 等级免伤。` : '';
     body.innerHTML = `${topBars(myMons, foe, myLevel)}${stageHTML(myMons, foe.mons, '', true)}
-      <p class="po-rule" role="status">${note ? `${note}。` : ''}${levelNote}2 秒后自动开始对战。</p>`;
+      <p class="po-rule" role="status">${note ? `${note}。` : ''}${levelNote}1 秒后自动开始对战。</p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
   }
 
   function buildBattle(myMons, foe, myLv){
     const res = foe.combat;
-    const myMax = res.start.me, foeMax = res.start.foe;
-    const myForms = myMons.map(evolvedCard), foeForms = foe.mons.map(evolvedCard);
-    body.innerHTML = `${topBars(myForms, {...foe, mons:foeForms}, myLv)}${stageHTML(myForms, foeForms, '')}
+    let myMax = res.start.me, foeMax = res.start.foe;
+    body.innerHTML = `${topBars(myMons, foe, myLv)}${stageHTML(myMons, foe.mons, '')}
       <div class="po-log" id="poLog"></div>
-      <button type="button" class="po-btn ghost mt-skip" id="poSkip">跳过动画</button>`;
+      <button type="button" class="po-btn ghost mt-skip" id="poSkip" disabled>5 秒后可跳过</button>`;
 
     body.querySelector('[data-foe-name]').textContent = foe.name;
     const bars = {me: body.querySelector('[data-hp="me"] i'), foe: body.querySelector('[data-hp="foe"] i')};
@@ -1565,9 +1604,13 @@
     const hpBox = {me: body.querySelector('[data-hp="me"]'), foe: body.querySelector('[data-hp="foe"]')};
     const nums = {me: body.querySelector('[data-num="me"]'), foe: body.querySelector('[data-num="foe"]')};
     const banner = body.querySelector('[data-banner]');
+    const skillBanner = body.querySelector('[data-skill-banner]');
+    const skipButton = body.querySelector('#poSkip');
     const stage = body.querySelector('[data-stage]');
     const log = body.querySelector('#poLog');
     const units = {me: [], foe: []};
+    const originalCards = {me:myMons,foe:foe.mons};
+    const dynamaxEnd = new Map();
     stage.querySelectorAll('.mt-unit').forEach(el => units[el.dataset.side].push(el));
 
     const battle = stack.at(-1);
@@ -1589,6 +1632,11 @@
       nums.me.textContent = `HP ${meHp} / ${myMax}`;
       nums.foe.textContent = `HP ${foeHp} / ${foeMax}`;
     };
+    function updateHP(ev){
+      if (ev.maxHp){ myMax = ev.maxHp.me; foeMax = ev.maxHp.foe; }
+      meHp = ev.meHp; foeHp = ev.foeHp;
+      paintHP();
+    }
     const showBanner = (text, ms) => {
       banner.textContent = text;
       banner.classList.add('show');
@@ -1599,6 +1647,82 @@
       const c = S.TYPE_COLOR?.[type];
       return /^#[\da-f]{3,8}$/i.test(c) ? c : '#d89b38';
     };
+    const statusLooks = {
+      freeze:['❄','冰冻','#53b9ed'],sleep:['zZ','睡眠','#7263c7'],confuse:['✦','混乱','#dc862a'],
+      paralyze:['ϟ','麻痹','#c88608'],flinch:['!','畏缩','#a65c30'],recover:['…','休息','#777196'],
+      burn:['♨','灼伤','#e0553d'],poison:['●','中毒','#a64bb0'],toxic:['●','剧毒','#8d3299'],
+      bind:['↻','束缚','#9f7139'],curse:['◈','诅咒','#744799'],nightmare:['☾','恶梦','#5041a7'],yawn:['·','瞌睡','#7263c7'],
+      leech:['✿','播种','#4c8541'],taunt:['!','挑衅','#ba5b33'],seal:['×','招式封锁','#9c424f'],torment:['≠','连招限制','#96694b'],
+      healBlock:['−','回复受限','#865276'],suppressItem:['×','道具暂停','#865276']
+    };
+    function updateStatuses(entries){
+      for (const side of ['me','foe']) for (const unit of units[side]) unit.querySelector('.mt-status-list').replaceChildren();
+      for (const {side,i,effects} of entries) for (const status of effects){
+        const look = statusLooks[status], el = units[side]?.[i];
+        if (!look || !el) continue;
+        const [icon,label,color] = look;
+        const badge = document.createElement('span');
+        badge.textContent = icon;
+        badge.title = label;
+        badge.setAttribute('aria-label',label);
+        badge.dataset.status = status;
+        badge.style.setProperty('--status-color',color);
+        el.querySelector('.mt-status-list').appendChild(badge);
+      }
+    }
+    function pulseStatus(el,status){
+      const look = statusLooks[status];
+      if (!el || !look) return;
+      const fx = document.createElement('span');
+      fx.className = 'mt-status-fx';
+      fx.dataset.status = status;
+      fx.style.setProperty('--status-color',look[2]);
+      fx.textContent = look[0];
+      fx.setAttribute('aria-hidden','true');
+      el.querySelector('.mt-art').appendChild(fx);
+      setTimeout(()=>fx.remove(),480);
+    }
+    function renderEffects(ev){
+      if (ev.status) pulseStatus(units[ev.side]?.[ev.i],ev.status);
+      for (const effect of ev.itemTriggers){
+        const unit = units[effect.side]?.[effect.i];
+        if (effect.status) pulseStatus(unit,effect.status);
+        if (effect.consumed) unit?.querySelector('.mt-eq-dot.it')?.remove();
+      }
+    }
+    function showSkill(ev){
+      if (!ev.castTier) return 0;
+      skillBanner.style.setProperty('--skill-color',fxColor(ev.castType));
+      skillBanner.textContent = ev.moveName;
+      skillBanner.hidden = false;
+      setTimeout(()=>{ skillBanner.hidden = true; },500);
+      return 500;
+    }
+    function showForm(ev){
+      const el = units[ev.side][ev.i], card = originalCards[ev.side][ev.i];
+      const form = ev.form;
+      if (form.active) dynamaxEnd.set(el,ev.round + form.remaining - 1);
+      else dynamaxEnd.delete(el);
+      const image = el.querySelector('.mt-art img');
+      const portrait = form.key ? S.info(form.key,card.enhancement) : card;
+      image.src = new URL(artOf(portrait || card),document.baseURI).href;
+      image.onerror = () => { image.onerror = null; image.src = defaultArt(portrait || card); };
+      el.querySelector('.poke-name').textContent = form.name;
+      el.classList.toggle('is-dynamax',form.active);
+      el.classList.add('form-shift');
+      setTimeout(()=>el.classList.remove('form-shift'),440);
+      showBanner(form.active ? `${form.name} · 极巨化` : `${form.name} · 恢复原状`,450);
+      updateCountdown(ev.round);
+      updateHP(ev);
+    }
+    function updateCountdown(round){
+      for (const side of ['me','foe']) for (const unit of units[side]){
+        const timer = unit.querySelector('.mt-dynamax-timer');
+        const left = (dynamaxEnd.get(unit) || 0) - round + 1;
+        timer.hidden = left <= 0;
+        if (left > 0) timer.textContent = `极巨化 ${left}`;
+      }
+    }
     function floatText(el, text, color, extraCls = '', yOffset = 10){
       if (!el) return;
       const box = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
@@ -1637,6 +1761,22 @@
         setTimeout(() => r.remove(), 380);
       }
     }
+    function attackTrail(src,dst,color,physical){
+      if (REDUCE || !src || !dst) return;
+      const arena = stage.getBoundingClientRect();
+      const a = src.querySelector('.mt-art').getBoundingClientRect(), b = dst.querySelector('.mt-art').getBoundingClientRect();
+      const x = a.left + a.width/2, y = a.top + a.height/2;
+      const dx = b.left + b.width/2 - x, dy = b.top + b.height/2 - y;
+      const trail = document.createElement('span');
+      trail.className = 'mt-attack-trail' + (physical ? '' : ' special');
+      trail.style.left = `${x - arena.left}px`;
+      trail.style.top = `${y - arena.top}px`;
+      trail.style.width = `${Math.hypot(dx,dy)}px`;
+      trail.style.setProperty('--theta',`${Math.atan2(dy,dx)}rad`);
+      trail.style.setProperty('--fx-color',color);
+      stage.appendChild(trail);
+      setTimeout(()=>trail.remove(),380);
+    }
     function shieldFx(el, kind){
       if (!el) return;
       el.dataset.shieldType = kind || 'guard';
@@ -1664,13 +1804,13 @@
       else if (ev.utility) attack = `<b>${esc(ev.atkName)}</b> · ${esc(ev.actionText)}`;
       else if (ev.flinched) attack = `<b>${esc(ev.atkName)}</b> 畏缩，无法出手`;
       else if (!turnEnd){
-        attack = `<b>${esc(ev.atkName)}</b> 使用 <b>${esc(ev.moveName)}</b>${ev.atkType ? ` · ${esc(typeName(ev.atkType))}` : ''}
-          攻击 <b>${esc(ev.defName)}</b>` +
-          (ev.miss ? ' · 未命中' : ` · ${ev.physical ? '物理' : '特殊'} ${ev.atk} / ${ev.def}` +
+        attack = `<b>${esc(ev.atkName)}</b> 使用 <b>${esc(ev.moveName)}</b>${ev.atkType ? ` · ${typeTag(ev.atkType)}` : ''}
+          攻击 <b>${esc(ev.defName)}</b> · ${ev.physical ? '物理' : '特殊'} ${ev.atk} / ${ev.def}` +
             (flags.length ? ` <span class="po-muted"> · ${flags.join(' · ')}</span>` : '') +
             (eff ? ` <span class="eff ${effClass(ev.mult)}">${eff} ×${ev.mult}</span>` : '') +
             (ev.dmg ? ` <strong>−${ev.dmg} HP</strong>` : ' · 无伤害') +
-            (ev.recoilDmg ? ` · 反作用 −${ev.recoilDmg} HP` : ''));
+            (ev.recoilDmg ? ` · 自身扣血 −${ev.recoilDmg} HP` : '') +
+            (ev.reflectDmg ? ` · 受到反击 −${ev.reflectDmg} HP` : '');
       }
       const items = ev.itemTriggers.map(({side, who, name, text, kind}) =>
         `<span class="po-muted" data-item-kind="${esc(kind)}" data-item-side="${side}">${esc(who)} · ${esc(name)} · ${esc(text)}</span>`);
@@ -1679,31 +1819,19 @@
       log.scrollTop = log.scrollHeight;
     }
 
-    /* 出手顺序：依次点亮 1-6 */
-    function markOrder(list, animate, done){
+    function markOrder(list){
       stage.querySelectorAll('.ord').forEach(o => { o.classList.remove('on'); o.textContent = ''; });
-      let k = 0;
-      const put = () => {
-        if (!isPlaying()) return;
-        const item = list[k];
-        const pool = units[item.side] || [];
-        const el = pool[item.i % pool.length];
-        if (el){
-          const o = el.querySelector('.ord');
-          if (o){ o.textContent = k + 1; o.classList.add('on'); }
-        }
-        k++;
-        if (k < list.length) setTimeout(put, animate ? 140 : 0);
-        else if (done) setTimeout(done, animate ? 300 : 0);
-      };
-      if (!list.length){ if (done) done(); return; }
-      put();
+      list.forEach(({side,i},index)=>{
+        const badge = units[side]?.[i]?.querySelector('.ord');
+        if (badge){ badge.textContent = index + 1; badge.classList.add('on'); }
+      });
     }
 
     /* 整场拆成「回合字幕 + 逐次出手」脚本 */
     const script = [];
     res.rounds.forEach(r => {
-      script.push({type: 'round', text: r.last ? `第 ${r.n} 回合 · 最后一回合` : `第 ${r.n} 回合`, order: r.order});
+      script.push({type: 'round', n:r.n, text: r.last ? `第 ${r.n} 回合 · 最后一回合` : `第 ${r.n} 回合`, order: r.order,statuses:r.statuses || []});
+      (r.forms || []).forEach(ev=>script.push({type:'form',ev}));
       r.events.forEach(ev => script.push({type: 'hit', ev}));
       r.turnEndEvents.forEach(ev => script.push({type: 'turnEnd', ev}));
     });
@@ -1720,19 +1848,27 @@
       const step = script[idx++];
       if (step.type === 'round'){
         showBanner(step.text, 1150);
-        markOrder(step.order, false);
+        updateCountdown(step.n);
+        updateStatuses(step.statuses);
+        markOrder(step.order);
         stepTimer = setTimeout(next, 700);
         return;
       }
       const ev = step.ev;
+      if (step.type === 'form'){
+        showForm(ev);
+        stepTimer = setTimeout(next,450);
+        return;
+      }
       const mine = ev.side === 'me';
-      const enemyUnits = units[mine ? 'foe' : 'me'];
+      const enemyUnits = units[ev.defSide || (mine ? 'foe' : 'me')];
       const src = units[ev.side][ev.i % units[ev.side].length];
       const dst = enemyUnits.length ? enemyUnits[ev.di % enemyUnits.length] : null;
+      const skillDelay = showSkill(ev);
       logLine(ev, step.type === 'turnEnd');
       if (step.type === 'turnEnd' || ev.utility || ev.flinched || ev.evolving){
-        meHp = ev.meHp; foeHp = ev.foeHp;
-        paintHP();
+        updateHP(ev);
+        renderEffects(ev);
         if (ev.utility) floatText(src, ev.actionText, '', 'pill', 8);
         else if (ev.flinched) floatText(src, '畏缩', '', 'pill', 8);
         else {
@@ -1742,10 +1878,11 @@
           const heals = ev.itemTriggers.filter(t => t.kind === 'heal');
           if (heals.length && ev.healDmg) floatText(src, '+' + ev.healDmg, '#2f9e63', 'heal', 14);
         }
-        stepTimer = setTimeout(next, T_GAP);
+        stepTimer = setTimeout(next, Math.max(T_GAP,skillDelay));
         return;
       }
       const color = fxColor(ev.atkType);
+      attackTrail(src,dst,color,ev.physical);
       if (src){
         src.style.setProperty('--fx-color', color);
         src.classList.add('turn');
@@ -1755,17 +1892,11 @@
       setTimeout(() => {
         if (!isPlaying()) return;
         if (src) src.classList.remove('lunge-u', 'lunge-d');
-        meHp = ev.meHp; foeHp = ev.foeHp;
-        paintHP();
+        updateHP(ev);
+        renderEffects(ev);
         if (dst){
           const heavy = !!(ev.crit || ev.mult >= 2);
-          if (ev.miss){
-            if (!REDUCE){
-              dst.classList.add('dodge');
-              setTimeout(() => dst.classList.remove('dodge'), 380);
-            }
-            floatText(dst, '闪避', '', 'pill', 10);
-          } else if (ev.mult === 0){
+          if (ev.mult === 0){
             shieldFx(dst, 'immune');
             floatText(dst, '属性免疫', '', 'pill immune', 8);
           } else {
@@ -1806,33 +1937,34 @@
         if (ev.healDmg) floatText(src, '+' + ev.healDmg, '#2f9e63', 'heal', 14);
         if (src) src.classList.remove('turn');
         stepTimer = setTimeout(next, T_GAP);
-      }, REDUCE ? 0 : T_LUNGE);
+      }, Math.max(REDUCE ? 0 : T_LUNGE,skillDelay));
     }
 
-    body.querySelector('#poSkip').addEventListener('click', () => {
-      if (stack.at(-1) !== battle) return;
+    skipButton.addEventListener('click', () => {
+      if (skipButton.disabled || stack.at(-1) !== battle) return;
       clearTimeout(stepTimer);
       stopped = true;
-      meHp = res.meHp; foeHp = res.foeHp; paintHP();
       settle();
     });
+    setTimeout(()=>{
+      if (!isPlaying()) return;
+      skipButton.disabled = false;
+      skipButton.textContent = '跳过动画';
+    },SKIP_DELAY);
 
-    /* 开场：先按第 1 回合的速度顺序标记 1-6，再播第 1 回合 */
     paintHP();
-    showBanner('准备', 700);
-    stepTimer = setTimeout(() => {
-      markOrder(res.rounds[0] ? res.rounds[0].order : [], true, () => {
-        if (!isPlaying()) return;
-        showBanner('第 1 回合', 1000);
-        stepTimer = setTimeout(next, 620);
-      });
-    }, 380);
+    next();
   }
 
   function receiveBattleResult(foe){
     const receipts = save.battleReceipts ||= [];
     if (receipts.includes(foe.room)) return;
-    const {points,totalPoints,packs,special,dailyPack,daily,berry} = foe.reward;
+    const {points,totalPoints,packs,special,dailyPack,daily,berry,consumedItems} = foe.reward;
+    const team = activeLineup();
+    for (const {i,key,cardKey} of consumedItems || []){
+      if (!S.consumeItem(key)) continue;
+      if (team.lineup[i] === cardKey && team.items[i] === key) team.items[i] = '';
+    }
     save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
     for (const pack of [special,dailyPack]){
       if (pack && Object.hasOwn(PACK_CONF,pack.split(':')[0])) save.packs[pack] = (save.packs[pack] ?? 0) + 1;

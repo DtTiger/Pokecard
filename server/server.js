@@ -250,7 +250,6 @@ function loadBoard(){
       if (!p || !p.id) continue;
       const id = String(p.id);
       const rec = {id, name:p.name, level:normalizeLevel(p.level), points:Math.max(0,Number(p.points) || 0),
-        botEnhancement:Math.max(0,Math.min(MAX_ENHANCEMENT,Math.floor(Number(p.botEnhancement) || 0))),
         lastBotIndex:Number.isInteger(p.lastBotIndex) ? p.lastBotIndex : undefined,
         daily:p.daily && typeof p.daily.day === 'string' ? p.daily : undefined,
         recentRewards:Array.isArray(p.recentRewards) ? p.recentRewards.slice(-30) : []};
@@ -444,17 +443,18 @@ function trackSkillUse(combat, isBot){
   } catch (error){ console.warn('[battle stats]',error.message); }
 }
 
-function grantBattleResult(player, room, result, botIndex){
+function grantBattleResult(player, room, result, consumedItems, botIndex){
   const rec = {...players.get(player.id)};
-  if (botIndex !== undefined) rec.lastBotIndex = botIndex;
-  if (result === 'win') rec.botEnhancement = Math.min(MAX_ENHANCEMENT,(rec.botEnhancement || 0) + 1);
-  if (result === 'lose') rec.botEnhancement = 0;
   const points = {win:3,draw:1,lose:0}[result];
   rec.points += points;
   const packs = {win:4,draw:2,lose:1}[result];
   const special = crypto.randomInt(100) < 50 ? SPECIAL_PACKS[crypto.randomInt(SPECIAL_PACKS.length)] + ':1' : '';
   const day = battleDay.format(new Date());
   rec.daily = rec.daily?.day === day ? {...rec.daily} : {day,battles:0,masters:0};
+  if (botIndex !== undefined){
+    rec.lastBotIndex = botIndex;
+    rec.daily.botMatches = (Number(rec.daily.botMatches) || 0) + 1;
+  }
   let dailyPack = '';
   if (rec.daily.battles < 5){
     rec.daily.battles++;
@@ -462,22 +462,26 @@ function grantBattleResult(player, room, result, botIndex){
     dailyPack = roll < 90 ? 'ultra:1' : roll < 99 || rec.daily.masters >= 1 ? 'beast:1' : 'master:1';
     if (dailyPack === 'master:1') rec.daily.masters++;
   }
-  const reward = {points,totalPoints:rec.points,packs,special,dailyPack,daily:{...rec.daily},berry:crypto.randomInt(100) < 20,
-    botEnhancement:rec.botEnhancement || 0};
+  const reward = {points,totalPoints:rec.points,packs,special,dailyPack,daily:{...rec.daily},berry:crypto.randomInt(100) < 20,consumedItems};
   rec.recentRewards = [...(rec.recentRewards || []),{room,result,reward}].slice(-30);
   return {record:rec,reward};
 }
 
 function perspective(result){
   const swap = side => side === 'me' ? 'foe' : 'me';
+  const swapHp = hp => ({me:hp.foe,foe:hp.me});
   const event = ev => ({...ev,side:swap(ev.side),meHp:ev.foeHp,foeHp:ev.meHp,
+    ...(ev.defSide ? {defSide:swap(ev.defSide)} : {}),
+    ...(ev.maxHp ? {maxHp:swapHp(ev.maxHp)} : {}),
     itemTriggers:ev.itemTriggers.map(item => ({...item,side:swap(item.side)}))});
   const rounds = result.rounds.map(round => ({...round,
     order:round.order.map(act => ({...act,side:swap(act.side)})),
+    ...(round.forms ? {forms:round.forms.map(event)} : {}),
+    ...(round.statuses ? {statuses:round.statuses.map(entry=>({...entry,side:swap(entry.side)}))} : {}),
     events:round.events.map(event),turnEndEvents:round.turnEndEvents.map(event)}));
   return {...result,rounds,turnEndEvents:rounds.flatMap(round => round.turnEndEvents),
     result:{win:'lose',lose:'win',draw:'draw'}[result.result],meHp:result.foeHp,foeHp:result.meHp,
-    start:{me:result.start.foe,foe:result.start.me}};
+    start:swapHp(result.start),max:swapHp(result.max),consumedItems:swapHp(result.consumedItems)};
 }
 
 function sendBattle(a,b){
@@ -487,9 +491,9 @@ function sendBattle(a,b){
   const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
     name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
     skills:foe.skills,items:foe.items,evolutions:foe.evolutions,enhancements:foe.enhancements || {},bot:!!foe.bot}});
-  const settlementA = grantBattleResult(a,room,result.result,b.index);
+  const settlementA = grantBattleResult(a,room,result.result,result.consumedItems.me,b.index);
   const reverse = b.client && perspective(result);
-  const settlementB = reverse && grantBattleResult(b,room,reverse.result);
+  const settlementB = reverse && grantBattleResult(b,room,reverse.result,reverse.consumedItems.me);
   const settlements = settlementB ? [settlementA,settlementB] : [settlementA];
   const committed = new Map(players);
   for (const {record} of settlements) committed.set(record.id,record);
@@ -531,8 +535,9 @@ function tryMatch(){
   if (expired.length) queue = queue.filter(player => now < player.deadline);
   for (const a of expired){
     const rec = players.get(a.id);
-    const bot = battle.createBot(a.level,rec.botEnhancement || 0,crypto.randomBytes(4).readUInt32BE(),rec.lastBotIndex);
-    bot.cards = battle.roster(bot,battle.BOT_TEAM_LIMIT);
+    const hard = rec.daily?.day === battleDay.format(new Date()) && rec.daily.botMatches >= 50;
+    const bot = battle.createBot(a.level,hard,crypto.randomBytes(4).readUInt32BE(),rec.lastBotIndex);
+    bot.cards = battle.roster(bot,hard ? battle.HARD_BOT_TEAM_LIMIT : battle.BOT_TEAM_LIMIT);
     sendBattle(a,bot);
   }
 }
@@ -654,7 +659,10 @@ server.on('upgrade', (req, socket) => {
         deadline:Date.now()+MATCH_TIMEOUT
       };
       me.cards = battle.roster(me);
-      if (!me.cards){ client.send({t:'error',code:'bad-lineup',msg:'需要三只合法宝可梦，种族值总和不能超过 1800'}); return; }
+      if (!me.cards){
+        client.send({t:'error',code:'bad-lineup',msg:'需要三只合法宝可梦，种族值总和不能超过 1800。携带进化奇石的宝可梦必须配对对应的超极巨化卡。'});
+        return;
+      }
       me.skills = me.cards.map(card => card.skillKey);
       queue = queue.filter(x => x !== joined && x.id !== p.id);
       joined = me;

@@ -9,7 +9,9 @@
     };
   }
   const fractionOf = (hp, fraction) => Math.max(1, Math.floor(hp * fraction));
-  const effectOf = unit => unit.itemPaused ? undefined : unit.item?.effectType;
+  const effectOf = unit => unit.itemPaused || unit.exhausted
+    || abilityId(unit,unit.world?.round ?? 1) === 103 && unit.item?.effectType !== 'battleEvolution'
+    ? undefined : unit.item?.effectType;
   const itemValue = (item, fallback) => {
     const value = Number(item?.effectValue);
     return item?.effectValue != null && Number.isFinite(value) ? value : fallback;
@@ -28,16 +30,19 @@
     return healed;
   };
 
-  const evolvedCard = c => c.evolution ? {...c, ...c.evolution, evolution:c.evolution} : c;
   /*__BATTLE_MOVES__*/
+  /*__BATTLE_DYNAMAX__*/
+  /*__BATTLE_FIELD__*/
+  /*__BATTLE_ABILITIES__*/
   function combatTeam(mons, level, side){
-    const max = hpFor(level, mons.map(evolvedCard));
+    const max = hpFor(level, mons);
+    const scale = hpScale(level);
     const units = mons.map((c, i) => {
       const item = c.item || itemInfo(c.itemKey);
-      const card = evolvedCard(c);
       const skill = c.skill || moveInfo(c.skillKey);
-      const unit = {c:card,i,side,item,skill,weakness:false,effects:[],readyRound:1,skillHit:false,combo:0,
-                    hpStat:card.stats[0] * hpScale(level), boost:null, repeat:0, lastMove:'', guardedOnce:false};
+      const unit = {c,baseCard:c,i,side,item,skill,weakness:false,effects:[],readyRound:1,maxReadyRound:1,skillHit:false,combo:0,
+                    hpStat:battleHpStat(c) * scale, boost:null, repeat:0, lastMove:'', guardedOnce:false,
+                    abilityCounts:{}, abilityState:{}};
       if (effectOf(unit) === 'paradoxAbilityBoost'){
         let index = 1;
         for (let j = 2; j <= 5; j++) if (c.stats[j] > c.stats[index]) index = j;
@@ -47,10 +52,40 @@
       return unit;
     });
     const screen = units.find(unit => ['lightClay', 'screenDuration'].includes(effectOf(unit)));
-    return {max, hp:max, units, screen, effects:[]};
+    return {max, hp:max, scale, units, screen, effects:[]};
   }
 
-  function combatStat(unit, index, items, round){
+  function formChanges(round, units, teams){
+    const events = [];
+    for (const unit of units){
+      const team = teams[unit.side], base = unit.baseCard;
+      const form = base.evolution;
+      const starting = round === 1 && effectOf(unit) === 'battleEvolution' && !base.formType
+        && form?.formType === 'gmax' && form.baseId === base.id && form.formKey?.endsWith('-gmax');
+      if (!starting && unit.dynamaxUntil !== round - 1) continue;
+      const previousMax = team.max;
+      if (starting){
+        unit.dynamaxUntil = round + DYNAMAX_TURNS - 1;
+        unit.c = {...base,name:form.name,formKey:form.formKey,types:form.types};
+        unit.hpStat = base.stats[0] * 2 * team.scale;
+      } else {
+        unit.dynamaxUntil = undefined;
+        unit.abilityState.justReverted = round;
+        unit.c = base;
+        unit.hpStat = battleHpStat(base) * team.scale;
+      }
+      team.max = Math.max(1,Math.round(team.units.reduce((sum,member)=>sum + member.hpStat,0)));
+      team.hp = starting ? team.hp + team.max - previousMax
+        : Math.max(1,Math.round(team.hp * team.max / previousMax));
+      const name = unit.c.name;
+      events.push({round,side:unit.side,i:unit.i,itemTriggers:[],...health(teams),
+        maxHp:{me:teams.me.max,foe:teams.foe.max},
+        form:{active:starting,name,key:starting ? form.key : '',remaining:starting ? DYNAMAX_TURNS : 0}});
+    }
+    return events;
+  }
+
+  function combatStat(unit, index, items, round, ignoreStages = false){
     let value = unit.c.stats[index];
     const add = (item, factor, text, kind) => {
       value *= factor;
@@ -87,7 +122,8 @@
       const factor = itemValue(unit.item, effect === 'ironBall' ? 0.5 : 1.5);
       add(unit.item, factor, `速度 ×${factor}`, 'order');
     }
-    return value * skillStatFactor(unit,index,round);
+    return value * (ignoreStages ? 1 : skillStatFactor(unit,index,round))
+      * abilityStatFactor(unit,index,round) * environmentStatFactor(unit,index,round);
   }
 
   function actionOrder(units, teams, firstSide, random, round){
@@ -101,52 +137,79 @@
       unit.planned = moveForRound(unit,teams[unit.side],round);
       unit.isAttacking = unit.planned?.damageClass !== 'status' && (!unit.planned?.charge || unit.charging?.round === round)
         && !(unit.planned?.id === 676 && teams[unit.side].hp <= teams[unit.side].max * .5)
+        && !unit.exhausted && !abilityActionBlocked(unit,round)
         && !activeEffects(unit,round).some(effect => HARD_STATUS[effect.status]);
-      unit.acted = unit.flinched = false;
+      unit.acted = false;
     }
     return units.map(unit => {
       const target = units.find(other => other.side !== unit.side && other.i === unit.i);
       const move = unit.planned, conditional = move?.id === 389 || move?.id === 909;
       const speedBonus = conditional && !target?.isAttacking ? 0 : (move?.speedBonus || 0);
-      const speed = unit.roundStats[5] * (1 + speedBonus / 100), items = unit.statTriggers[5];
+      const speed = unit.roundStats[5] * (1 + speedBonus / 100) * abilitySpeedFactor(unit,target,move,round,random);
+      const items = unit.statTriggers[5];
       const effect = effectOf(unit);
       let precedence = 0;
       if (effect === 'actFirstChance' && random() < itemValue(unit.item, 0.2)){
         precedence = 1;
-        items.push(trigger(unit, unit.item, '同先制度内优先行动', 'order'));
+        items.push(trigger(unit, unit.item, '优先行动', 'order'));
       } else if (effect === 'actLast'){
         precedence = -1;
-        items.push(trigger(unit, unit.item, '同先制度内最后行动', 'order'));
+        items.push(trigger(unit, unit.item, '延后行动', 'order'));
       }
-      const last = effect === 'lastAttackBoost';
-      if (last) items.push(trigger(unit,unit.item,'最后行动','order'));
+      const last = effect === 'lastAttackBoost' || abilityMovesLast(unit,move,round);
+      if (effect === 'lastAttackBoost') items.push(trigger(unit,unit.item,'最后行动','order'));
+      else if (last) items.push(abilityLog(unit,round,'最后行动','order'));
       return {unit, items, move, speed, precedence, last, tie: hashStr(String(unit.c.key ?? unit.c.id ?? ''))};
     }).sort((a, b) => Number(a.last)-Number(b.last) || b.precedence - a.precedence || b.speed - a.speed
       || a.tie - b.tie || Number(b.unit.side === firstSide) - Number(a.unit.side === firstSide) || a.unit.i - b.unit.i);
   }
 
   function chosenAttack(a, d, move, round){
-    const types = move ? [move.type] : a.c.types;
-    const targetTypes = activeEffects(d,round).some(effect => effect.loseFlying) ? d.c.types.filter(type => type !== 'flying') : d.c.types;
-    const groundArmed = effectOf(d) === 'ironBall';
-    const airborne = effectOf(d) === 'groundImmunityUntilHit';
-    const choices = types.map(type => ({
-      type,
-      mult: type === 'ground' && airborne ? 0 : typeMultiplier(type,
-        type === 'ground' && groundArmed ? targetTypes.filter(t => t !== 'flying') : targetTypes)
-    }));
+    const types = abilityAttackTypes(a,move,round);
+    const effects = activeEffects(d,round);
+    const targetTypes = effects.some(effect => effect.loseFlying) ? d.c.types.filter(type => type !== 'flying') : d.c.types;
+    const gravity = effects.some(effect=>effect.gravity);
+    const groundArmed = effectOf(d) === 'ironBall' || gravity;
+    const airborne = effectOf(d) === 'groundImmunityUntilHit' && !gravity;
+    const choices = types.map(type => {
+      let against = type === 'ground' && groundArmed ? targetTypes.filter(t => t !== 'flying') : targetTypes;
+      if (['normal','fighting'].includes(type) && [113,299].includes(abilityId(a,round))) against = against.filter(t=>t !== 'ghost');
+      return {type,mult:type === 'ground' && airborne ? 0 : typeMultiplier(type,against)};
+    });
     return choices.reduce((best, pick) => !best || pick.mult > best.mult ? pick : best, null) || {type: '', mult: 1};
   }
 
-  function halfHpBerry(unit, team, items){
+  function halfHpBerry(unit, team, items, atEnd = false){
     const effect=effectOf(unit);
-    const threshold=effect==='healAtFortyHp' ? .4 : effect==='healAtHalfHp' ? .5 : 0;
+    const round = unit.world?.round ?? 1;
+    const ability = abilityId(unit,round);
+    const baseThreshold = effect === 'healAtFortyHp' ? 40 : effect === 'healAtHalfHp' ? 50 : 0;
+    const threshold = baseThreshold && (baseThreshold + (ability === 82 ? 15 : 0)) / 100;
     if (!team.hp || team.hp > team.max*threshold) return 0;
+    if (unit.abilityState.fruitReady > round || unit.abilityState.fruitDeferred === round && !atEnd) return 0;
+    const blocker = opponentTeam(unit)?.units.find(other=>[127,266,267].includes(abilityId(other,round)));
+    if (blocker && !atEnd && abilityUse(blocker,'unnerve')){
+      unit.abilityState.fruitDeferred = round;
+      return 0;
+    }
     const item = unit.item;
-    unit.item = null;
-    const amount = healTeam(team, fractionOf(team.max, itemValue(item, 0.25)));
-    items.push(trigger(unit, item, `回复 ${amount} HP`, 'heal'));
+    consumeBerry(unit);
+    const amount = healTeam(team, fractionOf(team.max, itemValue(item, 0.25) * (ability === 247 ? 1.25 : 1)))
+      + (ability === 167 && abilityUse(unit,'cheekPouch') ? healTeam(team,percentOf(unit.hpStat,8)) : 0);
+    items.push({...trigger(unit, item, `回复 ${amount} HP · 树果已消耗`, 'heal'), consumed:true,i:unit.i});
+    afterAbilityBerry(unit,round,amount);
     return amount;
+  }
+
+  function consumeBerry(unit){
+    const owner = unit.abilityState.itemOwner ?? unit;
+    if (unit.item?.key === 'sitrus-berry' && !unit.abilityState.virtualFruit){
+      owner.consumedBerry = owner.c.itemKey || `${unit.item.cardId}:0`;
+    }
+    unit.abilityState.lastFruit = unit.item;
+    unit.abilityState.itemOwner = null;
+    unit.abilityState.virtualFruit = false;
+    unit.item = null;
   }
 
   function halfHpBerries(team, items){
@@ -173,14 +236,15 @@
     const stab = !!move && a.c.types.includes(atkType);
     const moveName = move?.name || (physical ? '普通攻击' : '普通特攻');
     const ev = {
-      round, side: a.side, i: a.i, di: d.i, atkName: a.c.name, defName: d.c.name, atkType, moveName,
-      physical, atk:source.roundStats[attackIndex], def:d.roundStats[defenseIndex], mult, stab, crit:false,
-      power:context.power, miss:false,
+      round, side: a.side, defSide: d.side, i: a.i, di: d.i, atkName: a.c.name, defName: d.c.name, atkType, moveName,
+      physical, atk:abilityId(d,round) === 109 && source === a ? combatStat(a,attackIndex,[],round,true) : source.roundStats[attackIndex],
+      def:abilityId(a,round) === 109 ? combatStat(d,defenseIndex,[],round,true) : d.roundStats[defenseIndex], mult, stab, crit:false,
+      power:context.power,
       theoreticalDamage: 0, itemReduction: 0, defReduction: 0, protection, guarded: false, shieldType: '',
       itemTriggers, recoilDmg: 0, healDmg: 0, reflectDmg: 0, targetHealDmg: 0, dmg: 0
     };
     const record = (unit, text, kind, item = unit.item) => itemTriggers.push(trigger(unit, item, text, kind));
-    const result = () => ({...ev, ...health(a.side === 'me' ? {me: attacker, foe: defender} : {me: defender, foe: attacker})});
+    const result = () => ({...ev, ...health(context.teams)});
     const attackEffect = effectOf(a), defendEffect = effectOf(d);
     const moveKey = move ? `skill:${move.id}` : `basic:${atkType}:${physical}`;
     if (context.main){
@@ -188,24 +252,20 @@
       a.lastMove = moveKey;
     }
 
-    if (mult === 0){
+    const ability = attackAbilities(a,d,move,atkType,mult,physical,round,context,random,itemTriggers);
+    if (ability.immune || mult === 0 || (move && weatherBlocksDamage(a.world,atkType,round))){
+      ev.targetHealDmg = ability.absorbed ?? 0;
       ev.shieldType = 'immune';
       ev.guarded = true;
       if (atkType === 'ground' && defendEffect === 'groundImmunityUntilHit') record(d, '免疫地面属性攻击', 'guard');
       return result();
     }
-    const accuracy = (move?.accuracy ?? 100) / 100 * (defendEffect === 'incomingAccuracyMultiplier' ? itemValue(d.item,.9) : 1);
-    if (accuracy < 1 && random() >= accuracy){
-      ev.miss = true;
-      record(d, '闪避攻击', 'miss');
-      return result();
-    }
-
     itemTriggers.push(...source.statTriggers[attackIndex], ...d.statTriggers[defenseIndex]);
     const powerFactor = 0.5 + context.power / 160;
     const isFirstHit = !a.attackBonusApplied;
     let damage = ev.atk * mult * powerFactor * (stab ? 1.15 : 1)
-      * skillAttackFactor(a,{type:atkType,firstTarget:isFirstHit},round);
+      * skillAttackFactor(a,{type:atkType,firstTarget:isFirstHit},round)
+      * environmentDamageFactor(a,d,atkType,round) * ability.attack;
     a.attackBonusApplied = true;
     const amplify = factor => {
       damage *= factor;
@@ -222,10 +282,22 @@
     }
     const stage = Math.max(0, Math.min(3, Math.floor(itemValue(a.item, 1))));
     const itemCrit = attackEffect === 'criticalStage' ? [1 / 24, 1 / 8, 1 / 2, 1][stage] : 0;
-    const skillCrit = Math.max(0,...activeEffects(a,round).map(effect => effect.critBonus || 0)) / 100;
-    const critChance = Math.min(1,Math.max(itemCrit,(move?.critChance || 0) / 100) + skillCrit);
-    ev.crit = !!move?.fixedCrit || critChance > 0 && random() < critChance;
-    if (ev.crit) damage *= 1.5;
+    const skillCrit = activeEffects(a,round).reduce((sum,effect) => sum + (effect.critBonus || 0),0) / 100;
+    const moveCrit = !move?.critMainOnly || context.main ? (move?.critChance || 0) / 100 : 0;
+    const critTotal = .05 + itemCrit + moveCrit + skillCrit + ability.crit;
+    const critChance = Math.min(1,critTotal);
+    const critReduction = defendEffect === 'incomingCritReduction' && !move?.bypassCritGuard
+      ? itemValue(d.item,.1) : 0;
+    const adjustedCrit = Math.max(0,Math.min(1,critTotal - critReduction));
+    const critRoll = !move?.fixedCrit && critChance > 0 && adjustedCrit < 1 ? random() : 0;
+    const wouldCrit = !!move?.fixedCrit || critRoll < adjustedCrit;
+    ev.crit = !ability.critImmune && wouldCrit;
+    if (ability.critImmune && wouldCrit) itemTriggers.push(abilityLog(d,round,'阻止本次暴击','guard'));
+    else if (!ev.crit && critReduction && critRoll < critChance) record(d, '阻止本次暴击', 'guard');
+    if (ev.crit){
+      damage *= 1.5;
+      if (abilityId(a,round) === 97) damage *= 1.10;
+    }
 
     ev.theoreticalDamage = damage;
     let itemDefense = 1;
@@ -256,7 +328,8 @@
     const afterItem = damage * itemDefense;
     const afterDefense = afterItem * defenseFactor;
     const {factor,shield,guard} = skillGuard(d,defender,move,atkType,physical,context.area,round);
-    const finalDamage = afterDefense * (1 - protection / PROTECTION_SCALE) * factor;
+    const guardFactor = ability.avoidGuard ? 1 - (1-factor)*(ability.id === 308 ? .4 : .5) : factor;
+    const finalDamage = afterDefense * (1 - protection / PROTECTION_SCALE) * guardFactor * ability.guard;
     // Keep floating-point noise from turning a mathematically integral hit into one point less.
     let hit = finalDamage > 0 ? Math.max(1, Math.floor(finalDamage + 1e-9)) : 0;
     if (guard && hit){
@@ -273,9 +346,10 @@
     if (hit >= defender.hp){
       const sash = defendEffect === 'surviveAtFullHp' && defender.hp === defender.max;
       const band = defendEffect === 'surviveLethalHitChance' && random() < itemValue(d.item, 0.1);
-      if (sash || band){
+      const sturdy = !sash && !band && !suppressesTargetAbility(a,d,round,move) && abilitySturdy(d,defender,round,itemTriggers);
+      if (sash || band || sturdy){
         hit = defender.hp - 1;
-        record(d, '承受致命一击，保留 1 HP', 'guard');
+        if (!sturdy) record(d, '承受致命一击，保留 1 HP', 'guard');
         itemGuard = true;
         if (sash) d.item = null;
       }
@@ -296,7 +370,7 @@
     ev.targetHealDmg = halfHpBerries(defender, itemTriggers);
 
     if (ev.dmg > 0){
-      const recoil = Number(move?.recoil) || 0;
+      const recoil = [69,98].includes(abilityId(a,round)) ? 0 : Number(move?.recoil) || 0;
       if (recoil > 0) ev.recoilDmg = damageTeam(attacker, fractionOf(ev.dmg, recoil / 100));
       if (attackEffect === 'lifeOrb'){
         const lost = damageTeam(attacker, fractionOf(attacker.max, 0.05));
@@ -308,20 +382,28 @@
         ev.healDmg = healTeam(attacker, fractionOf(ev.dmg, fraction));
         if (ev.healDmg) record(a, `回复 ${ev.healDmg} HP`, 'heal');
       }
-      if (move?.drain && !(move.id === 73 && d.c.types.includes('grass'))){
-        ev.healDmg += applySkillHeal(attacker,a,a,percentOf(ev.dmg,move.drain),round);
+      if (move?.drain){
+        const amount = percentOf(ev.dmg,move.drain);
+        if (ability.target === 64) ev.recoilDmg += damageTeam(attacker,Math.min(amount,percentOf(d.hpStat,15)));
+        else ev.healDmg += applySkillHeal(attacker,a,a,amount,round);
+      }
+      if (move?.leech && defender.hp && !d.c.types.includes('grass')){
+        addEffect(d, move, round, move.leech.turns, {leech:{caster:a, amount:percentOf(ev.dmg,move.leech.heal)}});
+        itemTriggers.push(skillLog(d,move.name,`被播种 ${move.leech.turns} 回合`,'recoil'));
       }
       if (guard?.reflect){
         const amount = Math.min(percentOf(ev.dmg,30),percentOf(a.hpStat,8));
         ev.reflectDmg += damageTeam(attacker,amount);
       }
-      if (physical && defendEffect === 'contactDamageFraction'){
-        ev.reflectDmg += damageTeam(attacker, fractionOf(attacker.max, itemValue(d.item, 1 / 6)));
-        if (ev.reflectDmg) record(d, `反伤 ${ev.reflectDmg} HP`, 'reflect');
+      if (ability.contact && defendEffect === 'contactDamageFraction'){
+        const reflected = damageTeam(attacker, fractionOf(attacker.max, itemValue(d.item, 1 / 6)));
+        ev.reflectDmg += reflected;
+        if (reflected) record(d, `反击伤害 ${reflected} HP`, 'reflect');
       }
       if (defendEffect === 'reflectDamage'){
-        ev.reflectDmg += damageTeam(attacker,fractionOf(ev.dmg,itemValue(d.item,.2)));
-        if (ev.reflectDmg) record(d,`反伤 ${ev.reflectDmg} HP`,'reflect');
+        const reflected = damageTeam(attacker,fractionOf(ev.dmg,itemValue(d.item,.2)));
+        ev.reflectDmg += reflected;
+        if (reflected) record(d,`反击伤害 ${reflected} HP`,'reflect');
       }
       if (physical && defendEffect === 'stickyBarb' && !a.item && attacker.hp){
         record(d, `转移给 ${a.c.name}`, 'transfer');
@@ -329,14 +411,18 @@
         d.item = null;
       }
       if (attackEffect === 'flinchChance' && defender.hp && random() < itemValue(a.item, 0.1)){
-        applyStatus(d,a.item,round,'flinch',1,0,itemTriggers);
+        applyStatus(d,{...a.item,abilitySource:a},round,'flinch',1,0,itemTriggers);
       }
     }
     if (defender.hp){
-      if (move) applySecondary(move,{a,d,round,...context,power:context.totalPower,random,logs:itemTriggers,attacker,ev});
+      if (move && !ability.suppressSecondary){
+        const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
+        applySecondary(prepared,{a,d,round,...context,power:context.totalPower,random,logs:itemTriggers,attacker,ev});
+      }
       const poison = activeEffects(a,round).find(effect => effect.poisonOnHit && !effect.used);
       if (poison){ poison.used = true; applyStatus(d,{name:poison.source},round,'poison',2,4,itemTriggers); }
     }
+    abilityAfterHit(a,d,move,attacker,defender,round,context,ev,ability,random);
     ev.healDmg += halfHpBerries(attacker, itemTriggers);
     return result();
   }
@@ -345,7 +431,7 @@
     const events = [];
     for (const unit of units){
       const team = teams[unit.side];
-      if (!team.hp) continue;
+      if (!team.hp || unit.exhausted) continue;
       const item = unit.item, effect = effectOf(unit);
       const itemTriggers = [];
       let dmg = settleAilments(unit,team,round,itemTriggers), healDmg = 0;
@@ -357,8 +443,24 @@
         dmg += lost;
         if (lost) itemTriggers.push(trigger(unit, item, `回合结束损失 ${lost} HP`, 'recoil'));
       }
+      const fieldHp = team.hp;
+      finishEnvironmentRound(round,unit,team,itemTriggers);
+      finishAbilityRound(round,unit,team,itemTriggers);
+      if (team.hp < fieldHp) dmg += fieldHp - team.hp;
+      if (team.hp > fieldHp) healDmg += team.hp - fieldHp;
       if (dmg) healDmg += halfHpBerries(team, itemTriggers);
+      if (unit.abilityState.fruitDeferred === round) healDmg += halfHpBerry(unit,team,itemTriggers,true);
       if (itemTriggers.length) events.push({round, side: unit.side, i: unit.i, dmg, healDmg, itemTriggers, ...health(teams)});
+    }
+    for (const target of units){
+      if (!teams[target.side].hp) continue;
+      const seed = activeEffects(target,round).filter(effect => effect.leech)
+        .sort((a,b) => b.leech.amount - a.leech.amount || b.end - a.end)[0];
+      if (!seed) continue;
+      const {caster,amount} = seed.leech;
+      const healDmg = applySkillHeal(teams[caster.side],caster,caster,amount,round);
+      if (healDmg) events.push({round,side:caster.side,i:caster.i,healDmg,dmg:0,
+        itemTriggers:[skillLog(caster,seed.source,`回复 ${healDmg} HP`,'heal')], ...health(teams)});
     }
     return events;
   }
@@ -368,18 +470,29 @@
     const secondSide = firstSide === 'foe' ? 'me' : 'foe';
     firstSide = secondSide === 'foe' ? 'me' : 'foe';
     const units = [...teams[firstSide].units, ...teams[secondSide].units];
+    teams.units = units;
+    for (const unit of units) unit.world = teams;
     const signature = side => teams[side].units.map(({c, skill, item, boost}) =>
       [c.key || c.id || c.name, skill?.id, c.itemKey || item?.key || item?.id || boost?.item?.key, c.enhancement]);
     const random = seededRandom(hashStr(JSON.stringify([seed ?? 0, signature(firstSide), signature(secondSide)])));
+    teams.random = random;
     const protection = {me: levelProtection(foeLevel, myLevel), foe: levelProtection(myLevel, foeLevel)};
     const start = {me: teams.me.max, foe: teams.foe.max};
     const rounds = [], turnEndEvents = [];
     const alive = () => teams.me.hp > 0 && teams.foe.hp > 0;
 
     for (let round = 1; round <= MAX_ROUND && alive(); round++){
+      teams.round = round;
       for (const team of [teams.me,teams.foe]) team.effects = team.effects.filter(effect => effect.end >= round);
+      const forms = formChanges(round,units,teams);
+      const opening = beginAbilityRound(round,units,teams,random);
       const order = actionOrder(units, teams, firstSide, random, round);
-      const events = [];
+      const statuses = units.flatMap(unit=>{
+        const effects = [...new Set(activeEffects(unit,round).flatMap(effect=>effect.status ? [effect.status] :
+          ['leech','taunt','seal','torment','healBlock','suppressItem'].filter(status=>effect[status])))];
+        return effects.length ? [{side:unit.side,i:unit.i,effects}] : [];
+      });
+      const events = opening;
       for (const event of teams.delayed.filter(entry => entry.at === round)){
         if (!alive()) break;
         events.push(...performTurn(round,{unit:event.a,move:event.move},event.d,teams,protection,random,true));
@@ -397,11 +510,15 @@
       }
       const endEvents = alive() ? endRound(round, units, teams) : [];
       turnEndEvents.push(...endEvents);
-      rounds.push({n: round, events, turnEndEvents: endEvents, order: order.map(({unit}) => ({side: unit.side, i: unit.i})),
+      rounds.push({n: round, events, turnEndEvents: endEvents, ...(forms.length ? {forms} : {}),
+                   ...(statuses.length ? {statuses} : {}), order: order.map(({unit}) => ({side: unit.side, i: unit.i})),
                    last: round === MAX_ROUND});
     }
     const {meHp, foeHp} = health(teams);
     const result = meHp > 0 && foeHp === 0 ? 'win' : foeHp > 0 && meHp === 0 ? 'lose' : 'draw';
-    return {rounds, turnEndEvents, meHp, foeHp, start, result, roundsPlayed: rounds.length};
+    const consumedItems = {};
+    for (const side of ['me','foe']) consumedItems[side] = teams[side].units.flatMap(unit=>
+      unit.consumedBerry ? [{i:unit.i,key:unit.consumedBerry,cardKey:unit.baseCard.key}] : []);
+    return {rounds, turnEndEvents, meHp, foeHp, start, max:{me:teams.me.max,foe:teams.foe.max},consumedItems,result,roundsPlayed: rounds.length};
   }
 
