@@ -53,7 +53,7 @@
   }
   Object.assign(englishItemWords, {
     '市场已刷新': 'Market refreshed',
-    '组合包奖励': 'Bundle reward',
+    '下批组合包': 'Next bundle reward',
     '已获得四种组合包各 1 个': 'Received one of each of the four bundles',
     '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
     '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',

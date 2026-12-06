@@ -9483,9 +9483,7 @@ function load(){
       specialDay:str(rm.specialDay),
       specialShown:Array.isArray(rm.specialShown)?[...new Set(rm.specialShown.filter(k=>specialShelfPacks.includes(k)))]:[],
       goldClaimLevel:readGoldClaimLevel(rm),baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0,
-      comboRefreshes:typeof COMBO_REFRESH_TARGET!=='undefined'&&Number.isSafeInteger(rm.comboRefreshes)
-        &&rm.comboRefreshes>=0&&rm.comboRefreshes<COMBO_REFRESH_TARGET?rm.comboRefreshes:0,
-      comboRewardSlot:Number.isSafeInteger(rm.comboRewardSlot)&&rm.comboRewardSlot>=0?rm.comboRewardSlot:0
+      nextComboRewardAt:Number.isSafeInteger(rm.nextComboRewardAt)&&rm.nextComboRewardAt>0?rm.nextComboRewardAt:0
     }:null;
     const rt=raw.trophy,cnt=v=>Number.isSafeInteger(v)&&v>=0?v:0,cmap=(o,max)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>k.length<12&&Number.isSafeInteger(v)&&v>=0&&v<max).slice(0,80));
     const trophy=rt&&typeof rt==='object'?{seen:cmap(rt.seen,20),n:rt.n&&typeof rt.n==='object'?cmap(rt.n,1e9):null,legacy:rt.n?undefined:{market:cnt(rt.market),gifts:cnt(rt.gifts),ads:cnt(rt.ads),streak:cnt(rt.streak)},kinds:Array.isArray(rt.kinds)?rt.kinds.filter(k=>typeof k==='string'&&!!PACK_KINDS[k]).slice(0,200):[],day:typeof rt.day==='string'?rt.day.slice(0,12):''}:null;
@@ -12938,14 +12936,14 @@ function rollShelf(market,now){
 function marketState(now=Date.now()){
   const slot=slotKey(now);
   const m=save.market??={slot:'',offers:[],claimed:[],goldClaimLevel:0,baseAt:0};
-  if(m.slot!==slot||m.offers.length!==6){
-    const previousSlot=Number(m.slot.split('#')[1]);
+  const refresh=m.slot!==slot||m.offers.length!==6;
+  if(refresh){
     m.slot=slot;m.offers=rollShelf(m,now);m.claimed=[];
-    const awarded=save.level.lv>=2&&typeof awardComboRefresh==='function'
-      &&awardComboRefresh(m,save.packs,previousSlot,shelfSlot(now));
-    storeSave();
-    if(awarded)document.dispatchEvent(new CustomEvent('marketcomboreward',{detail:slot}));
   }
+  const previousRewardAt=m.nextComboRewardAt;
+  const awarded=save.level.lv>=2&&typeof awardDueComboPacks==='function'&&awardDueComboPacks(m,save.packs,now);
+  if(refresh||m.nextComboRewardAt!==previousRewardAt)storeSave();
+  if(awarded)document.dispatchEvent(new CustomEvent('marketcomboreward',{detail:slot}));
   return m;
 }
 // Legacy saves claimed one gold pack per ten levels, so recover the last milestone earned.
@@ -12991,11 +12989,10 @@ function tickMarket(){
   const shelfEnd=(shelfSlot(now)+1)*SHELF_INTERVAL;
   const pad=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
   byId('marketTimer').innerHTML=`货架重置 <b>${pad(Math.ceil((shelfEnd-now)/1000))}</b>`;
-  if(typeof COMBO_REFRESH_TARGET!=='undefined'){
-    const progress=byId('marketComboProgress');
-    const label=`${tr('组合包奖励')} ${m.comboRefreshes??0}/${COMBO_REFRESH_TARGET}`;
-    if(progress.textContent!==label)progress.textContent=label;
-  }
+  const comboTimer=byId('marketComboProgress');
+  comboTimer.hidden=!m.nextComboRewardAt;
+  const label=m.nextComboRewardAt?`${tr('下批组合包')} ${pad(Math.max(0,Math.ceil((m.nextComboRewardAt-now)/1000)))}`:'';
+  if(comboTimer.textContent!==label)comboTimer.textContent=label;
   const left=baseLeft(m),box=byId('baseOffer');
   if(box&&box.classList.contains('taken')!==(left>0))renderBaseOffer();
   else if(left)byId('baseTimer').innerHTML=`重置 <b>${pad(Math.ceil(left/1000))}</b>`;
