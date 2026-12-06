@@ -1280,7 +1280,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   <section class="market" id="marketView" hidden aria-labelledby="marketTitle">
     <h2 id="marketTitle">市场</h2>
     <div class="market-free" id="marketFree"></div>
-    <div class="market-bar"><p class="market-timer" id="marketTimer"></p></div>
+    <div class="market-bar"><p class="market-timer" id="marketTimer"></p><p class="market-timer" id="marketComboProgress"></p></div>
     <div class="market-grid" id="marketGrid"></div>
   </section>
   <section class="market trophy" id="trophyView" hidden aria-labelledby="trophyTitle">
@@ -9477,7 +9477,16 @@ function load(){
     if(raw.baseLimited!==true)packs['base:1']=BASE_START; // the basic pack used to be endless: every player starts the limited version with ten
     const currentPack=validPackKey(raw.currentPack)&&packs[raw.currentPack]?raw.currentPack:(Object.keys(packs)[0]??'base:1');
     const rm=raw.market,str=v=>typeof v==='string'?v.slice(0,24):'';
-    const market=rm&&Array.isArray(rm.offers)&&rm.offers.length===6&&rm.offers.every(validPackKey)?{slot:str(rm.slot),offers:rm.offers.slice(),claimed:Array.isArray(rm.claimed)?[...new Set(rm.claimed.filter(i=>Number.isInteger(i)&&i>=0&&i<6))]:[],specialDay:str(rm.specialDay),specialShown:Array.isArray(rm.specialShown)?[...new Set(rm.specialShown.filter(k=>specialShelfPacks.includes(k)))]:[],goldClaimLevel:readGoldClaimLevel(rm),baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0}:null;
+    const market=rm&&Array.isArray(rm.offers)&&rm.offers.length===6&&rm.offers.every(validPackKey)?{
+      slot:str(rm.slot),offers:rm.offers.slice(),
+      claimed:Array.isArray(rm.claimed)?[...new Set(rm.claimed.filter(i=>Number.isInteger(i)&&i>=0&&i<6))]:[],
+      specialDay:str(rm.specialDay),
+      specialShown:Array.isArray(rm.specialShown)?[...new Set(rm.specialShown.filter(k=>specialShelfPacks.includes(k)))]:[],
+      goldClaimLevel:readGoldClaimLevel(rm),baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0,
+      comboRefreshes:typeof COMBO_REFRESH_TARGET!=='undefined'&&Number.isSafeInteger(rm.comboRefreshes)
+        &&rm.comboRefreshes>=0&&rm.comboRefreshes<COMBO_REFRESH_TARGET?rm.comboRefreshes:0,
+      comboRewardSlot:Number.isSafeInteger(rm.comboRewardSlot)&&rm.comboRewardSlot>=0?rm.comboRewardSlot:0
+    }:null;
     const rt=raw.trophy,cnt=v=>Number.isSafeInteger(v)&&v>=0?v:0,cmap=(o,max)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>k.length<12&&Number.isSafeInteger(v)&&v>=0&&v<max).slice(0,80));
     const trophy=rt&&typeof rt==='object'?{seen:cmap(rt.seen,20),n:rt.n&&typeof rt.n==='object'?cmap(rt.n,1e9):null,legacy:rt.n?undefined:{market:cnt(rt.market),gifts:cnt(rt.gifts),ads:cnt(rt.ads),streak:cnt(rt.streak)},kinds:Array.isArray(rt.kinds)?rt.kinds.filter(k=>typeof k==='string'&&!!PACK_KINDS[k]).slice(0,200):[],day:typeof rt.day==='string'?rt.day.slice(0,12):''}:null;
     const level=raw.level&&Number.isSafeInteger(raw.level.lv)&&raw.level.lv>=1&&Number.isInteger(raw.level.charge)&&raw.level.charge>=0&&raw.level.charge<10?{lv:raw.level.lv,charge:raw.level.charge,tints:Array.isArray(raw.level.tints)?raw.level.tints.slice(0,raw.level.charge).map(t=>Math.max(0,Math.min(4,t|0))):[]}:{lv:1,charge:0,tints:[]};
@@ -12629,8 +12638,9 @@ function showBinder(){
   renderBinder();show('binder');
 }
 let dialogBack=null;
-function openDialog(title,html,back=null){
+function openDialog(title,html,back=null,{requiresAcknowledgement=false}={}){
   dialogBack=back;
+  dialog.toggleAttribute('data-requires-acknowledgement',requiresAcknowledgement);
   const heading=byId('dialogTitle');
   heading.textContent=title;
   byId('dialogBody').innerHTML=html;
@@ -12855,13 +12865,16 @@ card.addEventListener('click',event=>{
   if(attribute)attributeDetails(Number(attribute.dataset.attribute));
 });
 dialog.addEventListener('click',event=>{
-  if(event.target!==dialog)return;
+  if(event.target!==dialog||dialog.hasAttribute('data-requires-acknowledgement'))return;
   const bounds=dialog.getBoundingClientRect();
   if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom){if(dialogBack){const back=dialogBack;dialogBack=null;back();}else dialog.close();}
 });
 dialog.addEventListener('click',event=>{const tag=event.target.closest('#dialogBody [data-ability]');if(tag){const fromList=!!event.target.closest('.all-tags');abilityDetails(Number(tag.dataset.ability),fromList?allTags:null);}});
 // A detail opened from the full talent list steps back to the list instead of closing.
-dialog.addEventListener('cancel',event=>{if(dialogBack){event.preventDefault();const back=dialogBack;dialogBack=null;back();}});
+dialog.addEventListener('cancel',event=>{
+  if(dialog.hasAttribute('data-requires-acknowledgement')){event.preventDefault();return;}
+  if(dialogBack){event.preventDefault();const back=dialogBack;dialogBack=null;back();}
+});
 dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});});
 
 document.documentElement.style.setProperty('--paper-tex',`url(${paperTexture(1)})`);
@@ -12926,7 +12939,12 @@ function marketState(now=Date.now()){
   const slot=slotKey(now);
   const m=save.market??={slot:'',offers:[],claimed:[],goldClaimLevel:0,baseAt:0};
   if(m.slot!==slot||m.offers.length!==6){
-    m.slot=slot;m.offers=rollShelf(m,now);m.claimed=[];storeSave();
+    const previousSlot=Number(m.slot.split('#')[1]);
+    m.slot=slot;m.offers=rollShelf(m,now);m.claimed=[];
+    const awarded=save.level.lv>=2&&typeof awardComboRefresh==='function'
+      &&awardComboRefresh(m,save.packs,previousSlot,shelfSlot(now));
+    storeSave();
+    if(awarded)document.dispatchEvent(new CustomEvent('marketcomboreward',{detail:slot}));
   }
   return m;
 }
@@ -12973,6 +12991,11 @@ function tickMarket(){
   const shelfEnd=(shelfSlot(now)+1)*SHELF_INTERVAL;
   const pad=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
   byId('marketTimer').innerHTML=`货架重置 <b>${pad(Math.ceil((shelfEnd-now)/1000))}</b>`;
+  if(typeof COMBO_REFRESH_TARGET!=='undefined'){
+    const progress=byId('marketComboProgress');
+    const label=`${tr('组合包奖励')} ${m.comboRefreshes??0}/${COMBO_REFRESH_TARGET}`;
+    if(progress.textContent!==label)progress.textContent=label;
+  }
   const left=baseLeft(m),box=byId('baseOffer');
   if(box&&box.classList.contains('taken')!==(left>0))renderBaseOffer();
   else if(left)byId('baseTimer').innerHTML=`重置 <b>${pad(Math.ceil(left/1000))}</b>`;

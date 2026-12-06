@@ -53,6 +53,8 @@
   }
   Object.assign(englishItemWords, {
     '市场已刷新': 'Market refreshed',
+    '组合包奖励': 'Bundle reward',
+    '已获得四种组合包各 1 个': 'Received one of each of the four bundles',
     '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
     '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',
     '全通用': 'All versions', '分类': 'Category', '触发': 'Trigger', '通用': 'General',
@@ -894,7 +896,7 @@
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '特性';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
-    if (row) row.outerHTML = `<div class="tag-row"><span class="poke-ability-name">${safe(mon.ability?.name || '—')}</span></div>`;
+    if (row) row.outerHTML = `<div class="tag-row"><span class="poke-ability-name${mon.ability ? ' poke-ability-tag' : ''}">${safe(mon.ability?.name || '—')}</span></div>`;
     const score = card.querySelector('.card-score');
     if (score) score.textContent = mon.bst;
     /* 性格条 + 雷达图上的增减箭头 */
@@ -1374,7 +1376,7 @@
         if (p.__mon){
           addEnhancementBadge(strong, p.__mon.enhancement);
           small.classList.add('binder-pokemon-details');
-          small.innerHTML = `<span class="binder-types">${p.__mon.types.map(t=>typeBadge(t)).join('')}</span>${p.__mon.ability ? `<span class="binder-ability-name">${safe(p.__mon.ability.name)}</span>` : ''}`;
+          small.innerHTML = `<span class="binder-types">${p.__mon.types.map(t=>typeBadge(t)).join('')}</span>${p.__mon.ability ? `<span class="binder-ability-name poke-ability-tag">${safe(p.__mon.ability.name)}</span>` : ''}`;
           cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
           if (ser) ser.textContent = `NO. ${String(p.__mon.baseId ?? p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
         } else if (p.__move){
@@ -1742,9 +1744,12 @@
     .poke-type{background:color-mix(in srgb,var(--tc) 65%,#fff);color:#18121e}
     select.poke-type-select{box-shadow:inset 0 -3px var(--tc,transparent)}
     .poke-card-types .poke-type,.binder-meta .poke-type{height:auto;min-height:17px;padding:1px 5px;margin:0;font-size:10px;line-height:1.25}
-    .binder-meta small.binder-pokemon-details{display:flex;align-items:center;gap:4px;flex-wrap:wrap;white-space:normal;overflow:visible}
-    .binder-ability-name{color:#42314a;font-weight:650;overflow-wrap:anywhere}
-    .poke-ability-name{font-weight:750;overflow-wrap:anywhere}
+    .binder-meta small.binder-pokemon-details{display:grid;grid-template-rows:minmax(17px,auto) minmax(17px,auto);
+      align-items:center;gap:3px;white-space:normal;overflow:visible}
+    .poke-ability-tag{display:inline-block;width:fit-content;max-width:100%;min-height:17px;box-sizing:border-box;
+      border-radius:5px;padding:2px 6px;background:#141414;color:#fff;font-size:10px;font-weight:750;
+      line-height:1.25;overflow-wrap:anywhere}
+    .card .poke-ability-tag{padding-inline:8px;font-size:11px}
     .binder-ability{margin:10px auto 0;width:96%;padding:10px 13px;border:1px solid #cfc4d2;
       border-radius:12px;background:#faf6ed;color:#35283b;font:13px/1.5 var(--sans);overflow-wrap:anywhere}
     .binder-ability strong{display:block;margin-bottom:2px;color:#3d284a}
@@ -2020,7 +2025,14 @@
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
   }
+  let comboRewardNoticeSlot = '';
+  document.addEventListener('marketcomboreward', ev => {
+    comboRewardNoticeSlot = ev.detail;
+    if (screen === 'home' && !opening && !chestBusy && !swapping && !grip && progress === 0) syncCurrentPack();
+    pokeToast(tr('已获得四种组合包各 1 个'));
+  });
   document.addEventListener('marketrefresh', ev => {
+    if (comboRewardNoticeSlot === marketBadgeSlot) return;
     const key = String(ev.detail).split(':')[0];
     const message = tr('市场已刷新');
     pokeToast(specialShelfPacks.includes(key) ? message + ' · ' + tr(PACK_CONF[key].name) : message);
@@ -2501,21 +2513,24 @@
   setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 120);
   setTimeout(() => { try { upgradeLayoutAndVisuals(); } catch (e){} }, 800);
   const UPDATE_TIP_KEY = 'pokecard-update-tip-build';
-  let updateTipShown = false;
+  let updateTipAcknowledged = false;
   function showUpdateTip(){
-    if (updateTipShown || screen !== 'home' || dialog.open || !byId('gameBoot').hidden) return;
+    if (updateTipAcknowledged || screen !== 'home' || dialog.open || !byId('gameBoot').hidden) return;
     try {
-      if (localStorage.getItem(UPDATE_TIP_KEY) === APP_BUILD){ updateTipShown = true; return; }
+      if (localStorage.getItem(UPDATE_TIP_KEY) === APP_BUILD){ updateTipAcknowledged = true; return; }
     } catch {}
     const english = LANG === 'en';
     openDialog(english ? 'What’s new' : '更新说明', `<p>${english
       ? 'Regular Pokémon + Eviolite + Gigantamax form = Dynamax in battle + Max Moves'
       : '常规宝可梦+进化奇石+极巨化形态=战斗中极巨化+极巨化技能'}</p>
       <p>${english ? 'All type-specific packs can contain moves of the matching type.' : '所有属性卡包可开出同属性技能'}</p>
-      <div class="share-actions"><button type="button" class="claim" id="updateTipOkay">${english ? 'Got it' : '知道了'}</button></div>`);
-    byId('updateTipOkay').addEventListener('click', () => dialog.close());
-    updateTipShown = true;
-    try { localStorage.setItem(UPDATE_TIP_KEY, APP_BUILD); } catch {}
+      <div class="share-actions"><button type="button" class="claim" id="updateTipOkay">${english ? 'Got it' : '知道了'}</button></div>`,
+      null, {requiresAcknowledgement:true});
+    byId('updateTipOkay').addEventListener('click', () => {
+      updateTipAcknowledged = true;
+      try { localStorage.setItem(UPDATE_TIP_KEY, APP_BUILD); } catch {}
+      dialog.close();
+    }, {once:true});
   }
   document.addEventListener('pokecardready',showUpdateTip,{once:true});
   dialog.addEventListener('close',showUpdateTip);

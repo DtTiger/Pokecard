@@ -200,7 +200,6 @@
   const hpScale = lv => 1 + 2 * Math.min(HP_EARLY_LEVEL, Math.max(1, lv)) / HP_EARLY_LEVEL;
   const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span>${enhancementBadge(c.enhancement)}</span>`;
-  const natNote = c => c.up < 0 ? '无修正' : `${STAT_CN[c.up]} +10%　${STAT_CN[c.down]} -10%`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
@@ -262,6 +261,13 @@
     .po-lineup-card.is-dia .po-lineup-main img{background:radial-gradient(circle at 50% 40%,#fff,#dff2ff 82%);border-color:#6ec3f580}
     .po-lineup-main .po-row{flex-wrap:wrap;gap:4px}
     .po-lineup-name{font-size:14px;font-weight:900;letter-spacing:.02em;color:#1d1522}
+    .po-lineup-bst{color:var(--pmut);font-size:9px;font-weight:700;white-space:nowrap}
+    .po-unit-meta{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;color:#514855;font-size:11px}
+    .po-meta-divider{flex:none;color:#8b808b}
+    .po-unit-nature{flex:none;font-weight:650}
+    .po-unit-version{min-width:0;overflow-wrap:anywhere}
+    .po-unit-meta .poke-ability-tag{min-width:0;flex:0 1 auto}
+    .po-lineup-main > .po-unit-meta{margin-top:6px}
     .po-tag.dia{background:linear-gradient(120deg,#dff4ff,#efe4ff);color:#205b99;border:1px solid #80c9f588}
     .po-unit-actions{display:flex;gap:6px;margin-top:8px}
     .po-equip-slots{display:grid;grid-template-rows:1fr 1fr;gap:7px}
@@ -327,7 +333,6 @@
     .po-stat>i{display:block;height:4px;border-radius:2px;background:#221b2514;position:relative;overflow:hidden}
     .po-stat>i em{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#b8873f,#e8c87a);border-radius:2px}
     .po-stat b{font-weight:800;color:#221b25;text-align:right;font-variant-numeric:tabular-nums}
-    .po-stat b.up{color:#c0392b}.po-stat b.down{color:#2f6fa8}
     .po-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
     .po-line{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#ffffffa8;
       border:1px solid var(--pline);font-size:12px;color:inherit;text-align:left;width:100%}
@@ -368,10 +373,8 @@
       background:radial-gradient(circle at 50% 42%,#fff,#efe7d7 86%)}
     .po-mon .po-nm{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
     .po-mon .po-nm b{font-size:13px;font-weight:900;color:#1d1522;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .po-mon .po-nm .nat{flex:none;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:6px;background:#221b2510;color:#5c5566}
+    .po-mon .po-nm .po-unit-meta{flex-basis:100%}
     .po-mon .po-num{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;font-size:11px;color:#52485c;font-variant-numeric:tabular-nums}
-    .po-mon .po-num u{text-decoration:none;color:#c0392b;font-weight:800}
-    .po-mon .po-num s{text-decoration:none;color:#2f6fa8;font-weight:700}
     .po-mon .po-match-gear{grid-column:3;grid-row:1 / span 2}
     .po-match-gear{display:grid;grid-template-rows:repeat(2,minmax(14px,auto));justify-items:end;align-content:center;gap:3px;min-width:0}
     .po-match-gear .po-match-name{max-width:100%;border-radius:5px;padding:2px 5px;font-size:10.5px;font-weight:800;
@@ -463,6 +466,10 @@
     .mt-unit b{max-width:100%;font-size:10.5px;font-weight:900;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .mt-unit .mt-sub{max-width:100%;display:flex;gap:3px;align-items:center;justify-content:center;
       font-size:8.5px;color:var(--pmut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+    .mt-unit-types,.mt-unit-ability{display:flex;align-items:center;justify-content:center;gap:2px;min-height:15px;max-width:100%}
+    .mt-unit .po-unit-meta{justify-content:center;gap:2px;font-size:8px}
+    .mt-unit .poke-ability-tag{min-height:15px;padding:1px 4px;font-size:9px;text-align:center}
+    .mt-unit .po-unit-meta .poke-ability-tag{font-size:8px;padding-inline:3px}
     .mt-unit .mt-eq-dots{display:flex;gap:3px;margin-top:1px}
     .mt-unit .mt-eq-dot{font-size:7.5px;font-weight:900;padding:0 4px;border-radius:4px;line-height:13px;background:#4874d118;color:#2c54a8}
     .mt-unit .mt-eq-dot.it{background:#b8873f20;color:#8a5a12}
@@ -792,22 +799,19 @@
   }
 
   function monRow(c){
-    const mark = i => c.up === i ? `<u>${c.stats[i]}</u>` : c.down === i ? `<s>${c.stats[i]}</s>` : `${c.stats[i]}`;
     const gear = matchGear(c);
     return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}${gear ? ' has-gear' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${nameplate(c)}</b><span class="nat">${c.nature}</span>${c.types.map(t => typeTag(t)).join('')}</span>
-      <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${mark(1)} · 特 ${mark(3)} · 速 ${mark(5)}</span></span>
+      <span class="po-nm"><b>${nameplate(c)}</b>${unitTypes(c)}${unitMeta(c)}</span>
+      <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${c.stats[1]} · 特 ${c.stats[3]} · 速 ${c.stats[5]}</span></span>
       ${gear}
     </div>`;
   }
   function statBars(c){
     return [0, 1, 2, 3, 4, 5].map(i => {
-      const cls = c.up === i ? 'up' : c.down === i ? 'down' : '';
-      const mark = c.up === i ? '▲' : c.down === i ? '▼' : '';
       const pct = Math.min(100, c.stats[i] / 180 * 100);
       return `<span class="po-stat"><span>${STAT_CN[i]}</span><i><em style="width:${pct}%"></em></i>` +
-        `<b class="${cls}">${c.stats[i]}${mark}</b></span>`;
+        `<b>${c.stats[i]}</b></span>`;
     }).join('');
   }
   function combatStats(c){
@@ -816,6 +820,14 @@
   }
   const FORM_NAMES = {mega: 'Mega', gmax: '极巨化', ultra: '究极', variant: '其他特殊形态'};
   const versionName = c => c.ver?.name || versions()[c.vi]?.name || (typeof c.ver === 'string' ? c.ver : '');
+  const unitTypes = c => c.types.map(type => typeTag(type)).join('');
+  const unitAbility = ability => ability?.name ? `<span class="poke-ability-tag">${esc(ability.name)}</span>` : '';
+  function unitMeta(c){
+    const version = versionName(c);
+    const parts = [`<span class="po-unit-nature">${esc(c.nature)}</span>`,
+      version ? `<span class="po-unit-version">${esc(version)}</span>` : '', unitAbility(c.ability)];
+    return `<span class="po-unit-meta">${parts.filter(Boolean).join('<span class="po-meta-divider" aria-hidden="true">·</span>')}</span>`;
+  }
 
   function monTile(c, i){
     if (!c) return `<button type="button" class="po-line po-slot-empty" data-slot="${i}">＋ 添加第 ${i + 1} 位出战宝可梦</button>`;
@@ -830,11 +842,11 @@
             <div class="po-row"><span class="po-slot-badge">${i + 1}</span><b class="po-lineup-name">${nameplate(c)}</b></div>
             <div class="po-row" style="margin-top:3px">
               ${dia ? `<span class="po-tag dia" title="钻石稀有度">DR${c.formType ? ` · ${esc(FORM_NAMES[c.formType] || c.formType)}` : ''}</span>` : ''}
-              ${versionName(c) ? `<span class="po-tag">${esc(versionName(c))}</span>` : ''}${c.types.map(t => typeTag(t)).join('')}
+              ${unitTypes(c)}<span class="po-lineup-bst">种族值 ${c.bst}</span>
             </div>
           </div>
         </div>
-        <div class="po-muted" style="margin-top:6px">性格 <b>${esc(c.nature)}</b>　${natNote(c)} · 种族值 <b>${c.bst}</b></div>
+        ${unitMeta(c)}
         <div class="po-stats">${statBars(c)}</div>
         <div class="po-combat"><span>${physical ? '攻击' : '特攻'} <strong>${c.stats[physical ? 1 : 3]}</strong></span>
           <span>物理减伤 <strong>${defensePercent(c.stats[2])}</strong></span><span>特殊减伤 <strong>${defensePercent(c.stats[4])}</strong></span></div>
@@ -1316,7 +1328,9 @@
       ${matchPreview ? '' : '<span class="mt-dynamax-timer" hidden></span><span class="mt-status-list"></span>'}
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(c)}</b>
-      <div class="mt-sub"><span class="nat">${c.nature}</span>速${c.stats[5]}</div>
+      <div class="mt-unit-types">${unitTypes(c)}</div>
+      ${matchPreview ? unitMeta(c) : `<div class="mt-unit-ability">${unitAbility(c.ability)}</div>`}
+      <div class="mt-sub">${matchPreview ? '' : `<span class="nat">${esc(c.nature)}</span>`}速${c.stats[5]}</div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
   }
@@ -1708,6 +1722,7 @@
       image.src = new URL(artOf(portrait || card),document.baseURI).href;
       image.onerror = () => { image.onerror = null; image.src = defaultArt(portrait || card); };
       el.querySelector('.poke-name').textContent = form.name;
+      el.querySelector('.mt-unit-types').innerHTML = unitTypes(portrait || card);
       el.classList.toggle('is-dynamax',form.active);
       el.classList.add('form-shift');
       setTimeout(()=>el.classList.remove('form-shift'),440);

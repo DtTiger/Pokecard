@@ -43,7 +43,20 @@ function packStockGroup(key){
 // 18 种属性球
 const typeBallPacks = Object.keys(PACK_CONF).filter(k => Boolean(PACK_CONF[k].type));
 const specialShelfPacks = Object.keys(PACK_CONF).filter(key => PACK_CONF[key].shelfWeight);
+const COMBO_REFRESH_TARGET = 8;
 const takeShelfPack = pool => pool.splice(Math.floor(Math.random() * pool.length), 1)[0] + ':1';
+
+function awardComboRefresh(market, packs, previousSlot, currentSlot){
+  if (!Number.isSafeInteger(previousSlot) || currentSlot <= Math.max(previousSlot, market.comboRewardSlot ?? 0)) return false;
+  market.comboRewardSlot = currentSlot;
+  market.comboRefreshes = ((market.comboRefreshes ?? 0) + 1) % COMBO_REFRESH_TARGET;
+  if (market.comboRefreshes !== 0) return false;
+  for (const kind of specialShelfPacks){
+    const key = `${kind}:${PACK_CONF[kind].slots.length}`;
+    packs[key] = (packs[key] ?? 0) + 1;
+  }
+  return true;
+}
 
 function rollPokemonShelf(market, today, specialUnlocked){
   if (market.specialDay !== today){
