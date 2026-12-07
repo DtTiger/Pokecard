@@ -6,7 +6,7 @@
 (function(){
   const PVP_KEY = 'poke-pvp-v1';
   /*__RANK_REWARDS__*/
-  const MATCH_URL = window.__POKECARD_PVP_URL__ || 'wss://139.159.180.88/pokemon-pvp';
+  const MATCH_URL = window.__POKECARD_PVP_URL__ || 'wss://pvp.262522.xyz/pokemon-pvp';
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 10;
