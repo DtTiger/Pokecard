@@ -71,7 +71,7 @@
     const ail = (unit,status,dot=0) => applyStatus(unit,{...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,unit,round,move)},
       round,status,MAX_EFFECT_TURNS,dot,logs,{maxControlRoll:random});
     if (['sun','rain','snow','sand'].includes(effect)){
-      setEnvironment(a.world,'weather',effect,round+1,MAX_EFFECT_TURNS,.15);
+      setEnvironment(a.world,'weather',effect,round+1,MAX_EFFECT_TURNS,.15,effect === 'sand' ? SAND_MOVE_DAMAGE : undefined);
       return;
     }
     const field = {electricField:'electric',grassField:'grass',psychicField:'psychic',mist:'fairy'}[effect];
@@ -82,19 +82,19 @@
     switch (effect){
       case 'guard': team(allies,{guard:65,positive:true}); break;
       case 'veil': team(allies,{guard:15,positive:true}); break;
-      case 'typedDamage': enemies.filter(unit=>!unit.c.types.includes(move.type)).forEach(unit=>ail(unit,'bind',6)); break;
+      case 'typedDamage': enemies.filter(unit=>!unit.c.types.includes(move.type)).forEach(unit=>ail(unit,'bind',7)); break;
       case 'rockHazard': case 'steelHazard': {
         const type = effect === 'rockHazard' ? 'rock' : 'steel';
-        enemies.forEach(unit=>ail(unit,'bind',4 * typeMultiplier(type,unit.c.types)));
+        enemies.forEach(unit=>ail(unit,'bind',5 * typeMultiplier(type,unit.c.types)));
         break;
       }
-      case 'bind': enemies.forEach(unit=>ail(unit,'bind',5)); break;
-      case 'poison': enemies.forEach(unit=>ail(unit,'poison',5)); break;
+      case 'bind': enemies.forEach(unit=>ail(unit,'bind',6)); break;
+      case 'poison': enemies.forEach(unit=>ail(unit,'poison',6)); break;
       case 'confuse': case 'paralyze': enemies.forEach(unit=>ail(unit,effect)); break;
       case 'stunShock': case 'befuddle': {
         for (const unit of enemies){
           const status = effect === 'befuddle' && random() < .5 ? 'sleep' : 'paralyze';
-          if (!ail(unit,status)) ail(unit,'poison',5);
+          if (!ail(unit,status)) ail(unit,'poison',6);
         }
         break;
       }

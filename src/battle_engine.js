@@ -113,7 +113,7 @@
       items.push(trigger(unit, item, text, kind));
     };
     if (unit.boost?.index === index){
-      add(unit.boost.item, unit.boost.value, `${STAT_CN[index]} ×${unit.boost.value}`, index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
+      add(unit.boost.item, unit.boost.value, `${STAT_CN[index]}为 ${percent(unit.boost.value)}`, index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
     }
     if (unit.weakness && (index === 1 || index === 3)) value *= 1.5;
     const effect = effectOf(unit);
@@ -133,15 +133,15 @@
     }
     if ((index === 1 && effect === 'choiceAttackMultiplier') || (index === 3 && effect === 'choiceSpAttackMultiplier')){
       const factor = itemValue(unit.item, 1.5);
-      add(unit.item, factor, `${STAT_CN[index]} ×${factor}`, 'boost');
+      add(unit.item, factor, `${STAT_CN[index]}为 ${percent(factor)}`, 'boost');
     }
     if ((index === 4 && effect === 'assaultVest') || ((index === 2 || index === 4) && effect === 'eviolite')){
       const factor = itemValue(unit.item, 1.5);
-      add(unit.item, factor, `${STAT_CN[index]} ×${factor}`, 'guard');
+      add(unit.item, factor, `${STAT_CN[index]}为 ${percent(factor)}`, 'guard');
     }
     if (index === 5 && (effect === 'choiceSpeedMultiplier' || effect === 'ironBall')){
       const factor = itemValue(unit.item, effect === 'ironBall' ? 0.5 : 1.5);
-      add(unit.item, factor, `速度 ×${factor}`, 'order');
+      add(unit.item, factor, `速度为 ${percent(factor)}`, 'order');
     }
     return value * (ignoreStages ? 1 : skillStatFactor(unit,index,round))
       * abilityStatFactor(unit,index,round) * environmentStatFactor(unit,index,round);
@@ -290,7 +290,7 @@
     a.attackBonusApplied = true;
     const amplify = factor => {
       damage *= factor;
-      record(a, `伤害 ×${factor}`, 'boost');
+      record(a, `伤害为 ${percent(factor)}`, 'boost');
     };
     switch (attackEffect){
       case 'physicalDamageMultiplier': if (physical) amplify(itemValue(a.item, 1.1)); break;
@@ -385,7 +385,7 @@
       d.item = null;
     }
     if (defendEffect === 'weaknessPolicy' && mult > 1 && defender.hp){
-      record(d, '攻击和特攻 ×1.5', 'boost');
+      record(d, '攻击和特攻提高 50%', 'boost');
       d.weakness = true;
       d.item = null;
     }
@@ -410,7 +410,7 @@
         else ev.healDmg += applySkillHeal(attacker,a,a,amount,round);
       }
       if (move?.leech && defender.hp && !d.c.types.includes('grass')){
-        addEffect(d, move, round, move.leech.turns, {leech:{caster:a, amount:percentOf(ev.dmg,move.leech.heal)}});
+        addEffect(d, move, round, move.leech.turns, {leech:{caster:a, damage:ev.dmg, heal:move.leech.heal}});
         itemTriggers.push(skillLog(d,move.name,`被播种 ${move.leech.turns} 回合`,'recoil'));
       }
       if (guard?.reflect){
@@ -442,7 +442,7 @@
         applySecondary(prepared,{a,d,round,...context,power:context.totalPower,random,logs:itemTriggers,attacker,ev});
       }
       const poison = activeEffects(a,round).find(effect => effect.poisonOnHit && !effect.used);
-      if (poison){ poison.used = true; applyStatus(d,{name:poison.source},round,'poison',2,4,itemTriggers); }
+      if (poison){ poison.used = true; applyStatus(d,{name:poison.source},round,'poison',2,5,itemTriggers); }
     }
     abilityAfterHit(a,d,move,attacker,defender,round,context,ev,ability,random);
     ev.healDmg += halfHpBerries(attacker, itemTriggers);
@@ -457,8 +457,9 @@
       const item = unit.item, effect = effectOf(unit);
       const itemTriggers = [];
       let dmg = settleAilments(unit,team,round,itemTriggers), healDmg = 0;
-      if (effect === 'healMaxHpFraction' || (effect === 'blackSludge' && unit.c.types.includes('poison'))){
-        healDmg = healTeam(team, fractionOf(team.max, itemValue(item, 0.08)));
+      if (effect === 'healHolderHpFraction' || (effect === 'blackSludge' && unit.c.types.includes('poison'))){
+        const hp = effect === 'healHolderHpFraction' ? unit.hpStat : team.max;
+        healDmg = healTeam(team, fractionOf(hp, itemValue(item, 0.08)));
         if (healDmg) itemTriggers.push(trigger(unit, item, `回合结束回复 ${healDmg} HP`, 'heal'));
       } else if (effect === 'blackSludge' || effect === 'stickyBarb'){
         const lost = damageTeam(team, fractionOf(team.max, effect === 'blackSludge' ? 1 / 8 : itemValue(item, 1 / 8)));
@@ -475,12 +476,17 @@
       if (itemTriggers.length) events.push({round, side: unit.side, i: unit.i, dmg, healDmg, itemTriggers, ...health(teams)});
     }
     for (const target of units){
-      if (!teams[target.side].hp) continue;
+      const team = teams[target.side];
+      if (!team.hp || target.exhausted || abilityId(target,round) === 98) continue;
       const seed = activeEffects(target,round).filter(effect => effect.leech)
-        .sort((a,b) => b.leech.amount - a.leech.amount || b.end - a.end)[0];
+        .sort((a,b) => b.leech.damage - a.leech.damage || b.end - a.end)[0];
       if (!seed) continue;
-      const {caster,amount} = seed.leech;
-      const healDmg = applySkillHeal(teams[caster.side],caster,caster,amount,round);
+      const {caster,damage,heal} = seed.leech;
+      const dmg = damageTeam(team,damage);
+      const itemTriggers = [skillLog(target,seed.source,`损失 ${dmg} HP`,'recoil')];
+      const targetHealDmg = halfHpBerries(team,itemTriggers);
+      events.push({round,side:target.side,i:target.i,dmg,healDmg:targetHealDmg,itemTriggers,...health(teams)});
+      const healDmg = applySkillHeal(teams[caster.side],caster,caster,percentOf(dmg,heal),round);
       if (healDmg) events.push({round,side:caster.side,i:caster.i,healDmg,dmg:0,
         itemTriggers:[skillLog(caster,seed.source,`回复 ${healDmg} HP`,'heal')], ...health(teams)});
     }

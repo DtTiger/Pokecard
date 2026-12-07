@@ -1,8 +1,8 @@
 {
   "leftovers": {
     "tier": 4,
-    "originalEffect": "每回合结束时回复最大HP的8%",
-    "effectType": "healMaxHpFraction",
+    "originalEffect": "每回合结束时按持有者血量的8%回复己方血池",
+    "effectType": "healHolderHpFraction",
     "effectValue": 0.08
   },
   "life-orb": {

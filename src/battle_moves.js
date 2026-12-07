@@ -1,5 +1,6 @@
   const HARD_STATUS = {freeze:'冰冻', sleep:'睡眠', confuse:'混乱', paralyze:'麻痹', flinch:'畏缩', charm:'着迷', recover:'休息'};
   const STATUS_NAMES = {...HARD_STATUS, burn:'灼伤', poison:'中毒', toxic:'剧毒', bind:'束缚', curse:'诅咒', nightmare:'恶梦', yawn:'瞌睡'};
+  const TOXIC_EFFECT = {turns:3, damage:5, increase:2};
   const activeEffects = (unit, round) => unit.effects.filter(effect => effect.start <= round && round <= effect.end);
   const ailment = (unit, round, ...names) => activeEffects(unit, round).some(effect => names.includes(effect.status));
   const skillLog = (unit, name, text, kind) => ({side:unit.side, who:unit.c.name, name, text, kind});
@@ -16,7 +17,7 @@
     return record;
   }
 
-  function applyStatus(unit, move, round, status, turns, amount = 0, logs = [], {self = false, maxControlRoll, reflected = false,
+  function applyStatus(unit, move, round, status, turns, amount = 0, logs = [], {self = false, maxControlRoll, reflected = false, increase = 0,
     fromFoe = !self && move.abilitySource?.side !== unit.side} = {}){
     const preventsAction = status !== 'recover' && Object.hasOwn(HARD_STATUS,status);
     if (status !== 'recover' && (fieldBlocksStatus(unit,status,round)
@@ -37,7 +38,7 @@
         }
       }
     }
-    addEffect(unit, move, round, turns, {status, amount, fromFoe});
+    addEffect(unit, move, round, turns, {status, amount, increase, fromFoe});
     if (preventsAction && !self) unit.receivedControl = true;
     logs.push({...skillLog(unit, move.name, `${STATUS_NAMES[status]} ${turns} 回合`, HARD_STATUS[status] ? 'flinch' : 'recoil'),i:unit.i,status});
     if (!self && !reflected && abilityId(unit,round) === 28 && move.abilitySource
@@ -46,6 +47,11 @@
         status === 'paralyze' ? 0 : 4,logs,{reflected:true});
     }
     return true;
+  }
+
+  function applyToxic(unit, move, round, logs){
+    const {turns, damage, increase} = TOXIC_EFFECT;
+    return applyStatus(unit, move, round, 'toxic', turns, damage, logs, {increase});
   }
 
   function changeStats(unit, move, round, turns, changes, logs, hostile = true){
@@ -61,7 +67,8 @@
     }
     addEffect(unit, move, round, turns, {stats:changes, positive:changes[0][1] > 0});
     reactAbilityStats(unit,round,changes);
-    logs.push(skillLog(unit, move.name, changes.map(([stat,value]) => `${STAT_CN[stat]} ${value > 0 ? '+' : ''}${value}%`).join('、'), changes[0][1] > 0 ? 'boost' : 'guard'));
+    const text = changes.map(([stat,value]) => `${STAT_CN[stat]} ${value > 0 ? '+' : '−'}${Math.round(Math.abs(value))}%`).join('、');
+    logs.push(skillLog(unit, move.name, text, changes[0][1] > 0 ? 'boost' : 'guard'));
   }
 
   function skillStatFactor(unit, index, round){
@@ -102,10 +109,11 @@
     const target = effect.self ? a : d;
     if (effect.randomStatus){
       const status = effect.randomStatus[Math.floor(random() * effect.randomStatus.length)];
-      const dot = HARD_STATUS[status] ? 0 : 4;
+      const dot = HARD_STATUS[status] ? 0 : 5;
       applyStatus(d, move, round, status, dot ? 2 : 1, dot, logs);
     }
-    if (effect.status) applyStatus(target, move, round, effect.status, effect.turns, effect.dot, logs,{self:effect.self});
+    if (effect.status === 'toxic') applyToxic(target, move, round, logs);
+    else if (effect.status) applyStatus(target, move, round, effect.status, effect.turns, effect.dot, logs,{self:effect.self});
     if (effect.stats) changeStats(target, move, round, effect.turns, effect.stats, logs,!effect.self);
     if (effect.healBlock) addEffect(d, move, round, effect.turns, {healBlock:effect.healBlock});
     if (effect.dispel) dispel(d, round);
@@ -178,7 +186,7 @@
     }
     if (WEATHER_MOVES[move.id]){
       setEnvironment(a.world,'weather',WEATHER_MOVES[move.id],round+1,move.id === 883 ? 3 : 4,
-        move.id === 883 ? .15 : .25);
+        move.id === 883 ? .15 : .25, move.id === 201 ? SAND_MOVE_DAMAGE : undefined);
       return;
     }
     const add = (unit, turns, effect) => addEffect(unit, move, round, turns, effect);
@@ -194,7 +202,7 @@
       case 14: stats([[1,15]],3); break;
       case 47: case 79: case 95: status(d,'sleep',1); break;
       case 86: status(d,'paralyze',1); break;
-      case 92: status(d,'toxic',3,4); break;
+      case 92: applyToxic(d,move,round,logs); break;
       case 97: case 397: stats([[5,15]],2); break;
       case 105: heal(a,35); break;
       case 109: case 186: status(d,'confuse',1); break;
@@ -223,14 +231,14 @@
         ev.recoilDmg = damageTeam(attacker,percentOf(a.hpStat,12));
         add(attacker,2,{shield:percentOf(a.hpStat,22)});
         break;
-      case 171: if (abilityId(d,round) === 213 || ailment(d,round,'sleep')) status(d,'nightmare',1,15); break;
-      case 174: ev.recoilDmg = damageTeam(attacker,percentOf(a.hpStat,12)); status(d,'curse',2,8); break;
+      case 171: if (abilityId(d,round) === 213 || ailment(d,round,'sleep')) status(d,'nightmare',1,16); break;
+      case 174: ev.recoilDmg = damageTeam(attacker,percentOf(a.hpStat,12)); status(d,'curse',2,9); break;
       case 182: case 197: case 596: add(attacker,1,{oneGuard:move.id === 182 ? 40 : move.id === 197 ? 35 : 20, reflect:move.id === 596}); break;
       case 191: team(3,{attack:15,attackType:'ground'},onGround); break;
       case 204: stats([[1,-15]],2,[d]); break;
       case 219: team(3,{statusImmunity:['burn','poison','toxic'],controlWard:true}); break;
       case 236: case 355: heal(a,30); if (move.id === 355) add(a,1,{loseFlying:true}); break;
-      case 261: status(d,'burn',3,5); break;
+      case 261: status(d,'burn',3,6); break;
       case 268: team(1,{attack:30,attackType:'electric',oneHit:true}); stats([[4,10]],1); break;
       case 269: add(d,1,{taunt:true}); break;
       case 270: team(1,{attack:20,oneHit:true}); break;
@@ -282,9 +290,14 @@
     for (const effect of activeEffects(unit, round)){
       if (effect.status === 'yawn') applyStatus(unit, {name:effect.source}, round, 'sleep', 1, 0, logs,{fromFoe:effect.fromFoe});
       if (!effect.amount) continue;
-      const pct = effect.amount + (effect.status === 'toxic' ? 2 * (round - effect.start) : 0);
+      const pct = effect.amount + effect.increase * (round - effect.start);
       const group = effect.status === 'toxic' ? 'poison' : effect.status;
-      if (pct > (ticks.get(group)?.pct || 0)) ticks.set(group, {...effect,pct});
+      const hpStat = effect.hpStat ??= unit.hpStat;
+      const damage = percentOf(hpStat,pct);
+      const strongest = ticks.get(group);
+      if (!strongest || damage > strongest.damage || (damage === strongest.damage && pct > strongest.pct)){
+        ticks.set(group, {...effect,pct,damage});
+      }
     }
     let damage = 0;
     for (const effect of ticks.values()){
@@ -295,8 +308,8 @@
         if (healed) logs.push(abilityLog(unit,round,`回复 ${healed} HP`,'heal'));
         continue;
       }
-      if (ability === 85 && effect.status === 'burn') effect.pct *= .5;
-      const dealt = damageTeam(team, percentOf(unit.hpStat,effect.pct));
+      const amount = ability === 85 && effect.status === 'burn' ? percentOf(effect.hpStat,effect.pct * .5) : effect.damage;
+      const dealt = damageTeam(team,amount);
       if (dealt) logs.push({...skillLog(unit,effect.source,`${STATUS_NAMES[effect.status]}损失 ${dealt} HP`,'recoil'),i:unit.i,status:effect.status});
       damage += dealt;
     }

@@ -292,7 +292,7 @@ def build_moves(source):
 # 初始卡牌配置。倍率使用小数，生命回复比例以备注中的基数为准。
 # 列顺序为 key、稀有度、原版效果、效果代码、数值、触发时机、修改备注。
 CORE_ITEMS = (
-    ("leftovers", 4, "每回合结束时回复最大HP的1/16。", "healMaxHpFraction", 0.0625, "turnEnd", "按最大HP计算。"),
+    ("leftovers", 4, "每回合结束时按持有者血量的8%回复己方血池。", "healHolderHpFraction", 0.08, "turnEnd", "按持有者血量计算。"),
     ("life-orb", 4, "攻击招式伤害提高30%，造成伤害后损失最大HP的1/10。", "lifeOrb", 1.3, "damageDealt", "数值为伤害倍率，命中后另扣最大HP的10%。"),
     ("choice-band", 4, "攻击提高50%，只能使用上场后首次选定的招式，换下后解除。", "choiceAttackMultiplier", 1.5, "moveSelect", "选定招式锁定持续到换下。"),
     ("choice-specs", 4, "特攻提高50%，只能使用上场后首次选定的招式，换下后解除。", "choiceSpAttackMultiplier", 1.5, "moveSelect", "选定招式锁定持续到换下。"),

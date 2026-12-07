@@ -1,6 +1,7 @@
   const TERRAIN_BOOST = {electric:.25,grass:.30,psychic:.15,fairy:0};
   const STRONG_WEATHER = new Set(['heavyRain','harshSun','strongWind']);
   const WEATHER_MOVES = {201:'sand',240:'rain',241:'sun',883:'snow'};
+  const SAND_MOVE_DAMAGE = 3;
 
   function environmentAt(world, name, round){
     return world?.[name]?.findLast(effect=>effect.start <= round && effect.end >= round);
@@ -14,14 +15,14 @@
     return weatherSuppressed(world,round) ? undefined : environmentAt(world,'weather',round)?.type;
   }
 
-  function setEnvironment(world, name, type, start, turns, power){
+  function setEnvironment(world, name, type, start, turns, power, turnDamage){
     const previous = environmentAt(world,name,start);
     if (name === 'weather' && STRONG_WEATHER.has(previous?.type) && !STRONG_WEATHER.has(type)){
       start = previous.end + 1;
     }
     const history = (world[name] ?? []).filter(effect=>effect.start < start);
     if (history.at(-1)?.end >= start) history.at(-1).end = start - 1;
-    world[name] = [...history, {type,start,end:start+turns-1,power}];
+    world[name] = [...history, {type,start,end:start+turns-1,power,turnDamage}];
   }
 
   function clearEnvironment(world, name, round){
@@ -70,7 +71,10 @@
     const weather = weatherAt(unit.world,round);
     if (weather === 'sand' && !unit.c.types.some(type=>['rock','ground','steel'].includes(type))
         && ![8,76,98,142,146,159].includes(abilityId(unit,round))){
-      const loss = damageTeam(team,percentOf(unit.hpStat,2));
+      const sand = environmentAt(unit.world,'weather',round);
+      const hpByUnit = sand.hpByUnit ??= new Map();
+      if (!hpByUnit.has(unit)) hpByUnit.set(unit,unit.hpStat);
+      const loss = damageTeam(team,percentOf(hpByUnit.get(unit),sand.turnDamage ?? 2));
       if (loss) logs.push(skillLog(unit,'沙暴',`损失 ${loss} HP`,'recoil'));
     }
     if (environmentAt(unit.world,'terrain',round)?.type === 'grass' && grounded(unit,round) && team.hp){

@@ -69,15 +69,17 @@
   for (const [type, zh] of Object.entries(TYPE_CN)) {
     englishItemWords[zh + '系'] = titleCase(type) + ' type';
   }
+  const wholePercentText = text => text.replace(/(\d+\.\d+)(\s*(?:[%％]|个百分点))/g,
+    (_, value, suffix) => `${Math.round(Number(value))}${suffix}`);
   function describeItem(item){
     const key = item.effectType === 'typeResistMultiplier' && item.effectTypeFilter === 'normal'
       ? 'normalResist' : item.effectType;
     const [trigger, triggerEn, description, descriptionEn] = P.itemCopy?.[key] || [];
     if (!description) return item;
     const value = item.effectValue;
-    const pct = number => Math.round(number * 10000) / 100;
+    const pct = number => Math.round(number * 100);
     const fields = {percent: pct(value), bonus: pct(value - 1), reduction: pct(1 - value)};
-    const format = (text, type) => text.replace(/\{(\w+)\}/g, (_, field) => field === 'type' ? type : fields[field]);
+    const format = (text, type) => wholePercentText(text.replace(/\{(\w+)\}/g, (_, field) => field === 'type' ? type : fields[field]));
     const text = format(description, TYPE_CN[item.effectTypeFilter] || '');
     const textEn = format(descriptionEn, titleCase(item.effectTypeFilter || ''));
     englishItemWords[trigger] = triggerEn;
@@ -355,7 +357,8 @@
       wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: mv.power, tier: mv.tier,
       art: 'modern', profile: 'pokemon', historical: null,
-      __move: { ...mv, key: mv.cardId + ':0', moveKey: mv.key, iconPath: `art/types/${mv.type}.webp` }
+      __move: { ...mv, description: wholePercentText(mv.description || ''), key: mv.cardId + ':0', moveKey: mv.key,
+        iconPath: `art/types/${mv.type}.webp` }
     };
   }
   function itemCard(cardId){
@@ -925,6 +928,8 @@
     });
     fitCardText();
   }
+  const moveCooldown = mv => mv.cooldown ?? (mv.recover ? 1 : Math.floor(mv.power / 60));
+  const moveCooldownText = mv => `冷却${moveCooldown(mv)}回合`;
   function decorateMove(mv){
     const card = byId('personCard');
     if (!card) return;
@@ -933,7 +938,7 @@
     const origin = card.querySelector('.origin');
     const category = {physical:'物理', special:'特殊', status:'变化'}[mv.damageClass];
     if (origin) origin.innerHTML = `技能卡 · ${category}招式<br>第${mv.gen}世代 · ${mv.base ? 'BASE · 自动解锁' : '可装配至出战宝可梦技能槽'}`;
-    const cooldown = mv.recover ? '强制休息 1 回合' : `${mv.cooldown ?? Math.floor(mv.power / 60)} 回合`;
+    const cooldown = mv.recover ? '强制休息 1 回合' : `${moveCooldown(mv)} 回合`;
     const critical = mv.fixedCrit ? '<div><dt>暴击</dt><dd>必定</dd></div>'
       : mv.critChance ? `<div><dt>${mv.critMainOnly ? '主目标暴击加成' : '暴击加成'}</dt><dd>+${mv.critChance} 个百分点</dd></div>` : '';
     const life = card.querySelector('dl.life');
@@ -1023,6 +1028,7 @@
     paint();
   }
   function abilityDescription(trigger,description){
+    description = wholePercentText(description);
     const when = trigger.replace(/时$/, '');
     if (['自身特性生效期间','本特性生效时'].includes(trigger) || description.startsWith(when)) return description;
     return `${trigger}，${description.replace(/。?$/,'。')}`;
@@ -1059,7 +1065,7 @@
     itemInfo: key => { const p = itemCard(Number(String(key).split(':')[0])); return p && p.__item; },
     ownedMoves: () => [...new Set([...BASE_MOVE_KEYS, ...save.keys.filter(isMoveKey)])],
     ownedItems: () => save.keys.filter(isItemKey),
-    canLearn, firstMatchingSkill, equipmentCount, equipmentGem,
+    canLearn, firstMatchingSkill, equipmentCount, equipmentGem, moveCooldownText,
     awardItem(key){
       const item = ITEMS.find(entry => entry.key === key);
       if (item) collectCard(itemCard(item.cardId), []);
@@ -1383,7 +1389,8 @@
           cell.title = `${p.__mon.name} · ${p.__mon.ver.name} · 性格${p.__mon.nature}（${natureText(p.__mon)}）`;
           if (ser) ser.textContent = `NO. ${String(p.__mon.baseId ?? p.__mon.id).padStart(4, '0')} · ${p.__mon.ver.name}`;
         } else if (p.__move){
-          small.innerHTML = `${typeBadge(p.__move.type)} <span>威力 ${p.__move.power}</span>`;
+          small.classList.add('binder-move-details');
+          small.innerHTML = `${typeBadge(p.__move.type)}<span>威力 ${p.__move.power} · ${moveCooldownText(p.__move)}</span>`;
           cell.title = `${p.__move.name} · ${p.__move.description || ''}`;
           if (ser) ser.textContent = `NO. ${String(p.__move.cardId).padStart(5, '0')} · 技能`;
         } else if (p.__item){
@@ -1749,6 +1756,9 @@
     .poke-card-types .poke-type,.binder-meta .poke-type{height:auto;min-height:17px;padding:1px 5px;margin:0;font-size:10px;line-height:1.25}
     .binder-meta small.binder-pokemon-details{display:grid;grid-template-rows:minmax(17px,auto) minmax(17px,auto);
       align-items:center;gap:3px;white-space:normal;overflow:visible}
+    .binder-meta small.binder-move-details{display:flex;align-items:center;flex-wrap:wrap;gap:3px 4px;
+      white-space:normal;overflow:visible}
+    .binder-move-details .poke-type{flex:none}
     .poke-ability-tag{display:inline-block;width:fit-content;max-width:100%;min-height:17px;box-sizing:border-box;
       border-radius:5px;padding:2px 6px;background:#141414;color:#fff;font-size:10px;font-weight:750;
       line-height:1.25;overflow-wrap:anywhere}
@@ -2533,7 +2543,7 @@
   } catch (e){}
 
   /* ---------- 左下角「关于」：换成固定的开源 / 免责声明 ---------- */
-  const REPO_URL = 'https://github.com/DtTiger/Pokecard';
+  const CONTACT_EMAIL = 'ws1234561959@outlook.com';
   const DISCLAIMER_HTML = `<div class="po-dc notr">
     <p>本游戏是<b>开源的、非官方</b>的宝可梦主题卡牌收集网页版，仅用于编程学习与技术演示，<b>完全免费、不含任何商业行为</b>。</p>
     <ul>
@@ -2541,10 +2551,9 @@
       <li>宝可梦的名称、形象、精灵图、商标及其它一切相关权利，均归原权利人所有；本项目不主张任何相关权利。</li>
       <li>卡面数值与图鉴资料整理自 PokeAPI 等公开数据源，精灵图取自 PokeAPI/sprites（含 Pokémon HOME 模型），仅供学习交流，<b>请勿用于商业用途</b>。</li>
       <li>游戏存档（卡牌、训练家名称、等级等）只保存在你本机的浏览器里，不会上传；实时对战仅同步阵容与比分。</li>
-      <li>若权利人认为本项目的任何内容侵犯了其权益，请通过下方仓库地址联系，我们将立即删除相关内容。</li>
+      <li>若权利人认为本项目的任何内容侵犯了其权益，请通过下方邮箱联系，我们将立即删除相关内容。</li>
     </ul>
-    <p class="po-dc-src">源代码以开源方式发布，欢迎学习与二次开发：<br>
-      <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${REPO_URL.replace('https://', '')}</a></p>
+    <p class="po-dc-src">联系邮箱<br><a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a></p>
   </div>`;
   showAbout = function(){
     openDialog('免责声明', DISCLAIMER_HTML);

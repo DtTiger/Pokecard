@@ -6,12 +6,12 @@
     "name": "吃剩的东西",
     "category": "通用",
     "tier": 4,
-    "originalEffect": "每回合结束时回复最大HP的1/16。",
-    "effectType": "healMaxHpFraction",
-    "effectValue": 0.0625,
+    "originalEffect": "每回合结束时按持有者血量的8%回复己方血池。",
+    "effectType": "healHolderHpFraction",
+    "effectValue": 0.08,
     "effectTypeFilter": "",
     "trigger": "turnEnd",
-    "notes": "按最大HP计算。"
+    "notes": "按持有者血量计算。"
   },
   {
     "id": 2,

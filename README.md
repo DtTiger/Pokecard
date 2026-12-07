@@ -50,7 +50,7 @@ npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-p
 - 宝可梦的名称、形象、精灵图、商标及其它一切相关权利，均归原权利人所有；本项目不主张任何相关权利。
 - 卡面数值与图鉴资料整理自 PokeAPI 等公开数据源，精灵图取自 PokeAPI/sprites（含 Pokémon HOME 模型），仅供学习交流，**请勿用于商业用途**。
 - 游戏存档（卡牌、训练家名称、等级等）只保存在浏览器本地，不会上传；实时对战仅同步阵容与比分。
-- 若权利人认为本项目的任何内容侵犯了其权益，请联系仓库作者，我们将立即删除相关内容。
+- 若权利人认为本项目的任何内容侵犯了其权益，请发送邮件至 [ws1234561959@outlook.com](mailto:ws1234561959@outlook.com)，我们将立即删除相关内容。
 
 ## 数据来源
 

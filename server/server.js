@@ -502,17 +502,20 @@ function trackSkillUse(combat, isBot){
   } catch (error){ console.warn('[battle stats]',error.message); }
 }
 
-function grantBattleResult(player, room, result, consumedItems, botIndex){
+function grantBattleResult(player, room, result, consumedItems, bot){
   const rec = {...players.get(player.id)};
-  const points = {win:3,draw:1,lose:0}[result];
-  rec.points += points;
-  rec.rankPlayed = true;
-  const packs = {win:4,draw:2,lose:1}[result];
+  const points = bot ? 0 : {win:3,draw:1,lose:0}[result];
+  if (!bot){
+    rec.points += points;
+    rec.rankPlayed = true;
+  }
+  const bonusPackQuantity = bot ? 2 : 1;
+  const packs = {win:4,draw:2,lose:1}[result] * bonusPackQuantity;
   const special = crypto.randomInt(100) < 50 ? SPECIAL_PACKS[crypto.randomInt(SPECIAL_PACKS.length)] + ':1' : '';
   const day = battleDay.format(new Date());
   rec.daily = rec.daily?.day === day ? {...rec.daily} : {day,battles:0,masters:0};
-  if (botIndex !== undefined){
-    rec.lastBotIndex = botIndex;
+  if (bot){
+    rec.lastBotIndex = bot.index;
     rec.daily.botMatches = (Number(rec.daily.botMatches) || 0) + 1;
   }
   let dailyPack = '';
@@ -522,7 +525,8 @@ function grantBattleResult(player, room, result, consumedItems, botIndex){
     dailyPack = roll < 90 ? 'ultra:1' : roll < 99 || rec.daily.masters >= 1 ? 'beast:1' : 'master:1';
     if (dailyPack === 'master:1') rec.daily.masters++;
   }
-  const reward = {season:rankSeason.number,points,totalPoints:rec.points,packs,special,dailyPack,daily:{...rec.daily},berry:crypto.randomInt(100) < 20,consumedItems};
+  const reward = {season:rankSeason.number,points,totalPoints:rec.points,packs,special,dailyPack,bonusPackQuantity,
+    daily:{...rec.daily},berry:crypto.randomInt(100) < 20,consumedItems};
   rec.recentRewards = [...(rec.recentRewards || []),{room,result,reward}].slice(-30);
   return {record:rec,reward};
 }
@@ -557,7 +561,7 @@ function sendBattle(a,b){
     b.client?.send(error);
     return;
   }
-  const settlementA = grantBattleResult(a,room,result.result,result.consumedItems.me,b.index);
+  const settlementA = grantBattleResult(a,room,result.result,result.consumedItems.me,b.bot ? b : undefined);
   const reverse = b.client && perspective(result);
   const settlementB = reverse && grantBattleResult(b,room,reverse.result,reverse.consumedItems.me);
   const settlements = settlementB ? [settlementA,settlementB] : [settlementA];

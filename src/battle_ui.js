@@ -37,7 +37,7 @@
     return effectiveDefense / (3 * (effectiveDefense + 75));
   }
   const defenseMultiplier = defense => 1 - defenseReduction(defense);
-  const percent = ratio => `${Math.round(ratio * 1000) / 10}%`;
+  const percent = ratio => `${Math.round(ratio * 100)}%`;
   const defensePercent = defense => percent(defenseReduction(defense));
   const protectionPercent = protection => percent(protection / PROTECTION_SCALE);
   const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e){ return false; } })();
@@ -287,6 +287,8 @@
     .po-equip-slot.skill.filled{--po-type-color:#a8a878;background:#f5efe2;
       background:color-mix(in srgb,var(--po-type-color) 13%,#fffaf4);border-color:color-mix(in srgb,var(--po-type-color) 44%,#ede4db)}
     .po-equip-slot.skill.filled .po-equip-name{background:#e5d9cb;background:color-mix(in srgb,var(--po-type-color) 56%,#fff9f0);color:#251c22}
+    .po-equip-slot.skill .po-equip-name{display:inline-flex;align-items:center;gap:4px;box-sizing:border-box}
+    .po-equip-slot.skill .po-skill-icon{width:14px;height:14px}
     .po-equip-slot:focus-visible,.po-skill-entry:focus-visible{outline:2px solid #77508e;outline-offset:2px}
     .po-equip-slot:active,.po-mini-btn:active{transform:scale(.97)}
     .po-equip-slot img,.po-item-icon,.po-skill-icon{width:22px;height:22px;object-fit:contain;flex:none}
@@ -370,9 +372,14 @@
     .po-skill-identity{grid-area:identity;display:flex;align-items:flex-start;gap:8px;min-width:0}
     .po-skill-identity .po-skill-icon{margin-top:2px}
     .po-skill-name{min-width:0;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
-    .po-skill-meta,.po-skill-state{display:flex;align-items:center;flex-wrap:wrap;gap:3px 5px;font-size:11px;color:var(--pmut)}
+    .po-skill-meta{display:flex;align-items:flex-start;flex-wrap:wrap;gap:3px 5px}
+    .po-skill-stats{display:grid;gap:2px}
+    .po-skill-meta,.po-skill-state{font-size:11px;color:var(--pmut)}
     .po-skill-state:empty{display:none}
-    .po-skill-entry .po-skill-grade{grid-area:grade;justify-self:end;line-height:1;font-weight:850;letter-spacing:.05em;
+    .po-skill-badges{grid-area:grade;justify-self:end;display:flex;align-items:flex-start;gap:6px;margin:-9px -10px 0 0}
+    .po-skill-quantity{padding:3px 6px;border-radius:0 9px 0 6px;background:#f0e6d9;color:#493e49;
+      font-size:10px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .po-skill-entry .po-skill-grade{margin-top:9px;line-height:1;font-weight:850;letter-spacing:.05em;
       padding:4px 6px;border-radius:5px;background:#eae3dc;background:color-mix(in srgb,var(--gem,#75627a) 15%,#fffaf5);
       color:var(--gem-shadow,#4c3c53)}
     .po-skill-description{grid-area:description;min-width:0;border-inline-start:1px solid #dfd2c8;padding-inline-start:9px;
@@ -629,12 +636,6 @@
     .po-help{width:30px!important;height:30px;min-width:30px!important;padding:0!important;border-radius:50%!important;
       font-weight:900;font-size:13px;line-height:1;color:#5c5566!important}
     .po-help:active{transform:scale(.94)}
-    .po-rules-card{padding:10px 4px 4px}
-    .po-rules-table{display:grid;gap:6px;padding:0 8px 8px;border-bottom:1px solid #221b2514}
-    .po-rules-table div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px}
-    .po-rules-table span{color:#7d7282;font-weight:700;letter-spacing:.08em;flex:none}
-    .po-rules-table b{color:#221b25;font-weight:800;text-align:right}
-    .po-rule-page{margin:10px 8px 0;padding:0;border:0;background:none}
     .po-rule-page p{margin:0 0 8px;font-size:12px;line-height:1.85;color:#4a4050}
     .po-rule-page p:last-child{margin-bottom:0}
     .po-rule-page b{color:#8a5a12;font-weight:800}
@@ -897,7 +898,7 @@
         </button>
         <button type="button" class="po-equip-slot skill ${skill ? 'filled' : 'empty'}" data-skill-slot="${i}" aria-label="第 ${i + 1} 位技能槽${skill ? ` · ${esc(typeName(skill.type))} · ${esc(skill.name)}` : ''}"${skill ? typeColorStyle(skill.type) : ''}>
           <span class="po-equip-label">技能槽</span>
-          ${skill ? `<strong class="po-equip-name">${esc(skill.name)}</strong>` : `<small>${esc(tr('点击装备'))}</small>`}
+          ${skill ? `<strong class="po-equip-name">${skillIcon(skill)}<span>${esc(skill.name)}</span></strong>` : `<small>${esc(tr('点击装备'))}</small>`}
         </button>
       </div>
     </article>`;
@@ -1093,18 +1094,24 @@
 
   function buildSkillPicker(slot){ buildEquipmentPicker('skills', slot); }
   function buildItemPicker(slot){ buildEquipmentPicker('items', slot); }
-  function skillOption(skill, selected, used){
+  function skillOption(skill, selected, used, available){
     const grade = skill.base ? 'BASE' : RARITIES[skill.tier]?.key || 'R';
     const description = skill.description || (skill.recoil > 0 ? `造成伤害，施放者按实际伤害的 ${skill.recoil}% 扣减己方血池。` : '按招式属性和对应攻防结算伤害。');
     return `<button type="button" class="po-line po-skill-entry" data-pick="${esc(skill.key)}"${selected ? ' aria-current="true"' : ''}${used ? ' disabled' : ''}>
       <span class="po-skill-identity">${skillIcon(skill)}
         <span class="po-picker-card">
           <span class="po-skill-name"><strong>${esc(skill.name)}</strong></span>
-          <span class="po-skill-meta">${typeTag(skill.type)}<span>${skillClass(skill)} · 威力 ${esc(skill.power)}</span></span>
-          <span class="po-skill-state">${skill.quantity > 1 ? `<span>x${skill.quantity}</span>` : ''}${selected ? `<span>${esc(tr('（当前）'))}</span>` : ''}</span>
+          <span class="po-skill-meta">${typeTag(skill.type)}<span class="po-skill-stats">
+            <span>${skillClass(skill)} · 威力 ${esc(skill.power)}</span>
+            <span>${S.moveCooldownText(skill)}</span>
+          </span></span>
+          <span class="po-skill-state">${selected ? esc(tr('（当前）')) : ''}</span>
         </span>
       </span>
-      <span class="equipment-gem po-skill-grade ${grade}" aria-label="稀有度 ${grade}">${grade}</span>
+      <span class="po-skill-badges">
+        <span class="equipment-gem po-skill-grade ${grade}" aria-label="稀有度 ${grade}">${grade}</span>
+        <span class="po-skill-quantity">${skill.base ? '不限' : `可用 ${available}`}</span>
+      </span>
       <span class="po-skill-description">${esc(description)}</span>
     </button>`;
   }
@@ -1113,6 +1120,7 @@
     const mon = slotCard(activeLineup().lineup[slot],slot);
     const cards = ownedEquipment(kind).filter(card => !isSkill || S.canLearn(mon,card));
     const equipped = activeLineup()[kind], cur = equipped[slot];
+    const otherSlots = equipped.filter((_, i) => i !== slot);
     const prefix = isSkill ? 'poSkill' : 'poItem';
     body.innerHTML = `${pickerSearch(`${prefix}Name`, `按${label}名称查找`)}
       <div class="po-pick-filters">
@@ -1141,12 +1149,15 @@
       if (sort?.value === 'id') shown.sort((a, b) => keyId(a.key) - keyId(b.key));
       if (sort?.value.startsWith('power')) shown.sort((a, b) =>
         (a.power - b.power) * (sort.value === 'power-asc' ? 1 : -1) || keyId(a.key) - keyId(b.key));
+      const currentIndex = shown.findIndex(card => card.key === cur);
+      if (currentIndex > 0) shown.unshift(...shown.splice(currentIndex, 1));
       return shown;
     }, c => {
       const selected = c.key === cur;
-      const used = !selected && !c.base && equipped.filter((key,i) => i !== slot && key === c.key).length >= c.quantity;
-      if (isSkill) return skillOption(c,selected,used);
-      return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used ? ' disabled' : ''}>
+      const available = Math.max(0, c.quantity - otherSlots.filter(key => key === c.key).length);
+      const used = !selected && !c.base && available === 0;
+      if (isSkill) return skillOption(c,selected,used,available);
+      return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${selected ? ' aria-current="true"' : ''}${used ? ' disabled' : ''}>
         ${itemIcon(c)}<span class="po-picker-card"><span class="po-row">
           <span class="name">${esc(tr(c.name))}</span>${S.equipmentGem(c.tier)}${c.quantity > 1 ? `<small>x${c.quantity}</small>` : ''}${selected ? `<small>${esc(tr('（当前）'))}</small>` : ''}
         </span><span class="po-row po-muted"><span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter,tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c,mon))}</span></span></span></button>`;
@@ -1533,19 +1544,19 @@
         {text:`平${BATTLE_PACKS.draw}包`},
         {text:`负${BATTLE_PACKS.lose}包`},
         {text:`${specialRateText}特殊包`, hit:true},
-        {text:`每日+1包`, hit:true}
+        {text:`每日+1包`, hit:true},
+        {text:'人机卡包翻倍', hit:true}
       ],
-      note:`胜 ${WIN_PTS} / 平 ${DRAW_PTS} / 负 0 分；不论胜负，结算时都有 ${specialRateText} 概率额外获得 1 个特殊卡包（属性球 / 究极球，不含大师球）。每天前 ${DAILY_BATTLES} 场对战，每场再额外送 1 包：高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张。`
+      note:`真人对战胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。人机对战不计积分，获得的基础包、每日额外包和随机特殊包数量翻倍。每场对战有 ${specialRateText} 概率获得随机特殊包，每天前 ${DAILY_BATTLES} 场还可获得每日额外包。`
     });
   }
-  function resultRewardLine(pts, packs, special, dailyPack, berry){
-    const items = [
-      {text:`基础包×${packs}`, hit:true},
-      {text:`积分+${pts}`, hit: pts > 0}
-    ];
-    if (special) items.push({text:`✦${packNameOf(special)}`, hit:true});
+  function resultRewardLine({points, packs, special, dailyPack, berry, bonusPackQuantity = 1}, isBot){
+    const items = [{text:`基础包×${packs}`, hit:true}];
+    if (!isBot) items.push({text:`积分+${points}`, hit: points > 0});
+    const quantity = bonusPackQuantity > 1 ? `×${bonusPackQuantity}` : '';
+    if (special) items.push({text:`✦${packNameOf(special)}${quantity}`, hit:true});
     if (berry) items.push({text:'文柚果 x1', hit:true});
-    if (dailyPack) items.push({text:`每日+${packNameOf(dailyPack)}`, hit:true});
+    if (dailyPack) items.push({text:`每日+${packNameOf(dailyPack)}${quantity}`, hit:true});
     else if (dailyState().battles >= DAILY_BATTLES) items.push({text:`今日场次已领完`, miss:true});
     return rewardLine({ title:'本场奖励', items, luck: !!special || !!dailyPack });
   }
@@ -1600,29 +1611,17 @@
     });
   }
 
-  /* 规则文本：从入口页折叠块搬到顶部的「?」按钮里 */
-  function rulesHTML(){
-    const daily = `每天前 ${DAILY_BATTLES} 场对战每场额外送 1 包（高级球 90% / 究极球 9% / 大师球 1%），大师球每天最多 1 张。`;
-    return `<p>每只宝可梦最多装备本版本能学的 1 招。BASE 招式自动解锁。技能槽为空或招式正在冷却时，使用威力 0 的普通攻击或普通特攻，取对当前目标伤害较高的一种。</p>
-      <p>本系招式伤害 ×1.15。基础暴击率 5%，暴击加成相加，上限 100%，暴击伤害 ×1.5。攻击范围、攻防和属性克制按各目标结算。</p>
-      <p>防御降低物理伤害，特防降低特殊伤害。100 点减伤 ${defensePercent(100)}，225 点减伤 ${defensePercent(225)}，单靠属性计算的减伤率逐渐接近 33.3%。</p>
-      <p>该宝可梦血量是单只宝可梦的战斗 HP 属性乘以训练家等级的血量倍率。持续伤害按每只受影响宝可梦的血量分别计算，再从队伍共享血池扣除。</p>
-      <p>受击方低于 ${PROTECTION_LEVEL_CUTOFF} 级时，每比对手低 1 级额外免伤 ${protectionPercent(PROTECTION_PER_LEVEL)}，<b>相差 ${LEVEL_GAP_LIMIT} 级达到 ${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}</b>。</p>
-      <p>变化类招式冷却 5 回合，有威力的招式每满 60 点有效威力冷却 1 回合。多回合招式在最后一个施放阶段完成后开始冷却。攻击后招式自带的强制无法行动回合覆盖该招冷却。</p>
-      <p><b>${MAX_ROUND} 回合</b>未分胜负判平。胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。</p>
-      <p>服务器结算真人与人机对战。8 秒未匹配到玩家时分配人机。当天已完成 50 场人机对战后，人机改用种族值 2200 的阵容。每场有 20% 概率获得文柚果。</p>
-      <p>${daily}</p>`;
-  }
   function buildRulesPage(){
-    const rows = [
-      ['出战', `每边 ${TEAM_SIZE} 只，按速度顺序出手`],
-      ['回合上限', `${MAX_ROUND} 回合，未分胜负判平`],
-      ['积分', `胜 +${WIN_PTS}　平 +${DRAW_PTS}　负 0`],
-      ['每日奖励', `前 ${DAILY_BATTLES} 场每场额外 1 包`]
-    ];
-    body.innerHTML = `<div class="po-card po-rules-card">
-      <div class="po-rules-table">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-      <div class="po-rule po-rule-page">${rulesHTML()}</div>
+    body.innerHTML = `<div class="po-card po-rule-page">
+      <p>技能槽为空或招式正在冷却时，宝可梦会使用普通攻击/特攻，该次攻击会使用对敌伤害更高的自身属性。</p>
+      <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。攻击范围、攻防和属性克制按各相互目标结算。</p>
+      <p>防御降低物理伤害，特防降低特殊伤害。</p>
+      <p>血量由上阵宝可梦的战斗HP属性之和乘以训练家等级的血量倍率。</p>
+      <p>等级低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级，<b>最多可获得${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}额外减伤，由等级差值决定</b>。</p>
+      <p>多回合招式在最后一个施放阶段完成后开始冷却。<br>
+        <b>${MAX_ROUND} 回合</b>未分胜负判平。真人对战胜 <b>${WIN_PTS}</b> 分、平 <b>${DRAW_PTS}</b> 分、负 <b>0</b> 分。人机对战不计积分，获得的奖励包总量翻倍。</p>
+      <p>每场有<b>20%</b>概率获得文柚果。</p>
+      <p>每天前<b>${DAILY_BATTLES}</b>场对战每场额外送<b>1</b>个特殊卡包。每场战斗均有概率获得额外的特殊卡包。</p>
     </div>`;
   }
 
@@ -1803,8 +1802,8 @@
       bars.foe.style.transform = `scaleX(${foeRatio})`;
       if (lags.me) lags.me.style.transform = `scaleX(${meRatio})`;
       if (lags.foe) lags.foe.style.transform = `scaleX(${foeRatio})`;
-      nums.me.textContent = `HP ${meHp} / ${myMax}`;
-      nums.foe.textContent = `HP ${foeHp} / ${foeMax}`;
+      nums.me.textContent = `HP ${Math.round(meHp)} / ${Math.round(myMax)}`;
+      nums.foe.textContent = `HP ${Math.round(foeHp)} / ${Math.round(foeMax)}`;
     };
     function updateHP(ev){
       if (ev.maxHp){ myMax = ev.maxHp.me; foeMax = ev.maxHp.foe; }
@@ -1974,8 +1973,8 @@
       line.className = mine ? 'me' : 'foe';
       const eff = effLabel(ev.mult);
       const flags = [
-        ev.stab && '本系 ×1.15', ev.crit && '会心 ×1.5',
-        ev.theoreticalDamage > 0 && `理论伤害 ${Number(ev.theoreticalDamage.toFixed(2))}`,
+        ev.stab && '本系 115%', ev.crit && '会心 150%',
+        ev.theoreticalDamage > 0 && `理论伤害 ${Math.round(ev.theoreticalDamage)}`,
         ev.itemReduction > 0 && `道具特效减伤 ${percent(ev.itemReduction)}`,
         ev.defReduction > 0 && `防御减伤 ${percent(ev.defReduction)}`,
         ev.mult > 0 && ev.protection && `等级免伤 ${protectionPercent(ev.protection)}`
@@ -1986,12 +1985,12 @@
       else if (ev.flinched) attack = `<b>${esc(ev.atkName)}</b> 畏缩，无法出手`;
       else if (!turnEnd){
         attack = `<b>${esc(ev.atkName)}</b> 使用 <b>${esc(ev.moveName)}</b>${ev.atkType ? ` · ${typeTag(ev.atkType)}` : ''}
-          攻击 <b>${esc(ev.defName)}</b> · ${ev.physical ? '物理' : '特殊'} ${ev.atk} / ${ev.def}` +
+          攻击 <b>${esc(ev.defName)}</b> · ${ev.physical ? '物理' : '特殊'} ${Math.round(ev.atk)} / ${Math.round(ev.def)}` +
             (flags.length ? ` <span class="po-muted"> · ${flags.join(' · ')}</span>` : '') +
-            (eff ? ` <span class="eff ${effClass(ev.mult)}">${eff} ×${ev.mult}</span>` : '') +
-            (ev.dmg ? ` <strong>−${ev.dmg} HP</strong>` : ' · 无伤害') +
-            (ev.recoilDmg ? ` · 自身扣血 −${ev.recoilDmg} HP` : '') +
-            (ev.reflectDmg ? ` · 受到反击 −${ev.reflectDmg} HP` : '');
+            (eff ? ` <span class="eff ${effClass(ev.mult)}">${eff} ${percent(ev.mult)}</span>` : '') +
+            (ev.dmg ? ` <strong>−${Math.round(ev.dmg)} HP</strong>` : ' · 无伤害') +
+            (ev.recoilDmg ? ` · 自身扣血 −${Math.round(ev.recoilDmg)} HP` : '') +
+            (ev.reflectDmg ? ` · 受到反击 −${Math.round(ev.reflectDmg)} HP` : '');
       }
       const items = ev.itemTriggers.map(({side, who, name, text, kind}) =>
         `<span class="po-muted" data-item-kind="${esc(kind)}" data-item-side="${side}">${esc(who)} · ${esc(name)} · ${esc(text)}</span>`);
@@ -2140,7 +2139,7 @@
   function receiveBattleResult(foe, {replay = false} = {}){
     const receipts = save.battleReceipts ||= [];
     if (receipts.includes(foe.room)) return;
-    const {season,points,totalPoints,packs,special,dailyPack,daily,berry,consumedItems} = foe.reward;
+    const {season,points,totalPoints,packs,special,dailyPack,bonusPackQuantity = 1,daily,berry,consumedItems} = foe.reward;
     const team = activeLineup();
     for (const {i,key,cardKey} of consumedItems || []){
       if (!S.consumeItem(key)) continue;
@@ -2148,7 +2147,7 @@
     }
     save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
     for (const pack of [special,dailyPack]){
-      if (pack && Object.hasOwn(PACK_CONF,pack.split(':')[0])) save.packs[pack] = (save.packs[pack] ?? 0) + 1;
+      if (pack && Object.hasOwn(PACK_CONF,pack.split(':')[0])) save.packs[pack] = (save.packs[pack] ?? 0) + bonusPackQuantity;
     }
     if (berry) S.awardItem('sitrus-berry');
     receipts.push(foe.room);
@@ -2175,16 +2174,16 @@
 
   function finish(res, myMons, foe){
     clearTimeout(stepTimer);
-    const {points:pts,packs,special,dailyPack,berry} = foe.reward;
+    const {points,special,bonusPackQuantity = 1} = foe.reward;
     const label = res.result === 'win' ? '胜利' : res.result === 'draw' ? '平局' : '失败';
     go('对战结果', () => {
       body.innerHTML = `
         <div class="po-result ${res.result}">
           <b>${label}</b>
-          <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　积分 +${pts}（共 ${pvp.points}）</p>
+          <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　${foe.bot ? '人机对战不计积分' : `积分 +${points}（共 ${pvp.points}）`}</p>
           <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? (res.roundsPlayed === MAX_ROUND && res.meHp && res.foeHp ? `　（${MAX_ROUND} 回合未分胜负）` : '　（双方同时倒下）') : ''}</p>
         </div>
-        ${resultRewardLine(pts, packs, special, dailyPack, berry)}
+        ${resultRewardLine(foe.reward,foe.bot)}
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
         <div class="po-actions">
           <button type="button" class="po-btn" id="poAgain">再来一局</button>
@@ -2192,7 +2191,7 @@
         </div>`;
       if (res.result === 'lose') body.querySelectorAll('.mt-unit.me').forEach(u => u.classList.add('down'));
       if (res.result === 'win') body.querySelectorAll('.mt-unit.foe').forEach(u => u.classList.add('down'));
-      if (special) pokeToast(`获得特殊卡包：${packNameOf(special)} ×1`, {duration: 2200});
+      if (special) pokeToast(`获得特殊卡包：${packNameOf(special)} ×${bonusPackQuantity}`, {duration: 2200});
       body.querySelector('#poAgain').addEventListener('click', startMatch);
       body.querySelector('#poBackEntry').addEventListener('click', () => popTo(1));
     }, {replace: true});

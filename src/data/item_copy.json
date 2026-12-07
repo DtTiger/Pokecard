@@ -1,7 +1,7 @@
 {
   "megaEvolution": ["开战时", "At battle start", "普通形态携带。开战时采用已持有的对应Mega卡中强化最高的一张，多个形态同级时随机选择。持续整场，每队每场限一次。", "At battle start, use the matching Mega card with the highest enhancement. Ties between forms are random. Lasts the entire battle, once per team per battle."],
   "zMove": ["首次可行动时", "On the first available action", "有专属Z招式的宝可梦携带后，首次可行动时使用专属Z招式，之后照常使用装备招式。每队每场限施放一次，持续性附加效果为3回合。", "A holder with a signature Z-Move uses it on its first available action, then resumes using its equipped move. Once per team per battle. Temporary effects last three rounds."],
-  "healMaxHpFraction": ["每回合结束", "End of each round", "每回合结束时，回复队伍最大生命值的{percent}%。", "At the end of each round, restore {percent}% of the team's maximum HP."],
+  "healHolderHpFraction": ["每回合结束", "End of each round", "每回合结束时，按持有者血量的{percent}%回复己方血池。", "At the end of each round, restore team HP equal to {percent}% of the holder’s HP."],
   "lifeOrb": ["计算攻防及造成伤害时", "When calculating attacking stats and dealing damage", "攻击和特攻各提高{bonus}%。每次造成直接伤害后，己方血池损失其最大值的5%。", "Raises Attack and Special Attack by {bonus}%. After dealing direct damage, the holder’s team loses 5% of its maximum HP."],
   "firstAttack": ["仅首回合", "First round only", "仅首回合攻击提高{bonus}%。", "Raises Attack by {bonus}% in the first round only."],
   "firstSpecial": ["仅首回合", "First round only", "仅首回合特攻提高{bonus}%。", "Raises Special Attack by {bonus}% in the first round only."],

@@ -11933,7 +11933,7 @@ function toggleFavorite(key,button){
   storeSave();counters();
   return active;
 }
-const exceededPercent=rank=>((TOTAL-rank)*100/TOTAL).toFixed(2);
+const exceededPercent=rank=>Math.round((TOTAL-rank)*100/TOTAL);
 const radarSlope=Math.sqrt(3)/2;
 const RADAR_DIRECTIONS=[[0,-1],[radarSlope,-.5],[radarSlope,.5],[0,1],[-radarSlope,.5],[-radarSlope,-.5]];
 const RADAR_LABELS=[[50,5.5],[87,31],[87,69],[50,94.5],[13,69],[13,31]];
