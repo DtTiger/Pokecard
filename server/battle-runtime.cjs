@@ -2288,4 +2288,4 @@ function createBot(level,hard,seed,previousIndex){
   return {...bot,level,points:0,bot:true,enhancements:Object.fromEntries(bot.lineup.map((key,i)=>[key,levels[(i+index) % 3]]))};
 }
 
-module.exports = {build:'9757a0b1a45c1301', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'93e76d89d9d5451c', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};

@@ -43,22 +43,10 @@ function packStockGroup(key){
 // 18 种属性球
 const typeBallPacks = Object.keys(PACK_CONF).filter(k => Boolean(PACK_CONF[k].type));
 const specialShelfPacks = Object.keys(PACK_CONF).filter(key => PACK_CONF[key].shelfWeight);
-const COMBO_REWARD_INTERVAL = 8 * 60 * 60 * 1000;
+const COMBO_REFRESH_INTERVAL = 8 * 60 * 60 * 1000;
 const takeShelfPack = pool => pool.splice(Math.floor(Math.random() * pool.length), 1)[0] + ':1';
 
-function awardDueComboPacks(market, packs, now){
-  const nextAt = market.nextComboRewardAt;
-  if (nextAt && now < nextAt) return false;
-  market.nextComboRewardAt = now + COMBO_REWARD_INTERVAL;
-  if (!nextAt) return false; // Start the new timer without paying out the old refresh counter.
-  for (const kind of specialShelfPacks){
-    const key = `${kind}:${PACK_CONF[kind].slots.length}`;
-    packs[key] = (packs[key] ?? 0) + 1;
-  }
-  return true;
-}
-
-function rollPokemonShelf(market, today, specialUnlocked){
+function rollPokemonShelf(market, today, canRollCombo){
   if (market.specialDay !== today){
     market.specialDay = today;
     market.specialShown = [];
@@ -67,7 +55,7 @@ function rollPokemonShelf(market, today, specialUnlocked){
   const balls = typeBallPacks.slice();
   const offers = Array.from({length: 4}, () => takeShelfPack(balls));
   const eligible = specialShelfPacks.filter(key => !market.specialShown.includes(key));
-  if (specialUnlocked && eligible.length && Math.random() < .25){
+  if (canRollCombo && eligible.length && Math.random() < .25){
     const kind = weighted(eligible.map(key => [PACK_CONF[key].shelfWeight, key]), Math.random);
     market.specialShown.push(kind);
     offers.push(kind + ':' + PACK_CONF[kind].slots.length);

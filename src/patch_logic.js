@@ -54,8 +54,8 @@
   }
   Object.assign(englishItemWords, {
     '市场已刷新': 'Market refreshed',
-    '下批组合包': 'Next bundle reward',
-    '已获得四种组合包各 1 个': 'Received one of each of the four bundles',
+    '组合包机会': 'Bundle chance',
+    '组合包待刷新': 'Bundle roll ready',
     '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
     '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',
     '全通用': 'All versions', '分类': 'Category', '触发': 'Trigger', '通用': 'General',
@@ -2028,14 +2028,7 @@
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
   }
-  let comboRewardNoticeSlot = '';
-  document.addEventListener('marketcomboreward', ev => {
-    comboRewardNoticeSlot = ev.detail;
-    if (screen === 'home' && !opening && !chestBusy && !swapping && !grip && progress === 0) syncCurrentPack();
-    pokeToast(tr('已获得四种组合包各 1 个'));
-  });
   document.addEventListener('marketrefresh', ev => {
-    if (comboRewardNoticeSlot === marketBadgeSlot) return;
     const key = String(ev.detail).split(':')[0];
     const message = tr('市场已刷新');
     pokeToast(specialShelfPacks.includes(key) ? message + ' · ' + tr(PACK_CONF[key].name) : message);

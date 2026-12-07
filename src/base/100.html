@@ -9477,13 +9477,14 @@ function load(){
     if(raw.baseLimited!==true)packs['base:1']=BASE_START; // the basic pack used to be endless: every player starts the limited version with ten
     const currentPack=validPackKey(raw.currentPack)&&packs[raw.currentPack]?raw.currentPack:(Object.keys(packs)[0]??'base:1');
     const rm=raw.market,str=v=>typeof v==='string'?v.slice(0,24):'';
+    const comboRefreshAt=rm?.nextComboRefreshAt??rm?.nextComboRewardAt;
     const market=rm&&Array.isArray(rm.offers)&&rm.offers.length===6&&rm.offers.every(validPackKey)?{
       slot:str(rm.slot),offers:rm.offers.slice(),
       claimed:Array.isArray(rm.claimed)?[...new Set(rm.claimed.filter(i=>Number.isInteger(i)&&i>=0&&i<6))]:[],
       specialDay:str(rm.specialDay),
       specialShown:Array.isArray(rm.specialShown)?[...new Set(rm.specialShown.filter(k=>specialShelfPacks.includes(k)))]:[],
       goldClaimLevel:readGoldClaimLevel(rm),baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0,
-      nextComboRewardAt:Number.isSafeInteger(rm.nextComboRewardAt)&&rm.nextComboRewardAt>0?rm.nextComboRewardAt:0
+      nextComboRefreshAt:Number.isSafeInteger(comboRefreshAt)&&comboRefreshAt>0?comboRefreshAt:0
     }:null;
     const rt=raw.trophy,cnt=v=>Number.isSafeInteger(v)&&v>=0?v:0,cmap=(o,max)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>k.length<12&&Number.isSafeInteger(v)&&v>=0&&v<max).slice(0,80));
     const trophy=rt&&typeof rt==='object'?{seen:cmap(rt.seen,20),n:rt.n&&typeof rt.n==='object'?cmap(rt.n,1e9):null,legacy:rt.n?undefined:{market:cnt(rt.market),gifts:cnt(rt.gifts),ads:cnt(rt.ads),streak:cnt(rt.streak)},kinds:Array.isArray(rt.kinds)?rt.kinds.filter(k=>typeof k==='string'&&!!PACK_KINDS[k]).slice(0,200):[],day:typeof rt.day==='string'?rt.day.slice(0,12):''}:null;
@@ -9516,7 +9517,9 @@ function load(){
     }
     const equipmentCounts=Object.fromEntries(Object.entries(raw.equipmentCounts??{}).filter(([key,count])=>present.has(key)&&/^[34]\d{4}:0$/.test(key)&&Number.isSafeInteger(count)&&count>1));
     const battleReceipts=Array.isArray(raw.battleReceipts)?raw.battleReceipts.filter(id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id)).slice(-100):[];
-    return {keys,equipmentCounts,battleReceipts,enhancements,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
+    const rankRewardReceipts=Array.isArray(raw.rankRewardReceipts)?raw.rankRewardReceipts.filter(id=>typeof id==='string'&&/^.{1,32}:[1-9][0-9]*$/.test(id)):[];
+    const rankRewardNotices=Array.isArray(raw.rankRewardNotices)?raw.rankRewardNotices.filter(rank=>Number.isInteger(rank)&&rank>=1&&rank<=10):[];
+    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,enhancements,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
   }catch{
     storageIssue=true;
     return fresh;
@@ -12920,8 +12923,8 @@ const SHELF_WEIGHTS=[[30,'normal'],[12,'blue'],[6,'purple'],[2,'gold']];
 const shelfKinds=shelf=>Object.keys(PACK_KINDS).filter(k=>PACK_KINDS[k].shelf===shelf);
 const SHELF_TIER={normal:0,blue:1,purple:2,gold:3};
 const shelfOf=key=>packKind(key).shelf??'normal';
-function rollShelf(market,now){
-  if(typeof rollPokemonShelf==='function')return rollPokemonShelf(market,dayKey(new Date(now)),save.level.lv>=2);
+function rollShelf(market,now,canRollCombo=false){
+  if(typeof rollPokemonShelf==='function')return rollPokemonShelf(market,dayKey(new Date(now)),canRollCombo);
   const offers=[],used=new Set();
   for(let i=0;i<6;i++){
     const cat=weighted(SHELF_WEIGHTS,Math.random);
@@ -12937,13 +12940,15 @@ function marketState(now=Date.now()){
   const slot=slotKey(now);
   const m=save.market??={slot:'',offers:[],claimed:[],goldClaimLevel:0,baseAt:0};
   const refresh=m.slot!==slot||m.offers.length!==6;
+  const previousComboAt=m.nextComboRefreshAt;
+  const comboUnlocked=save.level.lv>=2&&typeof COMBO_REFRESH_INTERVAL!=='undefined';
+  if(comboUnlocked&&!previousComboAt)m.nextComboRefreshAt=now+COMBO_REFRESH_INTERVAL;
   if(refresh){
-    m.slot=slot;m.offers=rollShelf(m,now);m.claimed=[];
+    const canRollCombo=comboUnlocked&&now>=m.nextComboRefreshAt;
+    m.slot=slot;m.offers=rollShelf(m,now,canRollCombo);m.claimed=[];
+    if(canRollCombo)m.nextComboRefreshAt=now+COMBO_REFRESH_INTERVAL;
   }
-  const previousRewardAt=m.nextComboRewardAt;
-  const awarded=save.level.lv>=2&&typeof awardDueComboPacks==='function'&&awardDueComboPacks(m,save.packs,now);
-  if(refresh||m.nextComboRewardAt!==previousRewardAt)storeSave();
-  if(awarded)document.dispatchEvent(new CustomEvent('marketcomboreward',{detail:slot}));
+  if(refresh||m.nextComboRefreshAt!==previousComboAt)storeSave();
   return m;
 }
 // Legacy saves claimed one gold pack per ten levels, so recover the last milestone earned.
@@ -12990,8 +12995,9 @@ function tickMarket(){
   const pad=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
   byId('marketTimer').innerHTML=`货架重置 <b>${pad(Math.ceil((shelfEnd-now)/1000))}</b>`;
   const comboTimer=byId('marketComboProgress');
-  comboTimer.hidden=!m.nextComboRewardAt;
-  const label=m.nextComboRewardAt?`${tr('下批组合包')} ${pad(Math.max(0,Math.ceil((m.nextComboRewardAt-now)/1000)))}`:'';
+  comboTimer.hidden=!m.nextComboRefreshAt;
+  const comboLeft=m.nextComboRefreshAt-now;
+  const label=!m.nextComboRefreshAt?'':comboLeft>0?`${tr('组合包机会')} ${pad(Math.ceil(comboLeft/1000))}`:tr('组合包待刷新');
   if(comboTimer.textContent!==label)comboTimer.textContent=label;
   const left=baseLeft(m),box=byId('baseOffer');
   if(box&&box.classList.contains('taken')!==(left>0))renderBaseOffer();

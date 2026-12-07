@@ -36,7 +36,8 @@ function main(){
     if (error.code !== 'ENOENT') throw error;
     throw new Error(`找不到排行榜存档 ${boardPath}。请确认服务里的 BOARD_FILE 路径，再通过 --board 指定。`);
   }
-  const players = JSON.parse(data);
+  const snapshot = JSON.parse(data);
+  const players = Array.isArray(snapshot) ? snapshot : snapshot?.players;
   if (!Array.isArray(players)) throw new Error(`排行榜存档格式无效：${boardPath}`);
   const requested = normalizeName(values.name);
   if (values.name && !requested) throw new Error('昵称不能为空白');

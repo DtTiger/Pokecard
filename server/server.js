@@ -165,6 +165,20 @@ function validateName(raw){
 }
 /* END SHARED NICKNAME POLICY */
 
+/* BEGIN SHARED RANK REWARDS */
+const RANK_REWARD_TIERS = [
+  {first:1,last:1,pack:'megaPack:15',quantity:3,name:'Mega Pack'},
+  {first:2,last:2,pack:'huge:10',quantity:3,name:'Huge Pack'},
+  {first:3,last:3,pack:'big:7',quantity:3,name:'Big Pack'},
+  {first:4,last:10,pack:'selected:3',quantity:1,name:'Select Pack'}
+];
+/* END SHARED RANK REWARDS */
+
+const RANK_WEEK = 7 * 24 * 60 * 60 * 1000;
+const TUESDAY_AT_TEN_BEIJING = Date.UTC(1970, 0, 6, 2);
+const nextRankSettlement = now => TUESDAY_AT_TEN_BEIJING
+  + (Math.floor((now - TUESDAY_AT_TEN_BEIJING) / RANK_WEEK) + 1) * RANK_WEEK;
+let rankSeason = {number:1, endsAt:nextRankSettlement(Date.now())};
 const players = new Map();
 const playerRemovalDir = path.join(__dirname, 'player-removals');
 let removedPlayerFiles = new Set();
@@ -181,7 +195,7 @@ function refreshPlayerModeration(){
   if (files.length === removedPlayerFiles.size && files.every(file => removedPlayerFiles.has(file))) return;
   removedPlayerFiles = new Set(files);
   purgePokecardMatchBans();
-  broadcast({t:'board', list:boardList()});
+  broadcast(boardPacket());
 }
 const nicknameOwners = new Map();
 const nicknameKey = name => typeof name === 'string' ? name.normalize('NFKC').toLowerCase() : '';
@@ -243,16 +257,28 @@ function nicknameReply(rec){
 function loadBoard(){
   const used = new Set();
   try {
-    const raw = JSON.parse(fs.readFileSync(BOARD_FILE, 'utf8'));
-    if (!Array.isArray(raw)) throw new Error('榜单格式无效');
-    let changed = false;
-    for (const p of raw){
+    const snapshot = JSON.parse(fs.readFileSync(BOARD_FILE, 'utf8'));
+    const legacy = Array.isArray(snapshot);
+    const records = legacy ? snapshot : snapshot?.players;
+    if (!Array.isArray(records)) throw new Error('榜单格式无效');
+    if (!legacy){
+      const season = snapshot.season;
+      if (!Number.isSafeInteger(season?.number) || season.number < 1
+          || !Number.isSafeInteger(season.endsAt) || nextRankSettlement(season.endsAt - 1) !== season.endsAt){
+        throw new Error('榜单赛季格式无效');
+      }
+      rankSeason = season;
+    }
+    let changed = legacy;
+    for (const p of records){
       if (!p || !p.id) continue;
       const id = String(p.id);
       const rec = {id, name:p.name, level:normalizeLevel(p.level), points:Math.max(0,Number(p.points) || 0),
         lastBotIndex:Number.isInteger(p.lastBotIndex) ? p.lastBotIndex : undefined,
         daily:p.daily && typeof p.daily.day === 'string' ? p.daily : undefined,
-        recentRewards:Array.isArray(p.recentRewards) ? p.recentRewards.slice(-30) : []};
+        recentRewards:Array.isArray(p.recentRewards) ? p.recentRewards.slice(-30) : [],
+        rankPlayed:p.rankPlayed === true || (legacy && p.recentRewards?.length > 0),
+        rankRewards:Array.isArray(p.rankRewards) ? p.rankRewards : []};
       if (Number.isSafeInteger(p.violationNumber) && p.violationNumber > 0 && !used.has(p.violationNumber)){
         rec.violationNumber = p.violationNumber;
         violationSeq = Math.max(violationSeq, p.violationNumber);
@@ -280,17 +306,18 @@ function loadBoard(){
       const requested = validateName(rec.name).ok ? rec.nicknameBase ?? rec.name : rec.name;
       if (setNickname(rec, requested ?? '')) changed = true;
     }
-    if (changed) writeBoard();
+    if (changed && !writeBoard()) throw new Error('无法保存榜单赛季');
     console.log('[board] 载入 ' + players.size + ' 名玩家');
   } catch (e){
-    if (e.code === 'ENOENT') console.log('[board] 还没有存档，从空榜单开始');
-    else console.error('[board] 载入失败', e.message);
+    if (e.code !== 'ENOENT') throw e;
+    if (!writeBoard()) throw new Error('无法初始化榜单赛季');
+    console.log('[board] 还没有存档，从空榜单开始');
   }
 }
-function writeBoard(records = players.values()){
+function writeBoard(records = players.values(), season = rankSeason){
   const staged = BOARD_FILE + '.tmp';
   try {
-    fs.writeFileSync(staged, JSON.stringify([...records]), 'utf8');
+    fs.writeFileSync(staged, JSON.stringify({season, players:[...records]}), 'utf8');
     fs.renameSync(staged, BOARD_FILE);
     return true;
   } catch (e){
@@ -401,11 +428,42 @@ function safeEnhancements(levels, lineup){
 }
 function boardList(){
   return [...players.values()]
-    .filter(p => !isPlayerRemoved(p.id))
+    .filter(p => (p.rankPlayed || p.points > 0) && !isPlayerRemoved(p.id))
     .sort((a, b) => b.points - a.points)
     .slice(0, 50)
     .map(p => ({id: p.id, name: p.name, level: p.level, points: p.points}));
 }
+function boardPacket(){
+  return {t:'board', list:boardList(), season:rankSeason, serverNow:Date.now()};
+}
+
+function playerRankPacket(player){
+  return {season:rankSeason, serverNow:Date.now(), points:player?.points ?? 0, rewards:player?.rankRewards || []};
+}
+
+function settleRankSeason(now = Date.now()){
+  if (now < rankSeason.endsAt) return true;
+  const weeks = Math.floor((now - rankSeason.endsAt) / RANK_WEEK) + 1;
+  const next = {number:rankSeason.number + weeks, endsAt:rankSeason.endsAt + weeks * RANK_WEEK};
+  const lastRewardRank = RANK_REWARD_TIERS.at(-1).last;
+  const winners = new Map(boardList().slice(0,lastRewardRank).map((player,i) => {
+    const rank = i + 1;
+    const {pack,quantity} = RANK_REWARD_TIERS.find(tier => rank <= tier.last);
+    return [player.id, {season:rankSeason.number, rank, pack, quantity}];
+  }));
+  const records = [...players.values()].map(player => {
+    const grant = winners.get(player.id);
+    return {...player, points:0, rankPlayed:false,
+      ...(grant ? {rankRewards:[...(player.rankRewards || []), grant]} : {})};
+  });
+  // A single commit persists the standings reset and all grants before any client receives them.
+  if (!writeBoard(records, next)) return false;
+  for (const record of records) Object.assign(players.get(record.id), record);
+  rankSeason = next;
+  broadcast(boardPacket());
+  return true;
+}
+
 const clients = new Set();          // 所有在线连接（含不在队列的）
 function broadcast(obj){
   const data = encodeFrame(JSON.stringify(obj));
@@ -448,6 +506,7 @@ function grantBattleResult(player, room, result, consumedItems, botIndex){
   const rec = {...players.get(player.id)};
   const points = {win:3,draw:1,lose:0}[result];
   rec.points += points;
+  rec.rankPlayed = true;
   const packs = {win:4,draw:2,lose:1}[result];
   const special = crypto.randomInt(100) < 50 ? SPECIAL_PACKS[crypto.randomInt(SPECIAL_PACKS.length)] + ':1' : '';
   const day = battleDay.format(new Date());
@@ -463,7 +522,7 @@ function grantBattleResult(player, room, result, consumedItems, botIndex){
     dailyPack = roll < 90 ? 'ultra:1' : roll < 99 || rec.daily.masters >= 1 ? 'beast:1' : 'master:1';
     if (dailyPack === 'master:1') rec.daily.masters++;
   }
-  const reward = {points,totalPoints:rec.points,packs,special,dailyPack,daily:{...rec.daily},berry:crypto.randomInt(100) < 20,consumedItems};
+  const reward = {season:rankSeason.number,points,totalPoints:rec.points,packs,special,dailyPack,daily:{...rec.daily},berry:crypto.randomInt(100) < 20,consumedItems};
   rec.recentRewards = [...(rec.recentRewards || []),{room,result,reward}].slice(-30);
   return {record:rec,reward};
 }
@@ -492,6 +551,12 @@ function sendBattle(a,b){
   const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
     name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
     skills:foe.skills,items:foe.items,evolutions:foe.evolutions,megaKeys:foe.megaKeys,enhancements:foe.enhancements || {},bot:!!foe.bot}});
+  if (!settleRankSeason()){
+    const error = {t:'error',code:'reward-unavailable',msg:'排行榜正在结算，请稍后重试。'};
+    a.client.send(error);
+    b.client?.send(error);
+    return;
+  }
   const settlementA = grantBattleResult(a,room,result.result,result.consumedItems.me,b.index);
   const reverse = b.client && perspective(result);
   const settlementB = reverse && grantBattleResult(b,room,reverse.result,reverse.consumedItems.me);
@@ -508,7 +573,7 @@ function sendBattle(a,b){
   trackSkillUse(result,b.bot);
   a.client.send(pack(b,result,settlementA.reward));
   if (reverse) b.client.send(pack(a,reverse,settlementB.reward));
-  broadcast({t:'board',list:boardList()});
+  broadcast(boardPacket());
   console.log(`[match] ${a.id}(${a.level}) vs ${b.id}(${b.level}) room=${room}`);
 }
 
@@ -558,6 +623,7 @@ const server = http.createServer((req, res) => {
   if (req.url === '/board'){
     refreshPlayerModeration();
     res.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*'});
+    settleRankSeason();
     res.end(JSON.stringify(boardList()));
     return;
   }
@@ -588,10 +654,21 @@ server.on('upgrade', (req, socket) => {
     if (joined) queue = queue.filter(x => x !== joined);
   };
   client.onmessage = async msg => {
-    if (msg.t === 'board'){
+    if (msg.t === 'board' || msg.t === 'rank-rewards' || msg.t === 'hello'){
       refreshPlayerModeration();
-      client.send({t:'board', list:boardList()});
-      return;
+      if (!settleRankSeason()){
+        client.send({t:'error',code:'rank-unavailable',msg:'排行榜正在结算，请稍后重试。'});
+        return;
+      }
+      if (msg.t === 'board'){
+        client.send(boardPacket());
+        return;
+      }
+      if (msg.t === 'rank-rewards'){
+        const player = typeof msg.id === 'string' && !isPlayerRemoved(msg.id) ? players.get(msg.id) : undefined;
+        client.send({t:'rank-rewards', ...playerRankPacket(player)});
+        return;
+      }
     }
     if (msg.t === 'join'){
       refreshPlayerModeration();
@@ -635,8 +712,8 @@ server.on('upgrade', (req, socket) => {
       if (renamed) writeBoard();
       else saveBoard();
       client.player = rec;
-      client.send({t:'ok',...nicknameReply(rec),points:rec.points,receipts:rec.recentRewards || []});
-      broadcast({t: 'board', list: boardList()});
+      client.send({t:'ok',...nicknameReply(rec),...playerRankPacket(rec),receipts:rec.recentRewards || []});
+      broadcast(boardPacket());
     } else if (msg.t === 'join'){
       refreshPlayerModeration();
       if (isPokecardMatchBanned(client.player)) {
@@ -687,7 +764,7 @@ server.on('upgrade', (req, socket) => {
         if (joined && joined.id === id) joined.points = rec.points;
         if (renamed) writeBoard();
         else saveBoard();
-        broadcast({t: 'board', list: boardList()});
+        broadcast(boardPacket());
         client.send({t: 'reported', ...nicknameReply(rec)});
       }
     } else if (msg.t === 'nickname'){
@@ -699,7 +776,9 @@ server.on('upgrade', (req, socket) => {
 });
 
 let lastCount = -1;
+let rankRetryAt = 0;
 setInterval(() => {
+  if (Date.now() >= rankRetryAt && !settleRankSeason()) rankRetryAt = Date.now() + 5000;
   if (queue.length && Date.now() >= versionExpires) checkPublishedBuild().then(tryMatch);
   tryMatch();
   if (queue.length && queue.length !== lastCount){
@@ -710,6 +789,8 @@ setInterval(() => {
 
 loadBoard();
 loadPokecardMatchBans();
+refreshPlayerModeration();
+settleRankSeason();
 server.listen(PORT, () => {
   console.log('pokemon pvp server listening on :' + PORT);
   console.log('健康检查 http://127.0.0.1:' + PORT + '/health');

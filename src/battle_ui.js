@@ -5,6 +5,7 @@
 */
 (function(){
   const PVP_KEY = 'poke-pvp-v1';
+  /*__RANK_REWARDS__*/
   const MATCH_URL = window.__POKECARD_PVP_URL__ || 'wss://139.159.180.88/pokemon-pvp';
   const S = window.__pokeMon || {};
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
@@ -89,6 +90,7 @@
       name: typeof raw.name === 'string' ? raw.name : '',
       nicknamePending: raw.nicknamePending === true,
       points: Number(raw.points) || 0,
+      rankSeason: Number.isSafeInteger(raw.rankSeason) ? raw.rankSeason : 0,
       wins: Number(raw.wins) || 0,
       draws: Number(raw.draws) || 0,
       losses: Number(raw.losses) || 0,
@@ -343,6 +345,18 @@
     .po-line{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#ffffffa8;
       border:1px solid var(--pline);font-size:12px;color:inherit;text-align:left;width:100%}
     .po-line.me{background:linear-gradient(90deg,#fff4d9,#fffaf0);border-color:#dcbd8499}
+    .po-rank-head{justify-content:space-between;flex-wrap:wrap;gap:8px}
+    .po-rank-head h3{margin:0;font-size:16px}
+    .po-rank-head .po-btn{width:auto;height:36px;padding:0 12px;font-size:12px}
+    .po-rank-clock{margin:8px 0 0;font-variant-numeric:tabular-nums}
+    .po-rank-prizes{width:100%;border-collapse:collapse;color:inherit;text-align:left}
+    .po-rank-prizes td,.po-rank-prizes th{padding:9px 6px;border-bottom:1px solid #78658066;font-size:13px}
+    .po-rank-dialog-actions{display:flex;justify-content:flex-end;margin-top:16px}
+    .po-rank-dialog-actions button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #624967;
+      color:#fffaf0;background:#49314f;font-weight:700;cursor:pointer}
+    .po-rank-dialog-actions button:hover{background:#604069}
+    .po-rank-dialog-actions button:focus-visible{outline:2px solid #78468c;outline-offset:2px}
+    .po-rank-prizes td:last-child,.po-rank-prizes th:last-child{text-align:right}
     .po-line .rank{width:20px;font-weight:800;color:#a7772f;font-variant-numeric:tabular-nums;flex:none}
     .po-line .name{flex:1;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .po-line .pts{font-weight:800;font-variant-numeric:tabular-nums;color:#a7772f;flex:none}
@@ -657,7 +671,11 @@
   }
   function paint(){
     const top = stack[stack.length - 1];
-    if (top?.build !== buildRank) stopRankBoard();
+    if (top?.build !== buildRank){
+      stopRankBoard();
+      clearInterval(rankCountdownTimer);
+      rankCountdownTimer = 0;
+    }
     if (!top){                                     // 栈空 → 关闭，回到打开前的页面位置
       if (overlay) overlay.hidden = true;
       document.documentElement.style.overflow = '';
@@ -1147,6 +1165,112 @@
     savePvp();
   }
   let rankBoardSocket = null, rankBoardTimer = 0, rankBoardState = 'loading';
+  let rankInfo = null, rankCountdownTimer = 0, rankRewardsTimer = 0, rankRewardsSocket = null;
+
+  function acceptRankSeason({season, serverNow, points}){
+    if (!Number.isSafeInteger(season?.number) || season.number < Math.max(1,pvp.rankSeason)
+        || !Number.isFinite(season.endsAt) || !Number.isFinite(serverNow)) return false;
+    rankInfo = {number:season.number, endsAt:season.endsAt, clockOffset:serverNow - Date.now()};
+    const nextPoints = season.number > pvp.rankSeason
+      ? points ?? 0 : Math.max(pvp.points, points ?? 0);
+    if (season.number !== pvp.rankSeason || nextPoints !== pvp.points){
+      pvp.rankSeason = season.number;
+      pvp.points = nextPoints;
+      savePvp();
+    }
+    return true;
+  }
+
+  const rankDialogClose = '<form method="dialog" class="po-rank-dialog-actions notr"><button>关闭</button></form>';
+
+  function showRankRewardNotice(){
+    if (document.hidden || dialog.open || !save.rankRewardNotices?.length) return;
+    const rank = save.rankRewardNotices.shift();
+    openDialog('排行奖励', `<p class="notr">你在上一期排行中获得第${rank}名，请查收你的排名奖励。</p>${rankDialogClose}`);
+    storeSave();
+  }
+
+  function receiveRankRewards({season,rewards}){
+    if (!Array.isArray(rewards) || !season) return;
+    const previous = {packs:save.packs, rankRewardReceipts:save.rankRewardReceipts || [],
+      rankRewardNotices:save.rankRewardNotices || []};
+    const packs = {...previous.packs};
+    const receipts = new Set(previous.rankRewardReceipts);
+    const notices = [];
+    for (const {season:number,rank,pack,quantity} of rewards){
+      const id = `${pvp.id}:${number}`;
+      if (!Number.isSafeInteger(number) || number < 1 || number >= season.number || receipts.has(id)
+          || !Number.isInteger(rank) || rank < 1 || rank > RANK_REWARD_TIERS.at(-1).last
+          || typeof pack !== 'string' || !validPackKey(pack) || !Number.isSafeInteger(quantity) || quantity < 1) continue;
+      packs[pack] = (packs[pack] ?? 0) + quantity;
+      receipts.add(id);
+      notices.push(rank);
+    }
+    if (!notices.length) return;
+    Object.assign(save,{packs,rankRewardReceipts:[...receipts],rankRewardNotices:[...previous.rankRewardNotices,...notices]});
+    storeSave();
+    if (storageIssue){
+      Object.assign(save,previous);
+      return;
+    }
+    try { syncCurrentPack(); } catch (error){ console.warn('Rank reward inventory refresh failed', error); }
+    showRankRewardNotice();
+  }
+
+  function rankTimeLeft(){
+    return rankInfo ? rankInfo.endsAt - Date.now() - rankInfo.clockOffset : 0;
+  }
+
+  function syncRankRewards(){
+    if (!MATCH_URL || document.hidden || rankRewardsSocket) return;
+    clearTimeout(rankRewardsTimer);
+    let socket;
+    try { socket = new WebSocket(MATCH_URL); } catch { return; }
+    rankRewardsSocket = socket;
+    const timeout = setTimeout(() => socket.close(), 7000);
+    let wait = 60000;
+    socket.onopen = () => socket.send(JSON.stringify({t:'rank-rewards', id:pvp.id}));
+    socket.onmessage = event => {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (message.t === 'rank-rewards'){
+        if (acceptRankSeason(message)){
+          receiveRankRewards(message);
+          renderRankBoard();
+          if (!storageIssue) wait = Math.max(1000, rankTimeLeft() + 1000);
+        } else {
+          wait = 1000;
+        }
+        socket.close();
+      } else if (message.t === 'error') socket.close();
+    };
+    socket.onclose = () => {
+      clearTimeout(timeout);
+      rankRewardsSocket = null;
+      rankRewardsTimer = setTimeout(syncRankRewards, wait);
+    };
+  }
+
+  function renderRankCountdown(){
+    const clock = body?.querySelector('#poRankClock');
+    if (!clock) return;
+    const total = Math.max(0,Math.ceil(rankTimeLeft() / 1000));
+    const days = Math.floor(total / 86400);
+    const time = [Math.floor(total / 3600) % 24, Math.floor(total / 60) % 60, total % 60]
+      .map(value => String(value).padStart(2,'0')).join(':');
+    const text = !rankInfo ? '结算时间待同步' : total ? `距结算 ${days} 天 ${time}` : '正在结算…';
+    if (clock.textContent !== text) clock.textContent = text;
+  }
+
+  function showRankRewardTiers(){
+    const rows = RANK_REWARD_TIERS.map(({first,last,name,quantity}) => {
+      const place = first === last ? `第 ${first} 名` : `第 ${first}–${last} 名`;
+      return `<tr><td>${place}</td><td>${name} ×${quantity}</td></tr>`;
+    }).join('');
+    openDialog('排行奖励', `<div class="notr"><p>每周二 10:00（北京时间）结算。</p>
+      <table class="po-rank-prizes"><thead><tr><th scope="col">名次</th><th scope="col">奖励</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>${rankDialogClose}`);
+  }
   function stopRankBoard(){
     const socket = rankBoardSocket;
     rankBoardSocket = null;
@@ -1172,8 +1296,12 @@
       try { message = JSON.parse(event.data); } catch { return; }
       if (message.t !== 'board' || !Array.isArray(message.list)) return;
       clearTimeout(rankBoardTimer);
+      const priorSeason = rankInfo?.number;
+      const ownPoints = message.list.find(player => player?.id === pvp.id)?.points;
+      if (message.season && !acceptRankSeason({...message,points:ownPoints})) return;
       rankBoardState = 'ready';
       replaceBoard(message.list);
+      if (rankInfo?.number !== priorSeason) syncRankRewards();
       renderRankBoard();
     };
     socket.onerror = socket.onclose = () => { if (rankBoardSocket === socket) unavailable(); };
@@ -1186,7 +1314,7 @@
   }
 
   function renderRankBoard(){
-    const rowsHost = body.querySelector('#poRankRows');
+    const rowsHost = body?.querySelector('#poRankRows');
     if (!rowsHost) return;
     const list = boardRows();
     const myRank = list.findIndex(p => p.id === pvp.id) + 1;
@@ -1195,6 +1323,9 @@
       <span class="po-muted" style="flex:none">Lv.${p.level}</span>
       <span class="pts">${p.points}</span></div>`).join('');
     body.querySelector('#poRankPosition').textContent = myRank || '—';
+    body.querySelector('#poRankPoints').textContent = pvp.points;
+    body.querySelector('#poRankSeason').textContent = rankInfo ? `第${rankInfo.number}赛季` : '赛季积分';
+    renderRankCountdown();
     body.querySelector('#poRankStatus').textContent = !MATCH_URL ? '本地练习只记录本机积分。'
       : rankBoardState === 'loading' ? '正在同步全服榜单…'
       : rankBoardState === 'unavailable' ? '暂时无法同步榜单，请重新打开排行榜。'
@@ -1202,18 +1333,21 @@
   }
   function buildRank(){
     body.innerHTML = `<div class="po-card">
-        <div class="po-row" style="justify-content:space-between"><b style="font-size:13px">赛季积分</b>
-          <span class="po-muted">胜 3 / 平 1 / 负 0</span></div>
+        <div class="po-row po-rank-head"><h3 id="poRankSeason">赛季积分</h3>
+          <button type="button" class="po-btn ghost" id="poRankRewardTiers" aria-haspopup="dialog">排行奖励</button></div>
+        <p class="po-muted po-rank-clock" id="poRankClock"></p>
         <div class="po-row" style="margin-top:10px;gap:14px;flex-wrap:wrap">
           <span class="po-muted">名次 <b id="poRankPosition" style="color:#a7772f;font-size:15px">—</b></span>
-          <span class="po-muted">积分 <b style="color:#a7772f;font-size:15px">${pvp.points}</b></span>
+          <span class="po-muted">积分 <b id="poRankPoints" style="color:#a7772f;font-size:15px">${pvp.points}</b></span>
           <span class="po-muted">战绩 <b style="color:#2f9e63">${pvp.wins}胜</b> / <b style="color:#a7772f">${pvp.draws}平</b> / <b style="color:#c0392b">${pvp.losses}负</b></span>
-        </div></div>
+        </div><p class="po-muted po-rank-clock">胜 3 / 平 1 / 负 0</p></div>
       <div class="po-list" id="poRankRows"></div>
       <p class="po-muted" id="poRankStatus" role="status" style="margin-top:12px"></p>
       <div class="po-actions"><button type="button" class="po-btn ghost" id="poRankName">修改名称</button></div>`;
     renderRankBoard();
     startRankBoard();
+    if (!rankCountdownTimer) rankCountdownTimer = setInterval(renderRankCountdown,1000);
+    body.querySelector('#poRankRewardTiers').addEventListener('click',showRankRewardTiers);
     body.querySelector('#poRankName').addEventListener('click', () => {
       if (stack.at(-2)?.build === buildEntry) back();
       else go('对战', buildEntry);
@@ -1290,8 +1424,11 @@
       if (!m || !m.t) return;
       if (m.t === 'ok'){
         acceptServerName(m, submitted);
-        for (const receipt of m.receipts || []) receiveBattleResult({room:receipt.room,reward:receipt.reward,combat:{result:receipt.result}});
-        if (Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
+        for (const {room,reward,result} of m.receipts || []){
+          receiveBattleResult({room,reward,combat:{result}}, {replay:true});
+        }
+        if (acceptRankSeason(m)) receiveRankRewards(m);
+        else if (!m.season && Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
         if (!joinedMons){
           const {lineup, enhancements, skills, evolutions, megaKeys} = payload;
           const items = payload.items.map((key,i)=>key === activeLineup().items[i] && S.equipmentCount(key) ? key : '');
@@ -2000,10 +2137,10 @@
     next();
   }
 
-  function receiveBattleResult(foe){
+  function receiveBattleResult(foe, {replay = false} = {}){
     const receipts = save.battleReceipts ||= [];
     if (receipts.includes(foe.room)) return;
-    const {points,totalPoints,packs,special,dailyPack,daily,berry,consumedItems} = foe.reward;
+    const {season,points,totalPoints,packs,special,dailyPack,daily,berry,consumedItems} = foe.reward;
     const team = activeLineup();
     for (const {i,key,cardKey} of consumedItems || []){
       if (!S.consumeItem(key)) continue;
@@ -2017,7 +2154,14 @@
     receipts.push(foe.room);
     save.battleReceipts = receipts.slice(-100);
     storeSave();
-    pvp.points = totalPoints;
+    if (!replay && (season == null || season >= pvp.rankSeason)){
+      if (season > pvp.rankSeason){
+        pvp.rankSeason = season;
+        pvp.points = totalPoints;
+      } else {
+        pvp.points = Math.max(pvp.points,totalPoints);
+      }
+    }
     pvp.daily = daily;
     const result = foe.combat.result;
     if (result === 'win') pvp.wins++;
@@ -2087,6 +2231,7 @@
   const openRank = guard(rankUnlocked, '2 级解锁排行榜', () => {
     go('排行榜', buildRank);
     syncNickname();
+    syncRankRewards();
   });
 
   function installEntries(){
@@ -2133,6 +2278,11 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installEntries);
   else setTimeout(installEntries, 60);
   setTimeout(installEntries, 700);
+  setTimeout(() => { showRankRewardNotice(); syncRankRewards(); }, 700);
+  dialog.addEventListener('close',showRankRewardNotice);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden){ showRankRewardNotice(); syncRankRewards(); }
+  });
 
   window.__pokeBattle = {
     open: openBattle,

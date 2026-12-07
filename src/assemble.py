@@ -133,6 +133,9 @@ relay_source = (Path(REPO) / 'server' / 'server.js').read_text(encoding='utf-8')
 nickname_policy = relay_source.split('/* BEGIN SHARED NICKNAME POLICY */', 1)[1].split('/* END SHARED NICKNAME POLICY */', 1)[0]
 assert battle.count('/*__NICKNAME_POLICY__*/') == 1 and 'function validateName(' in nickname_policy
 battle = battle.replace('/*__NICKNAME_POLICY__*/', nickname_policy.strip(), 1)
+rank_rewards = relay_source.split('/* BEGIN SHARED RANK REWARDS */', 1)[1].split('/* END SHARED RANK REWARDS */', 1)[0]
+assert battle.count('/*__RANK_REWARDS__*/') == 1
+battle = battle.replace('/*__RANK_REWARDS__*/', rank_rewards.strip(), 1)
 logic = logic.replace('/*__BATTLE_GUIDE__*/', (Path(ROOT) / 'battle_guide.js').read_text(encoding='utf-8'), 1)
 logic = logic.replace('/*__BATTLE_UI__*/', battle)
 

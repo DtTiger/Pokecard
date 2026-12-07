@@ -24,7 +24,7 @@ npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-p
 
 1. 从同一个发布提交取得 `server/server.js` 与 `server/battle-runtime.cjs`，暂存到新建的临时目录。
 2. 在暂存目录运行 `node --check server.js`、`node --check battle-runtime.cjs`。用 `node -p "require('./battle-runtime.cjs').build"` 核对该构建号和发布的 `version.json` 一致。
-3. 备份安装目录内的现有服务文件，再把两个文件安装到 `/opt/pokemon-pvp`，保持运行账号能读取。
+3. 备份安装目录内的现有服务文件和 `BOARD_FILE` 指向的排行榜存档，再把两个文件安装到 `/opt/pokemon-pvp`，保持运行账号能读取。
 4. 运行 `systemctl restart pokemon-pvp`，检查 `systemctl is-active pokemon-pvp` 及原监听端口的 `/health`。打开同一端口的 `/battle-stats` 查看技能统计。统计文件默认与排行榜同目录，可通过 `BATTLE_STATS_FILE` 改路径。
 5. 发布 GitHub Pages 后用同一版客户端进入匹配。客户端与服务端构建号不一致期间，匹配会提示版本不一致。
 
@@ -35,6 +35,10 @@ npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-p
 - 用两个浏览器档案从原地址打开。测试 1800 种族值的三只阵容能匹配，再检查超过 1800 时客户端会提示超限。
 - 给收藏了 Mega 或超极巨化版本的原形态宝可梦装备进化石。双方应看到相同形态，携带者首轮不攻击。
 - 开神奇糖果包确认技能和道具均可产出，重复卡会叠加。确认 8 秒人机、10 回合上限和两边一致的服务端战报。
+
+## 周排行榜结算
+
+首次启动周榜版本时，现有排行榜积分计入第 1 赛季。服务在北京时间每周二 10:00 结算，将榜单、赛季编号和奖励写入同一个排行榜存档。停机跨过结算时间时，服务在恢复启动后补结算。玩家再次打开游戏时，排名奖励自动写入原有卡包存档。
 
 ## 管理排行榜与匹配资格
 
@@ -52,4 +56,4 @@ node player-admin.js restore --name "完整昵称" --dir /opt/pokemon-pvp
 
 ## 回滚
 
-先把 GitHub Pages 恢复到上一版完整发布物，包括首页、`sw.js` 和 `version.json`，确认 Cloudflare 仍能提供上一版脚本。需要回退华为云时，将对应版本的服务文件从备份恢复到 `/opt/pokemon-pvp`，执行 `systemctl restart pokemon-pvp` 并检查 `/health`。服务更新不会迁移排行榜数据。
+先把 GitHub Pages 恢复到上一版完整发布物，包括首页、`sw.js` 和 `version.json`，确认 Cloudflare 仍能提供上一版脚本。需要回退华为云时，将对应版本的服务文件从备份恢复到 `/opt/pokemon-pvp`，执行 `systemctl restart pokemon-pvp` 并检查 `/health`。若回退到周榜功能之前的服务，旧版仅支持数组格式的排行榜存档。上线前的排行榜备份可用于完整回退，恢复它会回到备份时的积分与奖励状态。
