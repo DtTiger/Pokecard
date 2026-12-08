@@ -1,9 +1,18 @@
 (() => {
+  /*__UI_LOCALE__*/
   const {path, mirror, integrity} = __POKECARD_ASSETS__;
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
   const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';
   const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
+  const bootMessages = {
+    en: ['Preparing Pokémon packs…', 'A new version is available. Updating…', 'Could not load the game. Please try again.', 'Retry'],
+    zh: ['正在准备宝可梦卡包…', '发现新版本，正在更新…', '暂时无法加载卡包，请重试。', '重试'],
+    'zh-Hant': ['正在準備寶可夢卡包…', '發現新版本，正在更新…', '暫時無法載入卡包，請重試。', '重試']
+  };
+  const bootLanguage = () => detectUiLanguage(code => Object.hasOwn(bootMessages, code));
+  document.documentElement.lang = bootLanguage();
+  bootText(0);
 
   async function fetchResource(url, options, timeout, read) {
     const controller = new AbortController();
@@ -18,14 +27,16 @@
   }
 
   /* ---------- 强制更新：页面版本和 version.json 不一致就不让进游戏 ---------- */
-  function bootText(text, retry){
+  function bootText(message, retry){
+    const text = bootMessages[bootLanguage()];
     boot.hidden = false;
     const span = boot.querySelector('.boot-text') || boot.querySelector('span');
-    if (span) span.textContent = text;
+    if (span) span.textContent = text[message];
     const spin = boot.querySelector('.boot-spin');
     if (spin) spin.hidden = !!retry;              // 出错待重试时不用再转圈
     const button = boot.querySelector('button');
     if (button){
+      button.textContent = text[3];
       button.hidden = !retry;
       if (retry) button.onclick = () => location.reload();
     }
@@ -38,7 +49,7 @@
     } catch { return ''; }
   }
   async function hardRefresh(){
-    bootText('发现新版本，正在更新…');
+    bootText(1);
     try {
       const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
       const scope = new URL('./', location.href).href;
@@ -133,16 +144,6 @@
       watchFreshness();
     });
   }).catch(() => {
-    boot.hidden = false;
-    const span = boot.querySelector('.boot-text') || boot.querySelector('span');
-    if (span) span.textContent = document.documentElement.lang.startsWith('en')
-      ? 'The game could not load.' : '暂时无法加载卡包，请重试。';
-    const spin = boot.querySelector('.boot-spin');
-    if (spin) spin.hidden = true;
-    const button = boot.querySelector('button');
-    if (button){
-      button.hidden = false;
-      button.onclick = () => location.reload();
-    }
+    bootText(2, true);
   });
 })();

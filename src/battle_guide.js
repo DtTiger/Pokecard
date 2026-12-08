@@ -1,7 +1,7 @@
   const EVOLUTION_GUIDE = [
     {
       art:'mega', title:['Mega 进化','Mega Evolution'],
-      required:['三项缺一不可。','All three required.'],
+      required:['三项缺一不可。','All three required.'], example:'Charizard + Mega Stone + Mega Charizard X',
       conditions:['基础形态上阵 ＋ 装备 Mega进化石 ＋ 背包持有对应 Mega 形态卡。',
         'Field the base form + equip a Mega Stone + own the matching Mega card.'],
       note:['普通烈空坐上阵并装备「画龙点睛」即可。',
@@ -9,13 +9,15 @@
     },
     {
       art:'z-move', title:['Z 招式','Z-Move'],
-      required:['两项缺一不可。','Both required.'],
+      required:['两项缺一不可。','Both required.'], example:'Eevee + Z-Stone',
       conditions:['有专属 Z 招式的宝可梦上阵 ＋ 装备 Z之石。',
-        'Field a Pokémon with a signature Z-Move + equip a Z-Stone.']
+        'Field a Pokémon with a signature Z-Move + equip a Z-Stone.'],
+      note:['Mega 和超极巨化形态无法使用 Z 之石。烈空坐装备画龙点睛时，Z 之石不生效。',
+        'Mega and Gigantamax forms cannot use a Z-Stone. Dragon Ascent takes priority over the Z-Stone on Rayquaza.']
     },
     {
       art:'dynamax', title:['极巨化','Dynamax'],
-      required:['三项缺一不可。','All three required.'],
+      required:['三项缺一不可。','All three required.'], example:'Snorlax + Eviolite + Gigantamax Snorlax',
       conditions:['基础形态上阵 ＋ 装备进化奇石 ＋ 背包持有对应超极巨化卡。',
         'Field the base form + equip Eviolite + own the matching Gigantamax card.']
     }
@@ -60,10 +62,10 @@
       <div id="battleGuidePanel" aria-live="polite" aria-atomic="true">
         ${EVOLUTION_GUIDE.map((page,index)=>`<div class="battle-guide-slide" aria-hidden="${index !== 0}">
           <p class="battle-guide-conditions"><strong>${text(page.required)}</strong> <span>${text(page.conditions)}</span></p>
-          <picture>
+          ${english ? `<p class="battle-guide-detail"><strong>Example</strong> ${page.example}</p>` : `<picture>
             <source media="(max-width:560px) and (orientation:portrait)" width="660" height="540" srcset="art/battle-guide/${page.art}-requirements-mobile.webp">
             <img src="art/battle-guide/${page.art}-requirements.webp" alt="" width="1080" height="420" draggable="false">
-          </picture>
+          </picture>`}
           ${page.note ? `<p class="battle-guide-detail">${text(page.note)}</p>` : ''}
         </div>`).join('')}
       </div>

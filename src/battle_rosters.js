@@ -36,15 +36,16 @@ function battleCard(key, enhancement, selection, itemKey, evolutionKey, megaKeys
   if (item?.effectType === 'battleEvolution' && isDynamaxCandidate(mon,formById.get(cardId(evolutionKey)))){
     evolution = battleCard(evolutionKey,levels[evolutionKey] ?? 0);
   }
-  const megaChoices = !variant && (skill?.megaForm || item?.effectType === 'megaEvolution') ? megaKeys ?? [] : [];
+  const skillMega = megaMoveForm(mon, skill);
+  const megaChoices = canBattleTransform(mon) && (skillMega || item?.effectType === 'megaEvolution') ? megaKeys ?? [] : [];
   const megaForms = highestMegaForms(megaChoices.flatMap(key => {
     const formId = cardId(key);
     const form = formById.get(formId);
-    if (!isMegaCandidate(mon,form) || skill?.megaForm && formId !== skill.megaForm) return [];
+    if (!isMegaCandidate(mon,form) || skillMega && formId !== skillMega) return [];
     const card = battleCard(key,levels[key] ?? 0);
     return card ? [card] : [];
   }));
-  if (!variant && skill?.megaForm && !megaForms.length) megaForms.push(battleCard(`${skill.megaForm}:${nature.idx}`,enhancement));
+  if (skillMega && !megaForms.length) megaForms.push(battleCard(`${skillMega}:${nature.idx}`,enhancement));
   return {id,key,bst,base,stats,versionId,name:variant?.name || standard[1],types:variant?.types || standard[2],
     ability: variant || version.gen >= standard[5] ? abilityFor(DATA.abilities,id,versionsById.get(versionId)) : null,
     tier:variant && ['mega','gmax','ultra'].includes(variant.formType) ? 5 : tierFor(bst),
@@ -56,10 +57,7 @@ function roster(player, cap = 1800){
   if (!Array.isArray(player.lineup) || player.lineup.length !== 3 || new Set(player.lineup).size !== 3) return null;
   const cards = player.lineup.map((key,i) => battleCard(key,player.enhancements?.[key] || 0,
     player.skills?.[i],player.items?.[i],player.evolutions?.[i],player.megaKeys?.[i],player.enhancements ?? {}));
-  if (cards.some(card => !card || (card.item?.effectType === 'battleEvolution' && !card.evolution))
-      || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
-  if (cards.some(card => card.item?.effectType === 'megaEvolution' && !card.megaForms.length
-      || card.item?.effectType === 'zMove' && !zMoveFor(card))) return null;
+  if (cards.some(card => !card) || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
   return cards;
 }
 

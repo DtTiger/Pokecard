@@ -29,7 +29,7 @@ const PACK_CONF = {
   big:     {name:'大型组合包', englishName:'Big Pack', ball:'gsBlue', shelf:'blue', slots:[3,3,3,3,3,4,'mixed'], shelfWeight:60},
   huge:    {name:'豪华组合包', englishName:'Huge Pack', ball:'gsGold', shelf:'purple', slots:[3,3,3,3,3,3,4,4,'mixed','mixed'], shelfWeight:20},
   megaPack:{name:'超大组合包', englishName:'Mega Pack', ball:'gsViolet', shelf:'gold', slots:[3,3,3,3,3,3,3,4,4,4,4,'mixed','mixed','mixed','mixed'], shelfWeight:15},
-  selected:{name:'精选组合包', englishName:'Selected', ball:'gsGreen', shelf:'gold', slots:['selected','selected','selected'], shelfWeight:5}
+  selected:{name:'精选组合包', englishName:'Select Pack', ball:'gsGreen', shelf:'gold', slots:['selected','selected','selected'], shelfWeight:5}
 };
 
 // Display aliases share an inventory slot without altering saved pack sizes or queued cards.
@@ -42,23 +42,31 @@ function packStockGroup(key){
 
 // 18 种属性球
 const typeBallPacks = Object.keys(PACK_CONF).filter(k => Boolean(PACK_CONF[k].type));
-const specialShelfPacks = Object.keys(PACK_CONF).filter(key => PACK_CONF[key].shelfWeight);
+const specialShelfPacks = Object.keys(PACK_CONF).filter(key => PACK_CONF[key].slots);
 const COMBO_REFRESH_INTERVAL = 8 * 60 * 60 * 1000;
+const COMBO_EPOCH = Date.UTC(1970, 0, 1, 2); // 10:00 Beijing time. Adjacent slots start at 02:00 and 18:00.
+const comboShelfSlot = now => Math.floor((now - COMBO_EPOCH) / COMBO_REFRESH_INTERVAL);
+const comboShelfEnd = slot => COMBO_EPOCH + (slot + 1) * COMBO_REFRESH_INTERVAL;
+const comboPackKey = kind => `${kind}:${PACK_CONF[kind].slots.length}`;
+const COMBO_LOGIN_GIFT_DAY = '2026-12-08';
+const COMBO_LOGIN_GIFT_START = Date.parse(COMBO_LOGIN_GIFT_DAY + 'T00:00:00+08:00');
+const COMBO_LOGIN_GIFT_END = COMBO_LOGIN_GIFT_START + 24 * 60 * 60 * 1000;
 const takeShelfPack = pool => pool.splice(Math.floor(Math.random() * pool.length), 1)[0] + ':1';
+const pokemonShelfValid = offers => {
+  const kinds = offers.map(key => key.split(':')[0]);
+  return kinds.slice(0, 4).every(kind => typeBallPacks.includes(kind)) &&
+    ['ultra', 'beast', 'master', ...specialShelfPacks].includes(kinds[4]) &&
+    ['ultra', 'candy'].includes(kinds[5]);
+};
 
-function rollPokemonShelf(market, today, canRollCombo){
-  if (market.specialDay !== today){
-    market.specialDay = today;
-    market.specialShown = [];
-  }
+function rollPokemonShelf(comboClaimed){
   // 前 4 个槽位：必定为属性球，无放回随机抽取 4 个
   const balls = typeBallPacks.slice();
   const offers = Array.from({length: 4}, () => takeShelfPack(balls));
-  const eligible = specialShelfPacks.filter(key => !market.specialShown.includes(key));
-  if (canRollCombo && eligible.length && Math.random() < .25){
-    const kind = weighted(eligible.map(key => [PACK_CONF[key].shelfWeight, key]), Math.random);
-    market.specialShown.push(kind);
-    offers.push(kind + ':' + PACK_CONF[kind].slots.length);
+  const eligible = comboClaimed && specialShelfPacks.filter(kind => !comboClaimed.includes(kind));
+  if (eligible?.length && Math.random() < .25){
+    const kind = weighted(eligible.map(kind => [PACK_CONF[kind].shelfWeight, kind]), Math.random);
+    offers.push(comboPackKey(kind));
   } else {
     const r = Math.random();
     offers.push(r < .75 ? 'ultra:1' : r < .95 ? 'beast:1' : 'master:1');

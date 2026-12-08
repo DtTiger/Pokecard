@@ -48,14 +48,17 @@
   };
   const englishItemWords = I18N.en.words;
   const titleCase = word => word.charAt(0).toUpperCase() + word.slice(1);
-  for (const key of specialShelfPacks){
-    const conf = PACK_CONF[key];
-    englishItemWords[conf.name] = conf.englishName;
+  for (const [key, conf] of Object.entries(PACK_CONF)){
+    const english = {base:'Poké Ball', poke:'Poké Ball', gold:'Gold Master Ball', goldFamous:'Gold Master Ball', candy:'Rare Candy'};
+    englishItemWords[conf.name] = conf.englishName || english[key] || `${titleCase(key)} Ball`;
   }
+  const localizedPackName = key => tr(PACK_CONF[String(key).split(':')[0]]?.name || '卡包');
+  const uiText = (template, ...values) => tr(template).replace(/\{(\d+)\}/g, (_, i) => String(values[i] ?? ''));
   Object.assign(englishItemWords, {
     '市场已刷新': 'Market refreshed',
-    '组合包机会': 'Bundle chance',
-    '组合包待刷新': 'Bundle roll ready',
+    '组合包': 'Combo packs',
+    '组合包刷新': 'Combo packs reset in',
+    '组合包已刷新': 'Combo packs refreshed',
     '道具卡': 'Item Card', '携带道具': 'Held item', '不分世代与版本': 'All generations and versions',
     '可装配至出战宝可梦道具槽': 'Equip in a Pokémon’s item slot', '版本': 'Version',
     '全通用': 'All versions', '分类': 'Category', '触发': 'Trigger', '通用': 'General',
@@ -67,6 +70,7 @@
     '（当前）': ' (equipped)', '当前卡池不产出。': 'No longer drops from packs.'
   });
   for (const [type, zh] of Object.entries(TYPE_CN)) {
+    englishItemWords[zh] = titleCase(type);
     englishItemWords[zh + '系'] = titleCase(type) + ' type';
   }
   const wholePercentText = text => text.replace(/(\d+\.\d+)(\s*(?:[%％]|个百分点))/g,
@@ -684,17 +688,15 @@
     }
     if (!previousCount) return first;
     const target = pool[Math.floor(Math.random() * previousCount)];
-    const nextLevel = Math.min(MAX_ENHANCEMENT, enhancementLevel(save.enhancements[target]) + 1);
+    const level = enhancementLevel(save.enhancements[target]);
+    if (level >= MAX_ENHANCEMENT) return first;
+    const nextLevel = level + 1;
     save.enhancements[target] = nextLevel;
+    const upgraded = pokemonFromKey(target, nextLevel);
+    who.enhancementNotice = `强化 +${nextLevel}：${upgraded.name}（${upgraded.__mon.nature}）`;
     if (target === key){
-      const upgraded = pokemonFromKey(key, nextLevel);
       who.attributes = upgraded.attributes;
       who.__mon = upgraded.__mon;
-    } else if (!batchCollection) {
-      try {
-        const p = loadPerson(target);
-        pokeToast(`强化 +${nextLevel}：${p.name}（${p.__mon.nature}）`);
-      } catch (e){}
     }
     return first;
   };
@@ -702,26 +704,6 @@
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
   advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
 
-  /* 旧货架与新槽位规则不兼容时，保留已领取状态。 */
-  const TYPE_BALL_SET = new Set(typeBallPacks);
-  const SHELF_SLOT4 = new Set(['ultra', 'beast', 'master', ...specialShelfPacks]);
-  const SHELF_SLOT5 = new Set(['ultra', 'candy']);
-  const shelfValid = offers => {
-    if (!Array.isArray(offers) || offers.length !== 6) return false;
-    const type = i => String(offers[i]).split(':')[0];
-    for (let i = 0; i < 4; i++) if (!TYPE_BALL_SET.has(type(i))) return false;
-    if (!SHELF_SLOT4.has(type(4))) return false;
-    if (!SHELF_SLOT5.has(type(5))) return false;
-    return true;
-  };
-  const readMarket = marketState;
-  marketState = function(now = Date.now()){
-    const state = readMarket(now);
-    if (shelfValid(state.offers)) return state;
-    state.offers = rollShelf(state, now);
-    storeSave();
-    return state;
-  };
   /* 市场免费货架改成经验制：奖励就是 MARKET_FREE（黄金大师球 / goldFamous:1），
      每 1000 点经验领 1 个，进度从 0 开始累积
      expTotal 优先读存档里的累计经验，没有就按 等级×10 + 当前格 推出来 */
@@ -792,11 +774,11 @@
       #marketView{padding-bottom:8px}
       #marketView .market-bar{margin-bottom:8px}
       #marketGrid{gap:8px}
-      #marketGrid .offer{padding:7px 6px 6px;gap:5px}
-      #marketGrid .offer .offer-pack{
+      #marketView .market-grid .offer{min-width:0;padding:7px 6px 6px;gap:5px}
+      #marketView .market-grid .offer .offer-pack{
         --market-pack-width:clamp(39px,7.3svh,56px);
         width:var(--market-pack-width);height:calc(var(--market-pack-width) * 150 / 104);min-height:0;flex:none}
-      #marketGrid .offer-name{min-height:1.2em}
+      #marketView .market-grid .offer-name{min-height:1.2em}
       #marketView .claim{min-height:32px}
       .pk-market-top-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px;align-items:stretch}
       .pk-market-top-row #marketFree,.pk-market-top-row #baseOffer{margin:0!important;min-width:0;display:flex}
@@ -850,7 +832,8 @@
     detail.hidden = source !== 'binder' || !p.__mon?.ability;
     if (!detail.hidden){
       const {id,name,trigger,description} = p.__mon.ability;
-      detail.innerHTML = `<strong>${safe(name)}</strong><p>${safe(SHORT_ABILITY_TEXT[id] || abilityDescription(trigger,description))}</p>`;
+      const copy = LANG === 'en' ? pokemonAbilityCopy[id] : SHORT_ABILITY_TEXT[id] || abilityDescription(trigger,description);
+      detail.innerHTML = `<strong>${safe(name)}</strong><p>${safe(copy)}</p>`;
     } else {
       detail.replaceChildren();
     }
@@ -1201,7 +1184,7 @@
       if (q){
         if (/^\d+$/.test(q)){
           if (Number(q) !== (m.dex ?? m.id)) return false;
-        } else if (!m.name.toLowerCase().includes(q)) return false;
+        } else if (![m.name, tr(m.name), tr(m.name, 'en')].some(name => name.toLowerCase().includes(q))) return false;
       }
     }
     if (dexKind && dexKind !== 'all'){
@@ -1220,10 +1203,10 @@
     const host = byId('binderControls');
     if (!host) return;
     const box = document.createElement('div');
-    box.className = 'po-dex-search notr';
+    box.className = 'po-dex-search';
     box.innerHTML = `<input id="poDexName" type="search" autocomplete="off" aria-label="按名称或编号搜索" placeholder="名称或编号"><button type="button" id="poDexClear" aria-label="清除搜索" hidden>${icon('close')}</button>`;
     const filters = document.createElement('div');
-    filters.className = 'po-dex-filters notr';
+    filters.className = 'po-dex-filters';
     const opt = (id, label, options, emptyLabel) => `<label><span>${label}</span><select id="${id}" aria-label="${label}">${emptyLabel != null ? `<option value="">${emptyLabel}</option>` : ''}${options.map(([v, l]) => `<option value="${v}"${id === 'poDexType' ? typeOptionStyle(v) : ''}>${safe(l)}</option>`).join('')}</select></label>`;
     filters.innerHTML =
       opt('poDexKind', '类型', KIND_OPTIONS, null) +
@@ -1231,7 +1214,7 @@
       opt('poDexVer', '版本', VER_OPTIONS.map(v => [v.id, v.name]), '全部') +
       opt('poDexType', '属性', TYPE_OPTIONS.map(t => [t, TYPE_CN[t]]), '全部');
     const tools = document.createElement('label');
-    tools.className = 'po-dex-sort notr';
+    tools.className = 'po-dex-sort';
     tools.innerHTML = `<select id="poDexSort" aria-label="图鉴排序方式">${BINDER_SORTS.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select>`;
     const queryRow = document.createElement('div');
     queryRow.className = 'po-dex-query-row';
@@ -1476,17 +1459,15 @@
     ctx.strokeStyle = hexA(accent, .75); ctx.lineWidth = .7; ctx.stroke();
     ctx.fillStyle = hexA(accent, .9); ctx.fillRect(20, plateY + 3.2, 64, .6);
     // 名称
-    const title = conf.englishName ? tr(conf.name) : conf.name;
-    const n = [...title].length;
-    const size = n <= 4 ? 14 : n <= 5 ? 12 : n <= 6 ? 10.6 : 9.4;
+    const title = tr(conf.name);
     ctx.textAlign = 'center';
-    ctx.font = `800 ${size}px Archive,"PingFang SC","Microsoft YaHei",sans-serif`;
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(title, 52, plateY + 16.4);
-    ctx.fillStyle = '#fff'; ctx.fillText(title, 52, plateY + 15.6);
+    ctx.font = '800 12px Archive,"PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(title, 52, plateY + 16.4, 80);
+    ctx.fillStyle = '#fff'; ctx.fillText(title, 52, plateY + 15.6, 80);
     // 池子标记（小尺寸缩略图不画，避免糊成一团）
     if (canvas.width < 260){ ctx.textAlign = 'left'; return; }
     const pool = conf.kind === 'candy'
-      ? ['技能', '道具']
+      ? [tr('技能'), tr('道具')]
       : packOdds(conf).flatMap((chance, i) => chance > 0 ? [PACK_GRADES[i]] : []);
     const label = pool.join(' · ');
     let fs = label.length > 11 ? 5.6 : label.length > 8 ? 6.2 : 6.8;
@@ -1790,12 +1771,6 @@
     return 'beast:1';
   };
 
-  /* ---------- 语言：只保留 简体 / 繁体 / English，检测到其它语言一律回落中文 ---------- */
-  const PK_LANGS = new Set(['zh', 'zh-Hant', 'en']);
-  const _setLang = setLang;
-  setLang = function(code, save){
-    return _setLang(PK_LANGS.has(code) ? code : 'zh', save);
-  };
 
   /* ---------- 等级：500 级起提高每级经验需求 ---------- */
   const LV_MAX = 1000;
@@ -2033,15 +2008,16 @@
       t.style.cssText = 'position:fixed;left:50%;bottom:104px;transform:translate(-50%,8px);z-index:60;padding:9px 16px;border-radius:12px;background:#16151feb;border:1px solid #ffffff24;color:#f2eadb;font:600 12px/1.4 "PingFang SC",system-ui,sans-serif;letter-spacing:.04em;opacity:0;transition:.22s;pointer-events:none;white-space:nowrap;box-shadow:0 10px 24px -12px #000';
       document.body.appendChild(t);
     }
-    t.textContent = msg;
+    t.textContent = tr(msg);
     requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
     clearTimeout(t._timer);
     t._timer = setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,8px)'; }, 1900);
   }
   document.addEventListener('marketrefresh', ev => {
-    const key = String(ev.detail).split(':')[0];
-    const message = tr('市场已刷新');
-    pokeToast(specialShelfPacks.includes(key) ? message + ' · ' + tr(PACK_CONF[key].name) : message);
+    const {comboRefreshed,offer} = ev.detail;
+    const kind = offer.split(':')[0];
+    const message = comboRefreshed ? '组合包已刷新' : '市场已刷新';
+    pokeToast(specialShelfPacks.includes(kind) ? `${tr(message)} · ${localizedPackName(offer)}` : message);
   });
   const BATCH_MIN_PACKS = 2;
   const BATCH_MAX_PACKS = 1000;
@@ -2300,6 +2276,26 @@
   /* ---------- 每日礼物：右下角，2 级后每天可领 1 次（3 个高级球卡包） ---------- */
   const GIFT_KEY = 'poke-daily-gift-v1';
   const GIFT_PACK = 'ultra:1', GIFT_NUM = 3, GIFT_MIN_LEVEL = 2;
+  function grantComboLoginGift(now = Date.now()){
+    if (now < COMBO_LOGIN_GIFT_START || now >= COMBO_LOGIN_GIFT_END || save.comboLoginGiftDay === COMBO_LOGIN_GIFT_DAY) return false;
+    for (const kind of specialShelfPacks){
+      const key = comboPackKey(kind);
+      save.packs[key] = (save.packs[key] ?? 0) + 3;
+    }
+    save.comboLoginGiftDay = COMBO_LOGIN_GIFT_DAY;
+    storeSave();
+    return true;
+  }
+  function showComboLoginGift(){
+    if (document.hidden || !grantComboLoginGift()) return;
+    if (opening || chestBusy) renderTray();
+    else syncCurrentPack();
+    counters();
+    pokeToast('登录礼物已到账：四种组合包各 3 个');
+  }
+  document.addEventListener('pokecardready',showComboLoginGift,{once:true});
+  document.addEventListener('visibilitychange',showComboLoginGift);
+  window.addEventListener('pageshow',showComboLoginGift);
   function giftToday(){
     try { return dayKey(); } catch (e){ return new Date().toDateString(); }
   }
@@ -2344,7 +2340,7 @@
       btn = document.createElement('button');
       btn.id = 'poDailyGift';
       btn.type = 'button';
-      btn.className = 'po-gift notr';
+      btn.className = 'po-gift';
       btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2h16V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 7.6h18v3.6H3z"/><path d="M12 7.6V21"/><path d="M12 7.6S10.7 3 8.4 3a2.3 2.3 0 0 0 0 4.6z"/><path d="M12 7.6S13.3 3 15.6 3a2.3 2.3 0 0 1 0 4.6z"/></svg><span class="pg-txt"><b class="pg-main">每日礼物</b><i class="pg-sub">高级球 ×3</i></span><span class="pg-dot" aria-hidden="true"></span>`;
       btn.addEventListener('click', claimGift);
     }
@@ -2544,12 +2540,12 @@
 
   /* ---------- 左下角「关于」：换成固定的开源 / 免责声明 ---------- */
   const CONTACT_EMAIL = 'ws1234561959@outlook.com';
-  const DISCLAIMER_HTML = `<div class="po-dc notr">
-    <p>本游戏是<b>开源的、非官方</b>的宝可梦主题卡牌收集网页版，仅用于编程学习与技术演示，<b>完全免费、不含任何商业行为</b>。</p>
+  const DISCLAIMER_HTML = `<div class="po-dc">
+    <p>本游戏是开源的、非官方的宝可梦主题卡牌收集网页版，仅用于编程学习与技术演示，完全免费、不含任何商业行为。</p>
     <ul>
-      <li>与任天堂、GAME FREAK、The Pokémon Company 及其关联公司<b>没有任何隶属或合作关系</b>，未获其授权、赞助或背书。</li>
+      <li>与任天堂、GAME FREAK、The Pokémon Company 及其关联公司没有任何隶属或合作关系，未获其授权、赞助或背书。</li>
       <li>宝可梦的名称、形象、精灵图、商标及其它一切相关权利，均归原权利人所有；本项目不主张任何相关权利。</li>
-      <li>卡面数值与图鉴资料整理自 PokeAPI 等公开数据源，精灵图取自 PokeAPI/sprites（含 Pokémon HOME 模型），仅供学习交流，<b>请勿用于商业用途</b>。</li>
+      <li>卡面数值与图鉴资料整理自 PokeAPI 等公开数据源，精灵图取自 PokeAPI/sprites（含 Pokémon HOME 模型），仅供学习交流，请勿用于商业用途。</li>
       <li>游戏存档（卡牌、训练家名称、等级等）只保存在你本机的浏览器里，不会上传；实时对战仅同步阵容与比分。</li>
       <li>若权利人认为本项目的任何内容侵犯了其权益，请通过下方邮箱联系，我们将立即删除相关内容。</li>
     </ul>

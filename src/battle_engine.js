@@ -9,8 +9,8 @@
     };
   }
   const fractionOf = (hp, fraction) => Math.max(1, Math.floor(hp * fraction));
-  const battleMechanicItem = item => ['battleEvolution','megaEvolution','zMove'].includes(item?.effectType);
   const effectOf = unit => unit.itemPaused || unit.exhausted
+    || battleMechanicItem(unit.item) && (unit.megaForm || unit.dynamaxUntil !== undefined)
     || abilityId(unit,unit.world?.round ?? 1) === 103 && !battleMechanicItem(unit.item)
     ? undefined : unit.item?.effectType;
   const itemValue = (item, fallback) => {
@@ -40,8 +40,9 @@
     const max = hpFor(level, mons);
     const scale = hpScale(level);
     const units = mons.map((c, i) => {
-      const item = c.item || itemInfo(c.itemKey);
       const skill = c.skill || moveInfo(c.skillKey);
+      const heldItem = c.item || itemInfo(c.itemKey);
+      const item = battleItemRestriction(c,heldItem,skill) ? null : heldItem;
       const unit = {c,baseCard:c,i,side,item,skill,weakness:false,effects:[],readyRound:1,maxReadyRound:1,skillHit:false,combo:0,
                     hpStat:battleHpStat(c) * scale, boost:null, repeat:0, lastMove:'', guardedOnce:false,
                     abilityCounts:{}, abilityState:{}};
@@ -67,11 +68,13 @@
     const events = [];
     for (const unit of units){
       const team = teams[unit.side], base = unit.baseCard;
-      const dynamax = round === 1 && !team.dynamaxUsed && effectOf(unit) === 'battleEvolution' && !base.formType
-        && base.evolution?.formType === 'gmax' && base.evolution.baseId === base.id && base.evolution.formKey?.endsWith('-gmax');
-      const megaForms = base.megaForms;
-      const mega = round === 1 && !team.megaUsed && megaForms?.length
-        && (effectOf(unit) === 'megaEvolution' || unit.skill?.megaForm);
+      const canTransform = round === 1 && canBattleTransform(base) && !unit.megaForm && unit.dynamaxUntil === undefined;
+      const skillMega = megaMoveForm(base,unit.skill);
+      const megaForms = canTransform && !team.megaUsed && (skillMega || effectOf(unit) === 'megaEvolution')
+        ? base.megaForms?.filter(form => isMegaCandidate(base,form) && (!skillMega || form.id === skillMega)) : [];
+      const mega = Boolean(megaForms?.length);
+      const dynamax = !mega && canTransform && !team.dynamaxUsed && effectOf(unit) === 'battleEvolution'
+        && isDynamaxCandidate(base,base.evolution);
       if (!dynamax && !mega && unit.dynamaxUntil !== round - 1) continue;
       const previousMax = team.max;
       let form;
@@ -500,8 +503,11 @@
     const units = [...teams[firstSide].units, ...teams[secondSide].units];
     teams.units = units;
     for (const unit of units) unit.world = teams;
-    const signature = side => teams[side].units.map(({c, skill, item, boost}) =>
-      [c.key || c.id || c.name, skill?.id, c.itemKey || item?.key || item?.id || boost?.item?.key, c.enhancement]);
+    const signature = side => teams[side].units.map(({c, skill, item, boost}) => {
+      const effectiveItem = item || boost?.item;
+      const key = effectiveItem ? c.itemKey || effectiveItem.key || effectiveItem.id : undefined;
+      return [c.key || c.id || c.name, skill?.id, key, c.enhancement];
+    });
     const random = seededRandom(hashStr(JSON.stringify([seed ?? 0, signature(firstSide), signature(secondSide)])));
     teams.random = random;
     const protection = {me: levelProtection(foeLevel, myLevel), foe: levelProtection(myLevel, foeLevel)};

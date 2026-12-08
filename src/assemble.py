@@ -129,6 +129,15 @@ battle_engine = battle_engine.replace('/*__BATTLE_ABILITIES__*/', (Path(ROOT) / 
 battle_engine = battle_engine.replace('/*__BATTLE_FIELD__*/', (Path(ROOT) / 'battle_field.js').read_text(encoding='utf-8'), 1)
 roster_adapter = (Path(ROOT) / 'battle_rosters.js').read_text(encoding='utf-8')
 pack_config = (Path(ROOT) / 'pack_config.js').read_text(encoding='utf-8')
+english_ui = (Path(ROOT) / 'pokecard_i18n.js').read_text(encoding='utf-8')
+english_names = {
+    entry['name']: entry['key'] for entry in [*pokedex.values(), *special_forms, *moves, *abilities['rules'].values(), *abilities['battleForms'].values()]
+    if entry.get('key')
+}
+move_copy_en = json.loads((Path(ROOT) / 'data' / 'move_copy_en.json').read_text(encoding='utf-8'))
+ability_copy_en = json.loads((Path(ROOT) / 'data' / 'ability_copy_en.json').read_text(encoding='utf-8'))
+assert {move['description'] for move in moves if move.get('description')} <= move_copy_en.keys(), 'missing English move description'
+assert abilities['rules'].keys() == ability_copy_en.keys(), 'missing English Ability description'
 relay_source = (Path(REPO) / 'server' / 'server.js').read_text(encoding='utf-8')
 nickname_policy = relay_source.split('/* BEGIN SHARED NICKNAME POLICY */', 1)[1].split('/* END SHARED NICKNAME POLICY */', 1)[0]
 assert battle.count('/*__NICKNAME_POLICY__*/') == 1 and 'function validateName(' in nickname_policy
@@ -151,24 +160,16 @@ html = html.replace('<link rel="canonical" href="https://100bcards.com/">',
                     '<link rel="icon" href="art/default/25.webp" type="image/webp">', 1)
 html = html.replace('<span class="number">1 in&nbsp;</span>100 Billion', '<span class="number">宝可梦</span>全图鉴', 1)
 html = html.replace('>Draw one of every human who ever lived!</p>', f'>{tagline}</p>', 1)
-html = html.replace("heading.firstElementChild.textContent=tr('1000亿');", "heading.firstElementChild.textContent='宝可梦';", 1)
-html = html.replace("heading.lastChild.nodeValue=tr('分之一');", "heading.lastChild.nodeValue='全图鉴';", 1)
+html = html.replace("heading.firstElementChild.textContent=tr('1000亿');", "heading.firstElementChild.textContent=tr('宝可梦');", 1)
+html = html.replace("heading.lastChild.nodeValue=tr('分之一');", "heading.lastChild.nodeValue=tr('全图鉴');", 1)
 html = html.replace("byId('gameTagline').textContent=tr('从地球历史上的所有人类中抽一个！');",
-                    f"byId('gameTagline').textContent='{tagline}';", 1)
-html = html.replace("document.title=tr('1000亿分之一');", f"document.title='{title}';", 1)
+                    f"byId('gameTagline').textContent=tr('{tagline}');", 1)
+html = html.replace("document.title=tr('1000亿分之一');", f"document.title=tr('{title}');", 1)
 # 成就（奖杯）系统在补丁层已关闭；原版这里还会先跑一次 checkTrophies，
 # 会在补丁生效前弹横幅、补发经验，所以直接去掉这次调用。
 trophy_boot = 'trophyReady=true;\ncheckTrophies(trophyFirstRun);'
 assert html.count(trophy_boot) == 1, 'trophy boot anchor not unique'
 html = html.replace(trophy_boot, 'trophyReady=true;', 1)
-# 补丁层新增的中文界面不参与自动翻译（否则会被词典切碎成「特殊卡 Pack」这种半英半中）
-i18n_skip_old = "const I18N_SKIP={acceptNode:n=>n.nodeName==='SCRIPT'||n.nodeName==='STYLE'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT};"
-i18n_skip_new = "const I18N_SKIP={acceptNode:n=>n.nodeName==='SCRIPT'||n.nodeName==='STYLE'||(n.nodeType===1?n:n.parentElement)?.closest?.('.notr')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT};"
-assert html.count(i18n_skip_old) == 1, 'i18n skip anchor not unique'
-html = html.replace(i18n_skip_old, i18n_skip_new, 1)
-i18n_attr_old = 'function trAttrs(el){\n  for(const a of I18N_ATTRS){'
-assert html.count(i18n_attr_old) == 1, 'i18n attrs anchor not unique'
-html = html.replace(i18n_attr_old, "function trAttrs(el){\n  if(el.closest?.('.notr'))return;\n  for(const a of I18N_ATTRS){", 1)
 # 字体：不再内嵌两套 woff（各约 800KB base64），直接用系统字，省掉 1.2MB 压缩体积
 SYSTEM_STACK = 'system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif'
 font_faces = re.findall(r'@font-face\{font-family:Archive;[^}]*\}', html)
@@ -322,11 +323,16 @@ assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
 html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)
 anchor = "updateSharedDock(screen);\nsetLang(detectLang(),false);paintLangButton();"
 assert html.count(anchor) == 1, 'anchor not unique'
-html = html.replace(anchor, data_js + logic + '\n' + anchor)
+names_js = 'const pokemonEnglishNames = ' + json.dumps(english_names, ensure_ascii=False, separators=(',', ':')) + ';\n'
+copy_js = 'const pokemonAbilityCopy = ' + json.dumps(ability_copy_en, ensure_ascii=False, separators=(',', ':')) + ';\n'
+copy_js += 'Object.assign(I18N.en.words, ' + json.dumps(move_copy_en, ensure_ascii=False, separators=(',', ':')) + ');\n'
+html = html.replace(anchor, data_js + names_js + copy_js + english_ui + '\n' + logic + '\n' + anchor)
 
 # 游戏脚本独立发布，入口与样式仍由 GitHub Pages 提供。
 build_marker = '__POKECARD_BUILD_ID__'
-boot = (Path(ROOT) / 'load_game.js').read_text(encoding='utf-8')
+locale = (Path(ROOT) / 'locale.js').read_text(encoding='utf-8')
+html = html.replace('/*__UI_LOCALE__*/', locale, 1)
+boot = (Path(ROOT) / 'load_game.js').read_text(encoding='utf-8').replace('/*__UI_LOCALE__*/', locale, 1)
 builder = Path(__file__).read_text(encoding='utf-8')
 build_id = hashlib.sha256((html + boot + cdn_url + builder + battle_engine + roster_adapter + relay_source).encode('utf-8')).hexdigest()[:16]
 runtime_prelude = '\n'.join([

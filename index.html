@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="tab-layout">
 <head>
-<meta name="pokecard-build" content="ed89e1450b0c880f">
+<meta name="pokecard-build" content="6581a5298b33f89b">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070d">
@@ -295,6 +295,9 @@ h1 .number{background:linear-gradient(100deg,#b98e4c 0%,#f6e6bd 38%,#dcbd84 62%,
 .ability-tag span{padding:.3em .55em;white-space:nowrap;color:var(--ink)}
 .ability-tag:active{transform:scale(.95)}
 .cta-row{margin-top:12px}
+.reveal-skip{position:fixed;z-index:42;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));min-width:68px;min-height:44px;padding:0 14px;border:1px solid #ffffff63;border-radius:999px;background:#221b25ad;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer}
+.reveal-skip:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.reveal-enhancement{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));z-index:24;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);margin:0;padding:8px 14px;border:1px solid #ffffff45;border-radius:12px;background:#252033e8;color:#fff8ec;font:700 12px/1.4 system-ui,sans-serif;text-align:center;pointer-events:none}
 .primary{width:100%;height:46px;border-radius:23px;display:flex;align-items:center;justify-content:center;gap:10px;position:relative;overflow:hidden;font-size:14px;font-weight:750;letter-spacing:.34em;text-indent:.34em;color:#2a1c05;
   background:linear-gradient(100deg,#b98e4c,#f6e6bd 42%,#dcbd84 60%,#b98e4c);box-shadow:0 4px 0 #8a6428,0 16px 26px -10px #dcbd84aa,inset 0 1.5px 0 #fff9;transition:transform .12s var(--ease),box-shadow .12s}
 .primary svg{width:14px;height:14px}.primary .arrow{position:absolute;right:18px}.primary .lead{position:absolute;left:18px;width:11px;height:11px}
@@ -1202,6 +1205,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 <div class="dim" id="dim" aria-hidden="true"></div>
 <div class="ur-rays" id="rays" aria-hidden="true"><i></i></div>
 <div class="beat-pulse" id="beat" aria-hidden="true"></div>
+<button type="button" class="reveal-skip" id="revealSkip" hidden>跳过</button>
 <button type="button" class="trophy-banner" id="trophyBanner" hidden></button>
 <div class="level-splash" id="levelSplash" aria-hidden="true"></div>
 <div class="level-block" id="levelBlock" hidden></div>
@@ -1268,12 +1272,13 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     </div>
     <div id="binderAbility" class="binder-ability" hidden></div>
     <progress class="binder-nature-progress" id="binderNatureProgress" aria-label="性格浏览进度" hidden></progress>
+    <p class="reveal-enhancement" id="revealEnhancement" role="status" hidden></p>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
   </section>
   <section class="market" id="marketView" hidden aria-labelledby="marketTitle">
     <h2 id="marketTitle">市场</h2>
     <div class="market-free" id="marketFree"></div>
-    <div class="market-bar"><p class="market-timer" id="marketTimer"></p><p class="market-timer" id="marketComboProgress"></p></div>
+    <div class="market-bar"><p class="market-timer" id="marketTimer"></p><p class="market-timer" id="marketComboProgress" hidden></p></div>
     <div class="market-grid" id="marketGrid"></div>
   </section>
   <section class="market trophy" id="trophyView" hidden aria-labelledby="trophyTitle">
@@ -1337,11 +1342,35 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 </div>
 <script>
 (() => {
-  const {path, mirror, integrity} = {"path": "assets/game.ed89e1450b0c880f.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-wSNy+sODazNdtk+hFZ8JE8QDGvSoljAymUZZhbHM9NbbQ8rtl/Bu/d4HdkRgg2D9"};
+  function detectUiLanguage(supported){
+  try {
+    const saved = localStorage.getItem('archive-lang');
+    if (supported(saved)) return saved;
+  } catch {}
+  const locales = [...(navigator.languages || []), navigator.language, Intl.DateTimeFormat().resolvedOptions().locale];
+  for (const locale of locales){
+    if (!locale) continue;
+    const [base, ...subtags] = locale.toLowerCase().split(/[-_]/);
+    const code = base === 'zh' && !subtags.includes('hans') &&
+      subtags.some(tag => ['hant', 'tw', 'hk', 'mo'].includes(tag)) ? 'zh-Hant' : base;
+    if (supported(code)) return code;
+  }
+  return 'en';
+}
+
+  const {path, mirror, integrity} = {"path": "assets/game.6581a5298b33f89b.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-H6KoHL+Q/kxDAOlzru4fVxkdq+nqEqSdAeA99DOhVFiC0EIfnzMS2uYFk1MVj5+s"};
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
   const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';
   const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
+  const bootMessages = {
+    en: ['Preparing Pokémon packs…', 'A new version is available. Updating…', 'Could not load the game. Please try again.', 'Retry'],
+    zh: ['正在准备宝可梦卡包…', '发现新版本，正在更新…', '暂时无法加载卡包，请重试。', '重试'],
+    'zh-Hant': ['正在準備寶可夢卡包…', '發現新版本，正在更新…', '暫時無法載入卡包，請重試。', '重試']
+  };
+  const bootLanguage = () => detectUiLanguage(code => Object.hasOwn(bootMessages, code));
+  document.documentElement.lang = bootLanguage();
+  bootText(0);
 
   async function fetchResource(url, options, timeout, read) {
     const controller = new AbortController();
@@ -1356,14 +1385,16 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   }
 
   /* ---------- 强制更新：页面版本和 version.json 不一致就不让进游戏 ---------- */
-  function bootText(text, retry){
+  function bootText(message, retry){
+    const text = bootMessages[bootLanguage()];
     boot.hidden = false;
     const span = boot.querySelector('.boot-text') || boot.querySelector('span');
-    if (span) span.textContent = text;
+    if (span) span.textContent = text[message];
     const spin = boot.querySelector('.boot-spin');
     if (spin) spin.hidden = !!retry;              // 出错待重试时不用再转圈
     const button = boot.querySelector('button');
     if (button){
+      button.textContent = text[3];
       button.hidden = !retry;
       if (retry) button.onclick = () => location.reload();
     }
@@ -1376,7 +1407,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     } catch { return ''; }
   }
   async function hardRefresh(){
-    bootText('发现新版本，正在更新…');
+    bootText(1);
     try {
       const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
       const scope = new URL('./', location.href).href;
@@ -1471,17 +1502,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
       watchFreshness();
     });
   }).catch(() => {
-    boot.hidden = false;
-    const span = boot.querySelector('.boot-text') || boot.querySelector('span');
-    if (span) span.textContent = document.documentElement.lang.startsWith('en')
-      ? 'The game could not load.' : '暂时无法加载卡包，请重试。';
-    const spin = boot.querySelector('.boot-spin');
-    if (spin) spin.hidden = true;
-    const button = boot.querySelector('button');
-    if (button){
-      button.hidden = false;
-      button.onclick = () => location.reload();
-    }
+    bootText(2, true);
   });
 })();
 </script>

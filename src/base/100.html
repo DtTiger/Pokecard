@@ -302,6 +302,9 @@ h1 .number{background:linear-gradient(100deg,#b98e4c 0%,#f6e6bd 38%,#dcbd84 62%,
 .ability-tag span{padding:.3em .55em;white-space:nowrap;color:var(--ink)}
 .ability-tag:active{transform:scale(.95)}
 .cta-row{margin-top:12px}
+.reveal-skip{position:fixed;z-index:42;right:max(14px,env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));min-width:68px;min-height:44px;padding:0 14px;border:1px solid #ffffff63;border-radius:999px;background:#221b25ad;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer}
+.reveal-skip:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.reveal-enhancement{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));z-index:24;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);margin:0;padding:8px 14px;border:1px solid #ffffff45;border-radius:12px;background:#252033e8;color:#fff8ec;font:700 12px/1.4 system-ui,sans-serif;text-align:center;pointer-events:none}
 .primary{width:100%;height:46px;border-radius:23px;display:flex;align-items:center;justify-content:center;gap:10px;position:relative;overflow:hidden;font-size:14px;font-weight:750;letter-spacing:.34em;text-indent:.34em;color:#2a1c05;
   background:linear-gradient(100deg,#b98e4c,#f6e6bd 42%,#dcbd84 60%,#b98e4c);box-shadow:0 4px 0 #8a6428,0 16px 26px -10px #dcbd84aa,inset 0 1.5px 0 #fff9;transition:transform .12s var(--ease),box-shadow .12s}
 .primary svg{width:14px;height:14px}.primary .arrow{position:absolute;right:18px}.primary .lead{position:absolute;left:18px;width:11px;height:11px}
@@ -1209,6 +1212,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
 <div class="dim" id="dim" aria-hidden="true"></div>
 <div class="ur-rays" id="rays" aria-hidden="true"><i></i></div>
 <div class="beat-pulse" id="beat" aria-hidden="true"></div>
+<button type="button" class="reveal-skip" id="revealSkip" hidden>跳过</button>
 <button type="button" class="trophy-banner" id="trophyBanner" hidden></button>
 <div class="level-splash" id="levelSplash" aria-hidden="true"></div>
 <div class="level-block" id="levelBlock" hidden></div>
@@ -1275,12 +1279,13 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     </div>
     <div id="binderAbility" class="binder-ability" hidden></div>
     <progress class="binder-nature-progress" id="binderNatureProgress" aria-label="性格浏览进度" hidden></progress>
+    <p class="reveal-enhancement" id="revealEnhancement" role="status" hidden></p>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
   </section>
   <section class="market" id="marketView" hidden aria-labelledby="marketTitle">
     <h2 id="marketTitle">市场</h2>
     <div class="market-free" id="marketFree"></div>
-    <div class="market-bar"><p class="market-timer" id="marketTimer"></p><p class="market-timer" id="marketComboProgress"></p></div>
+    <div class="market-bar"><p class="market-timer" id="marketTimer"></p><p class="market-timer" id="marketComboProgress" hidden></p></div>
     <div class="market-grid" id="marketGrid"></div>
   </section>
   <section class="market trophy" id="trophyView" hidden aria-labelledby="trophyTitle">
@@ -9477,14 +9482,12 @@ function load(){
     if(raw.baseLimited!==true)packs['base:1']=BASE_START; // the basic pack used to be endless: every player starts the limited version with ten
     const currentPack=validPackKey(raw.currentPack)&&packs[raw.currentPack]?raw.currentPack:(Object.keys(packs)[0]??'base:1');
     const rm=raw.market,str=v=>typeof v==='string'?v.slice(0,24):'';
-    const comboRefreshAt=rm?.nextComboRefreshAt??rm?.nextComboRewardAt;
     const market=rm&&Array.isArray(rm.offers)&&rm.offers.length===6&&rm.offers.every(validPackKey)?{
       slot:str(rm.slot),offers:rm.offers.slice(),
       claimed:Array.isArray(rm.claimed)?[...new Set(rm.claimed.filter(i=>Number.isInteger(i)&&i>=0&&i<6))]:[],
-      specialDay:str(rm.specialDay),
-      specialShown:Array.isArray(rm.specialShown)?[...new Set(rm.specialShown.filter(k=>specialShelfPacks.includes(k)))]:[],
+      comboSlot:Number.isSafeInteger(rm.comboSlot)?rm.comboSlot:null,
+      comboClaimed:Array.isArray(rm.comboClaimed)?[...new Set(rm.comboClaimed.filter(k=>specialShelfPacks.includes(k)))]:[],
       goldClaimLevel:readGoldClaimLevel(rm),baseAt:Number.isFinite(rm.baseAt)?rm.baseAt:0,
-      nextComboRefreshAt:Number.isSafeInteger(comboRefreshAt)&&comboRefreshAt>0?comboRefreshAt:0
     }:null;
     const rt=raw.trophy,cnt=v=>Number.isSafeInteger(v)&&v>=0?v:0,cmap=(o,max)=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>k.length<12&&Number.isSafeInteger(v)&&v>=0&&v<max).slice(0,80));
     const trophy=rt&&typeof rt==='object'?{seen:cmap(rt.seen,20),n:rt.n&&typeof rt.n==='object'?cmap(rt.n,1e9):null,legacy:rt.n?undefined:{market:cnt(rt.market),gifts:cnt(rt.gifts),ads:cnt(rt.ads),streak:cnt(rt.streak)},kinds:Array.isArray(rt.kinds)?rt.kinds.filter(k=>typeof k==='string'&&!!PACK_KINDS[k]).slice(0,200):[],day:typeof rt.day==='string'?rt.day.slice(0,12):''}:null;
@@ -9519,7 +9522,8 @@ function load(){
     const battleReceipts=Array.isArray(raw.battleReceipts)?raw.battleReceipts.filter(id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id)).slice(-100):[];
     const rankRewardReceipts=Array.isArray(raw.rankRewardReceipts)?raw.rankRewardReceipts.filter(id=>typeof id==='string'&&/^.{1,32}:[1-9][0-9]*$/.test(id)):[];
     const rankRewardNotices=Array.isArray(raw.rankRewardNotices)?raw.rankRewardNotices.filter(rank=>Number.isInteger(rank)&&rank>=1&&rank<=10):[];
-    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,enhancements,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
+    const comboLoginGiftDay=typeof raw.comboLoginGiftDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raw.comboLoginGiftDay)?raw.comboLoginGiftDay:undefined;
+    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,comboLoginGiftDay,enhancements,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
   }catch{
     storageIssue=true;
     return fresh;
@@ -9665,22 +9669,12 @@ const I18N_PATS=[
 let LANG='zh';
 const LANG_KEY='archive-lang';
 function langReady(code){return code==='zh'||!!I18N[code]?.ready;}
+/*__UI_LOCALE__*/
 function detectLang(){
   const supported=code=>LANGS.some(([available])=>available===code)&&langReady(code);
-  try{
-    const saved=localStorage.getItem(LANG_KEY);
-    if(supported(saved))return saved;
-  }catch{}
-  const preferred=navigator.languages?.length?navigator.languages:[navigator.language];
-  for(const locale of preferred){
-    if(!locale)continue;
-    const [base,variant]=locale.toLowerCase().split(/[-_]/);
-    const code=base==='zh'&&['hant','tw','hk','mo'].includes(variant)?'zh-Hant':base;
-    if(supported(code))return code;
-  }
-  return 'en';
+  return detectUiLanguage(supported);
 }
-const HAN=/[一-鿿]/;
+const HAN=/\p{Script=Han}/u;
 function trIn(lang,s){
   const pack=I18N[lang];if(!pack)return null;
   const hit=pack.words[s];if(hit!==undefined)return hit;
@@ -9704,6 +9698,8 @@ function tr(s,lang=LANG){
   if(lang==='zh'||!s||!HAN.test(s))return s;
   if(lang==='zh-Hant')return I18N[lang].words[s]??toHant(s);
   const t=s.trim();if(!t)return s;
+  const exact=I18N[lang]?.words[t];
+  if(exact!==undefined)return t===s?exact:s.replace(t,()=>exact);
   if(lang!=='zh-Hant'){const latin=NAME_LATIN.get(t);if(latin){const n=localName(t,lang)??latin;return t===s?n:s.replace(t,n);}}
   let out=trIn(lang,t)??(lang!=='en'?trIn('en',t):null);
   if(out===null)return s;
@@ -9714,6 +9710,8 @@ function tr(s,lang=LANG){
 const I18N_ATTRS=['aria-label','title','placeholder','alt'];
 const i18nSrc=new WeakMap();
 function trNode(node){
+  const element=node.nodeType===1?node:node.parentElement;
+  if(element?.closest('script,style,.notr'))return;
   if(node.nodeType===3){
     const v=node.nodeValue,known=i18nSrc.get(node);
     if(known&&v===known.out)return;
@@ -9722,19 +9720,13 @@ function trNode(node){
     const out=tr(src);i18nSrc.set(node,{src,out});
     if(out!==v)node.nodeValue=out;
   }else if(node.nodeType===1){
-    if(node.closest('script,style'))return;
-    for(const a of I18N_ATTRS){
-      const v=node.getAttribute(a);if(!v)continue;
-      const key='__i18n_'+a,known=node[key];
-      if(known&&v===known.out)continue;
-      if(!HAN.test(v))continue;
-      const out=tr(v);node[key]={src:v,out};if(out!==v)node.setAttribute(a,out);
-    }
+    trAttrs(node);
     const w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,I18N_SKIP);let n=w.nextNode();
-    while(n){if(n.nodeType===3)trNode(n);else if(n!==node)for(const a of I18N_ATTRS)if(n.hasAttribute(a))trAttrs(n);n=w.nextNode();}
+    while(n){if(n.nodeType===3)trNode(n);else trAttrs(n);n=w.nextNode();}
   }
 }
 function trAttrs(el){
+  if(el.closest('script,style,.notr'))return;
   for(const a of I18N_ATTRS){
     const v=el.getAttribute(a);if(!v)continue;
     const key='__i18n_'+a,known=el[key];
@@ -9744,7 +9736,7 @@ function trAttrs(el){
   }
 }
 // the game's own <script> text is never page text: skipping it saves converting megabytes on a language change
-const I18N_SKIP={acceptNode:n=>n.nodeName==='SCRIPT'||n.nodeName==='STYLE'?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT};
+const I18N_SKIP={acceptNode:n=>n.nodeType===1&&n.matches('script,style,.notr')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT};
 let i18nObserver=null;
 function i18nWatch(){
   i18nObserver?.disconnect();
@@ -11732,26 +11724,48 @@ function burstFx(rect){
   emit(x,y,30,{colors:TEAR_COLORS,spread:2.2,speed:[90,420],life:[.8,1.6],size:[1.2,3.4],gravity:-40,drag:2.2,jitter:rect.width*.6});
 }
 const dim=byId('dim'),urSplash=byId('urSplash'),frame=byId('frame'),rays=byId('rays'),beat=byId('beat');
+const revealSkip=byId('revealSkip'),revealEnhancement=byId('revealEnhancement');
 function dimTo(value){dim.style.opacity=String(value);}
 function endCeremony(){
   revealTimers.forEach(clearTimeout);revealTimers=[];ctaRow?.classList.remove('waiting');
+  revealSkip.hidden=true;
   clearTransientFx();dimTo(0);urSplash.classList.remove('go');rays.classList.remove('go');beat.classList.remove('go');card?.classList.remove('foil','dissolve');
 }
 function cardCenter(){const r=card.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r];}
 const ctaRow=document.querySelector('.cta-row');
 const REVEAL_DONE=[650,1250,2600,4700,7000];
+function showCardEnhancement(person){
+  if(!person?.enhancementNotice||!revealEnhancement.hidden)return;
+  revealEnhancement.textContent=person.enhancementNotice;
+  revealEnhancement.hidden=false;
+}
+function presentCard(person,animate){
+  cardStage.classList.remove('stack-pending');
+  cardStage.classList.add('lit');
+  card.classList.remove('hold');
+  if(animate)card.classList.add('reveal-'+person.tier);
+  else card.classList.remove('reveal-'+person.tier);
+  showCardEnhancement(person);
+}
+function finishCardReveal(){
+  revealSkip.hidden=true;
+  ctaRow.classList.remove('waiting');
+  if(!revealQueue.length)checkTrophies();
+}
+revealSkip.addEventListener('click',()=>{
+  if(revealSkip.hidden||screen!=='result'||resultSource!=='home'||dialog.open||!viewed)return;
+  endCeremony();
+  presentCard(viewed,false);
+  finishCardReveal();
+  byId('personName').focus({preventScroll:true});
+});
 function ceremony(person){
   const tier=person.tier,colors=TIER_COLORS[tier],at=(ms,run)=>revealTimers.push(setTimeout(run,ms));
-  const present=()=>{
-    cardStage.classList.remove('stack-pending');
-    cardStage.classList.add('lit');
-    card.classList.remove('hold');
-    card.classList.add('reveal-'+tier);
-  };
+  const present=()=>presentCard(person,true);
+  revealSkip.hidden=tier<3||resultSource!=='home';
   at(REVEAL_DONE[tier],()=>{
     if(card.classList.contains('hold'))present();
-    ctaRow.classList.remove('waiting');
-    if(!revealQueue.length)checkTrophies();
+    finishCardReveal();
   });
   const big=Math.max(innerWidth,innerHeight);
   if(tier===0){present();sfx('reveal',0);return;}
@@ -12008,6 +12022,8 @@ function renderPerson(p,source,animate=false){
   viewed=p;resultSource=source;
   {const owner=save.pastLives?.[personKey(p)],line=byId('pastLine');line.hidden=!owner;line.textContent=owner?owner+'的前世是：':'';}
   endCeremony();
+  revealEnhancement.hidden=true;
+  revealEnhancement.textContent='';
   const reveal=animate&&!motion.matches;
   const shown=tagsPerRow();
   const tags=p.tags.slice(0,shown).map(tagMarkup).join('')+(p.tags.length>shown?`<button class="ability-more" data-more-tags>查看更多<b>${p.tags.length}</b></button>`:'');
@@ -12042,7 +12058,10 @@ function renderPerson(p,source,animate=false){
   setupTwinkles();
   ctaRow.classList.toggle('waiting',reveal);
   if(reveal)ceremony(p);
-  else if(source==='home'&&!revealQueue.length)checkTrophies();
+  else if(source==='home'){
+    showCardEnhancement(p);
+    if(!revealQueue.length)checkTrophies();
+  }
 }
 if(typeof ResizeObserver==='function')new ResizeObserver(fitCardText).observe(card);
 else addEventListener('resize',fitCardText);
@@ -12923,8 +12942,8 @@ const SHELF_WEIGHTS=[[30,'normal'],[12,'blue'],[6,'purple'],[2,'gold']];
 const shelfKinds=shelf=>Object.keys(PACK_KINDS).filter(k=>PACK_KINDS[k].shelf===shelf);
 const SHELF_TIER={normal:0,blue:1,purple:2,gold:3};
 const shelfOf=key=>packKind(key).shelf??'normal';
-function rollShelf(market,now,canRollCombo=false){
-  if(typeof rollPokemonShelf==='function')return rollPokemonShelf(market,dayKey(new Date(now)),canRollCombo);
+function rollShelf(comboClaimed){
+  if(typeof rollPokemonShelf==='function')return rollPokemonShelf(comboClaimed);
   const offers=[],used=new Set();
   for(let i=0;i<6;i++){
     const cat=weighted(SHELF_WEIGHTS,Math.random);
@@ -12939,16 +12958,22 @@ function rollShelf(market,now,canRollCombo=false){
 function marketState(now=Date.now()){
   const slot=slotKey(now);
   const m=save.market??={slot:'',offers:[],claimed:[],goldClaimLevel:0,baseAt:0};
-  const refresh=m.slot!==slot||m.offers.length!==6;
-  const previousComboAt=m.nextComboRefreshAt;
-  const comboUnlocked=save.level.lv>=2&&typeof COMBO_REFRESH_INTERVAL!=='undefined';
-  if(comboUnlocked&&!previousComboAt)m.nextComboRefreshAt=now+COMBO_REFRESH_INTERVAL;
-  if(refresh){
-    const canRollCombo=comboUnlocked&&now>=m.nextComboRefreshAt;
-    m.slot=slot;m.offers=rollShelf(m,now,canRollCombo);m.claimed=[];
-    if(canRollCombo)m.nextComboRefreshAt=now+COMBO_REFRESH_INTERVAL;
+  const newSlot=m.slot!==slot;
+  const refresh=newSlot||m.offers.length!==6||typeof pokemonShelfValid==='function'&&!pokemonShelfValid(m.offers);
+  const comboSlot=save.level.lv>=2&&typeof comboShelfSlot==='function'?comboShelfSlot(now):null;
+  const nextCombo=comboSlot!==null&&(m.comboSlot==null||comboSlot>m.comboSlot);
+  if(nextCombo){
+    m.comboClaimed=[];
+    // A still-visible claim from the old shelf counts in the new window containing it.
+    const oldCombo=m.offers[4]?.split(':')[0];
+    if(m.comboSlot==null&&!newSlot&&m.claimed.includes(4)&&specialShelfPacks.includes(oldCombo))m.comboClaimed.push(oldCombo);
+    m.comboSlot=comboSlot;
   }
-  if(refresh||m.nextComboRefreshAt!==previousComboAt)storeSave();
+  if(refresh){
+    m.slot=slot;m.offers=rollShelf(comboSlot===null?null:m.comboClaimed);
+    if(newSlot)m.claimed=[];
+  }
+  if(refresh||nextCombo)storeSave();
   return m;
 }
 // Legacy saves claimed one gold pack per ten levels, so recover the last milestone earned.
@@ -12969,16 +12994,18 @@ const goldTaken=m=>save.level.lv<goldNeed(m);
 // Five basic packs become available one minute after each claim.
 const BASE_PACK='base:1',BASE_OFFER_COUNT=5,BASE_CD=60*1000;
 const baseLeft=m=>Math.max(0,(m.baseAt??0)+BASE_CD-Date.now());
-let marketBadgeSlot='';
+let marketBadgeSlot='',marketBadgeComboSlot=null;
 function updateMarketDot(m=marketState()){
   const free=(goldTaken(m)?0:1)+(baseLeft(m)?0:1)+m.offers.length-m.claimed.length,button=byId('marketButton');
   let badge=button.querySelector('.entry-badge');
   if(!badge){badge=document.createElement('i');badge.className='entry-badge';button.querySelector('.entry-icon').appendChild(badge);}
   if(badge.textContent!==String(free))badge.textContent=free;
   badge.hidden=!free;button.classList.toggle('nudge',free>0);
-  const refreshed=marketBadgeSlot&&marketBadgeSlot!==m.slot;
-  marketBadgeSlot=m.slot;
-  if(refreshed&&!button.hidden)document.dispatchEvent(new CustomEvent('marketrefresh',{detail:m.offers[4]}));
+  const comboRefreshed=marketBadgeComboSlot!==null&&m.comboSlot!==marketBadgeComboSlot;
+  if(marketBadgeSlot&&(marketBadgeSlot!==m.slot||comboRefreshed)&&!button.hidden){
+    document.dispatchEvent(new CustomEvent('marketrefresh',{detail:{comboRefreshed,offer:m.offers[4]}}));
+  }
+  marketBadgeSlot=m.slot;marketBadgeComboSlot=m.comboSlot??null;
 }
 function refreshMarket(){
   if(document.hidden)return;
@@ -12995,10 +13022,12 @@ function tickMarket(){
   const pad=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
   byId('marketTimer').innerHTML=`货架重置 <b>${pad(Math.ceil((shelfEnd-now)/1000))}</b>`;
   const comboTimer=byId('marketComboProgress');
-  comboTimer.hidden=!m.nextComboRefreshAt;
-  const comboLeft=m.nextComboRefreshAt-now;
-  const label=!m.nextComboRefreshAt?'':comboLeft>0?`${tr('组合包机会')} ${pad(Math.ceil(comboLeft/1000))}`:tr('组合包待刷新');
-  if(comboTimer.textContent!==label)comboTimer.textContent=label;
+  comboTimer.hidden=m.comboSlot==null||save.level.lv<2;
+  if(!comboTimer.hidden){
+    const comboTime=pad(Math.max(0,Math.ceil((comboShelfEnd(m.comboSlot)-now)/1000)));
+    const label=`${tr('组合包刷新')} ${comboTime} · ${m.comboClaimed.length}/${specialShelfPacks.length}`;
+    if(comboTimer.textContent!==label)comboTimer.textContent=label;
+  }
   const left=baseLeft(m),box=byId('baseOffer');
   if(box&&box.classList.contains('taken')!==(left>0))renderBaseOffer();
   else if(left)byId('baseTimer').innerHTML=`重置 <b>${pad(Math.ceil(left/1000))}</b>`;
@@ -13076,8 +13105,12 @@ byId('marketView').addEventListener('click',event=>{
   if(button.closest('#marketGrid').dataset.slot!==state.slot){renderMarket(state);return;}
   const i=Number(button.dataset.claim),key=state.offers[i];
   if(!key||state.claimed.includes(i))return;
-  state.claimed.push(i);
   const k=key.split(':')[0];
+  if(i===4&&typeof specialShelfPacks!=='undefined'&&specialShelfPacks.includes(k)){
+    if(save.level.lv<2||state.comboClaimed.includes(k))return;
+    state.comboClaimed.push(k);
+  }
+  state.claimed.push(i);
   // Remember claimed name packs for saves carried back to the ad-supported build.
   if((k==='past'||k==='namesake')&&!save.freeUsed.includes(k))save.freeUsed.push(k);
   save.packs[key]=(save.packs[key]??0)+1;
@@ -13822,7 +13855,7 @@ document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.c
 }
 
 /* ---------- the language button and switching ---------- */
-const paintLangButton=()=>{byId('langButton').innerHTML=LANG_ICON+`<span>${LANGS.find(([c])=>c===LANG)?.[1]??''}</span>`;};
+const paintLangButton=()=>{byId('langButton').innerHTML=LANG_ICON.replace('>文<', LANG==='en'?'>A<':'>文<')+`<span>${LANGS.find(([c])=>c===LANG)?.[1]??''}</span>`;};
 const paintAboutButton=()=>{
   const button=byId('aboutButton');
   button.innerHTML=icon('info');
@@ -13843,7 +13876,7 @@ byId('aboutButton').addEventListener('click',()=>{
 });
 byId('langButton').addEventListener('click',()=>{
   sfx('nav');
-  openDialog('语言',`<div class="lang-list">${LANGS.map(([code,name])=>`<button type="button" class="lang-item${code===LANG?' on':''}" data-lang="${code}" lang="${code}">${name}</button>`).join('')}</div>`);
+  openDialog('语言',`<div class="lang-list">${LANGS.map(([code,name])=>`<button type="button" class="lang-item${code===LANG?' on':''}" data-lang="${code}" lang="${code}">${LANG==='en'?({zh:'Simplified Chinese','zh-Hant':'Traditional Chinese'}[code]??name):name}</button>`).join('')}</div>`);
 });
 byId('dialogBody').addEventListener('click',event=>{
   const b=event.target.closest('[data-lang]');if(!b)return;

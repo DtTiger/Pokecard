@@ -136,7 +136,10 @@
     pvp.nicknamePending = false;
     savePvp();
     const label = body?.querySelector('#poTrainerName');
-    if (label) label.textContent = nameOf();
+    if (label) {
+      label.classList.toggle('notr', Boolean(pvp.name));
+      label.textContent = nameOf();
+    }
     if (stack.at(-1)?.build === buildRank) paint();
     if (changed && reset) pokeToast('昵称已重置，请设置合规昵称');
     else if (changed && message.nameAllocated) pokeToast(`服务端已分配昵称 ${pvp.name}`);
@@ -181,16 +184,17 @@
       return [{...S.info(key,levels ? enhancementLevel(levels[key]) : undefined),key,formKey:form.key}];
     });
     let evolution = null;
-    if (item?.effectType === 'battleEvolution' && !m.formType){
+    if (item?.effectType === 'battleEvolution' && canBattleTransform(m)){
       const keys = evolutionKey === undefined ? save.keys : [evolutionKey];
       evolution = matchingForms(keys,form=>isDynamaxCandidate(m,form)).sort(compareTransformCards)[0] ?? null;
     }
-    const megaChoices = !m.formType && (skill?.megaForm || item?.effectType === 'megaEvolution') ? megaKeys ?? save.keys : [];
+    const skillMega = megaMoveForm(m, skill);
+    const megaChoices = canBattleTransform(m) && (skillMega || item?.effectType === 'megaEvolution') ? megaKeys ?? save.keys : [];
     const megaForms = highestMegaForms(matchingForms(megaChoices,form=>isMegaCandidate(m,form)
-      && (!skill?.megaForm || form.id === skill.megaForm)));
-    if (!m.formType && skill?.megaForm && !megaForms.length){
-      const key = `${skill.megaForm}:${m.nat}`;
-      megaForms.push({...S.info(key,m.enhancement),key,formKey:S.SPECIAL_BY_ID.get(skill.megaForm).key});
+      && (!skillMega || form.id === skillMega)));
+    if (skillMega && !megaForms.length){
+      const key = `${skillMega}:${m.nat}`;
+      megaForms.push({...S.info(key,m.enhancement),key,formKey:S.SPECIAL_BY_ID.get(skillMega).key});
     }
     return {...m,key,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
   }
@@ -284,6 +288,7 @@
     .po-equip-slot.empty{border-style:dashed;border-color:#221b2530;background:#ffffff78;align-items:center;color:#7d7282}
     .po-equip-slot.item.filled{border-color:#c8933b66;background:linear-gradient(155deg,#fffdf6,#fbf1dc)}
     .po-equip-slot.item.filled .po-equip-name{background:#684432;color:#fff7ed}
+    .po-equip-slot.unavailable,.po-match-name.unavailable,.mt-eq-dot.unavailable{filter:grayscale(1);opacity:.65}
     .po-equip-slot.skill.filled{--po-type-color:#a8a878;background:#f5efe2;
       background:color-mix(in srgb,var(--po-type-color) 13%,#fffaf4);border-color:color-mix(in srgb,var(--po-type-color) 44%,#ede4db)}
     .po-equip-slot.skill.filled .po-equip-name{background:#e5d9cb;background:color-mix(in srgb,var(--po-type-color) 56%,#fff9f0);color:#251c22}
@@ -651,7 +656,6 @@
     if (overlay) return overlay;
     overlay = document.createElement('div');
     overlay.id = 'pokeOverlay';
-    overlay.className = 'notr';
     overlay.hidden = true;
     overlay.innerHTML = `<div class="po-bar"><button type="button" data-close>${icon('back')}返回</button><h2></h2>
       <button type="button" class="po-evolution-btn" id="poEvolutionGuide" aria-haspopup="dialog" hidden></button>
@@ -686,7 +690,7 @@
     ensureOverlay();
     overlay.hidden = false;
     document.documentElement.style.overflow = 'hidden';
-    titleEl.textContent = top.title === '选择道具' ? tr(top.title) : top.title;
+    titleEl.textContent = top.title;
     evolutionButton.hidden = top.build !== buildEntry;
     evolutionButton.textContent = LANG === 'en' ? 'How to evolve' : tr('进化方法');
     body.innerHTML = '';
@@ -695,7 +699,7 @@
   }
   document.addEventListener('langchange', () => {
     const top = stack.at(-1);
-    if (top && (top.build === buildEntry || top.build === buildLineup || top.title === '选择道具')) paint();
+    if (top && [buildEntry, buildLineup].includes(top.build)) paint();
   });
   function go(title, build, opts){
     const cur = stack[stack.length - 1];
@@ -804,7 +808,12 @@
     if (key){
       if (kind === 'skills'){
         if (!skillCanEquip(cardOf(team.lineup[slot]),key,others)) return false;
-      } else if (!itemInfo(key) || others.filter(entry => entry === key).length >= S.equipmentCount(key)) return false;
+      } else {
+        const item = itemInfo(key);
+        const candidate = item && cardOf(team.lineup[slot],undefined,team.skills[slot],key);
+        if (!candidate || battleItemRestriction(candidate,item)
+            || others.filter(entry => entry === key).length >= S.equipmentCount(key)) return false;
+      }
     }
     list[slot] = key;
     savePvp();
@@ -812,9 +821,11 @@
   }
 
   function itemEffect(item, card){
+    const restriction = card && battleItemRestriction(card,item);
+    if (restriction) return `${tr('无法使用')} · ${tr(restriction)}`;
     const z = item.effectType === 'zMove' && card && zMoveFor(card);
     const description = tr(item.description || '战斗中无效果。');
-    return z ? `${z.name}${z.description ? ` · ${z.description}` : ` · 威力 ${z.power}。`} ${description}` : description;
+    return z ? `${tr(z.name)} · ${z.description ? tr(z.description) : tr(`威力 ${z.power}。`)} ${description}` : description;
   }
   const skillClass = skill => ({physical:'物理', special:'特殊', status:'变化'})[skill.damageClass];
   function itemIcon(item){
@@ -827,8 +838,9 @@
 
   function matchGear(c){
     if (!c.item && !c.skill) return '';
+    const restricted = c.item && battleItemRestriction(c,c.item);
     return `<div class="po-match-gear">
-      ${c.item ? `<span class="po-match-name item">${esc(tr(c.item.name))}</span>` : ''}
+      ${c.item ? `<span class="po-match-name item${restricted ? ' unavailable' : ''}"${restricted ? ` title="${esc(itemEffect(c.item,c))}"` : ''}>${esc(tr(c.item.name))}${restricted ? ` · ${tr('无法使用')}` : ''}</span>` : ''}
       ${c.skill ? `<span class="po-match-name skill"${typeColorStyle(c.skill.type)}>${esc(c.skill.name)}</span>` : ''}
     </div>`;
   }
@@ -868,6 +880,7 @@
     if (!c) return `<button type="button" class="po-line po-slot-empty" data-slot="${i}">＋ 添加第 ${i + 1} 位出战宝可梦</button>`;
     const skill = c.skill, item = c.item, dia = isDiamond(c);
     const itemName = item ? tr(item.name) : '';
+    const unusable = item && battleItemRestriction(c,item);
     const physical = skill ? skill.damageClass === 'physical' : isPhysical(c);
     return `<article class="po-card po-lineup-card${dia ? ' is-dia' : ''}" data-lineup-slot="${i}">
       <div class="po-lineup-main">
@@ -891,7 +904,7 @@
         </div>
       </div>
       <div class="po-equip-slots">
-        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}" data-item-slot="${i}" aria-label="第 ${i + 1} 位道具槽${item ? ` · ${esc(itemName)}` : ''}"${item ? ` title="${esc(itemEffect(item,c))}"` : ''}>
+        <button type="button" class="po-equip-slot item ${item ? 'filled' : 'empty'}${unusable ? ' unavailable' : ''}" data-item-slot="${i}" aria-label="第 ${i + 1} 位道具槽${item ? ` · ${esc(itemName)}` : ''}"${item ? ` title="${esc(itemEffect(item,c))}"` : ''}>
           <span class="po-equip-label">${esc(tr('道具槽'))}</span>
           ${item ? `<span class="po-row">${itemIcon(item)}<strong class="po-equip-name">${esc(itemName)}</strong></span>
             <small class="po-equip-effect">${esc(itemEffect(item,c))}</small>` : `<small>${esc(tr('点击装备'))}</small>`}
@@ -985,11 +998,11 @@
   }
   function pickerSelect(id, label, options, all = true, selected = ''){
     const choices = all ? [['', '全部'], ...options] : options;
-    return `<label class="po-sort-line notr"><span>${label}</span><select id="${id}"${label === '属性' ? ' data-type-picker' : ''}>${choices.map(([value, text]) =>
+    return `<label class="po-sort-line"><span>${label}</span><select id="${id}"${label === '属性' ? ' data-type-picker' : ''}>${choices.map(([value, text]) =>
       `<option value="${esc(value)}"${value === selected ? ' selected' : ''}${label === '属性' ? S.typeOptionStyle?.(value) || '' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
   }
   const searchText = value => String(value ?? '').normalize('NFKC').trim().toLowerCase();
-  const matchesName = (card, term) => searchText(card.name).includes(term) ||
+  const matchesName = (card, term) => [card.name, tr(card.name), tr(card.name, 'en')].some(name => searchText(name).includes(term)) ||
     (/^\d+$/.test(term) && [card.id, card.baseId, card.cardId, keyId(card.key)].some(id => Number(id) === Number(term)));
 
   function wirePicker(results, row, pick){
@@ -1094,10 +1107,10 @@
 
   function buildSkillPicker(slot){ buildEquipmentPicker('skills', slot); }
   function buildItemPicker(slot){ buildEquipmentPicker('items', slot); }
-  function skillOption(skill, selected, used, available){
+  function skillOption(skill, selected, restriction, available){
     const grade = skill.base ? 'BASE' : RARITIES[skill.tier]?.key || 'R';
     const description = skill.description || (skill.recoil > 0 ? `造成伤害，施放者按实际伤害的 ${skill.recoil}% 扣减己方血池。` : '按招式属性和对应攻防结算伤害。');
-    return `<button type="button" class="po-line po-skill-entry" data-pick="${esc(skill.key)}"${selected ? ' aria-current="true"' : ''}${used ? ' disabled' : ''}>
+    return `<button type="button" class="po-line po-skill-entry" data-pick="${esc(skill.key)}"${selected ? ' aria-current="true"' : ''}${restriction ? ' disabled' : ''}>
       <span class="po-skill-identity">${skillIcon(skill)}
         <span class="po-picker-card">
           <span class="po-skill-name"><strong>${esc(skill.name)}</strong></span>
@@ -1112,15 +1125,27 @@
         <span class="equipment-gem po-skill-grade ${grade}" aria-label="稀有度 ${grade}">${grade}</span>
         <span class="po-skill-quantity">${skill.base ? '不限' : `可用 ${available}`}</span>
       </span>
-      <span class="po-skill-description">${esc(description)}</span>
+      <span class="po-skill-description">${esc(restriction ? `${tr('无法使用')} · ${tr(restriction)}` : description)}</span>
     </button>`;
   }
   function buildEquipmentPicker(kind, slot){
     const isSkill = kind === 'skills', {label} = equipment[kind];
-    const mon = slotCard(activeLineup().lineup[slot],slot);
-    const cards = ownedEquipment(kind).filter(card => !isSkill || S.canLearn(mon,card));
-    const equipped = activeLineup()[kind], cur = equipped[slot];
+    const team = activeLineup(), mon = slotCard(team.lineup[slot],slot);
+    if (!mon) return;
+    const equipped = team[kind], cur = equipped[slot];
     const otherSlots = equipped.filter((_, i) => i !== slot);
+    const cards = ownedEquipment(kind).map(card => {
+      const available = Math.max(0, card.quantity - otherSlots.filter(key => key === card.key).length);
+      let restriction = '', candidate = null;
+      if (card.key !== cur && !card.base && !available) restriction = '已在其它槽位装备';
+      else if (isSkill && !S.canLearn(mon,card)) restriction = '这只宝可梦无法学习此技能。';
+      else if (!isSkill && battleMechanicItem(card)){
+        candidate = card.key === cur ? mon : cardOf(mon.key,undefined,team.skills[slot],card.key);
+        restriction = battleItemRestriction(candidate,card);
+      }
+      return {...card,available,restriction,detail:isSkill ? '' : itemEffect(card,candidate)};
+    });
+    const usableCount = cards.filter(card => !card.restriction).length;
     const prefix = isSkill ? 'poSkill' : 'poItem';
     body.innerHTML = `${pickerSearch(`${prefix}Name`, `按${label}名称查找`)}
       <div class="po-pick-filters">
@@ -1131,7 +1156,7 @@
       ${isSkill ? pickerSelect('poSkillSort', '排序', [
         ['default', '默认'], ['power-desc', '威力 高→低'], ['power-asc', '威力 低→高'], ['id', '编号 小→大']
       ], false, 'default') : ''}
-      <div class="po-row" style="margin-top:8px"><span class="po-muted">${isSkill ? `可选 ${cards.length} 招 · 装备 ${cur ? 1 : 0}/1` : `第 ${slot + 1} 位道具槽`}</span>
+      <div class="po-row" style="margin-top:8px"><span class="po-muted">${isSkill ? `可选 ${usableCount} 招 · 装备 ${cur ? 1 : 0}/1` : `第 ${slot + 1} 位道具槽`}</span>
         <button type="button" class="po-mini-btn" data-unequip${cur ? '' : ' disabled'}>${isSkill ? '卸下技能' : esc(tr('卸下道具'))}</button></div>
       ${pickerResults}`;
     const type = body.querySelector(`#${prefix}Type`);
@@ -1149,18 +1174,18 @@
       if (sort?.value === 'id') shown.sort((a, b) => keyId(a.key) - keyId(b.key));
       if (sort?.value.startsWith('power')) shown.sort((a, b) =>
         (a.power - b.power) * (sort.value === 'power-asc' ? 1 : -1) || keyId(a.key) - keyId(b.key));
+      if (!sort || sort.value === 'default') shown.sort((a, b) => Number(Boolean(a.restriction)) - Number(Boolean(b.restriction)));
       const currentIndex = shown.findIndex(card => card.key === cur);
       if (currentIndex > 0) shown.unshift(...shown.splice(currentIndex, 1));
       return shown;
     }, c => {
       const selected = c.key === cur;
-      const available = Math.max(0, c.quantity - otherSlots.filter(key => key === c.key).length);
-      const used = !selected && !c.base && available === 0;
-      if (isSkill) return skillOption(c,selected,used,available);
-      return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${selected ? ' aria-current="true"' : ''}${used ? ' disabled' : ''}>
+      if (isSkill) return skillOption(c,selected,c.restriction,c.available);
+      const detail = c.restriction ? `${tr('无法使用')} · ${tr(c.restriction)}` : c.detail;
+      return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${selected ? ' aria-current="true"' : ''}${c.restriction ? ' disabled' : ''}>
         ${itemIcon(c)}<span class="po-picker-card"><span class="po-row">
           <span class="name">${esc(tr(c.name))}</span>${S.equipmentGem(c.tier)}${c.quantity > 1 ? `<small>x${c.quantity}</small>` : ''}${selected ? `<small>${esc(tr('（当前）'))}</small>` : ''}
-        </span><span class="po-row po-muted"><span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter,tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(itemEffect(c,mon))}</span></span></span></button>`;
+        </span><span class="po-row po-muted"><span>${esc(tr(c.category))}</span> ${c.effectTypeFilter ? typeTag(c.effectTypeFilter,tr(typeName(c.effectTypeFilter))) : ''} <span>${esc(detail)}</span></span></span></button>`;
     }, equip);
   }
 
@@ -1192,12 +1217,12 @@
     return true;
   }
 
-  const rankDialogClose = '<form method="dialog" class="po-rank-dialog-actions notr"><button>关闭</button></form>';
+  const rankDialogClose = '<form method="dialog" class="po-rank-dialog-actions"><button>关闭</button></form>';
 
   function showRankRewardNotice(){
     if (document.hidden || dialog.open || !save.rankRewardNotices?.length) return;
     const rank = save.rankRewardNotices.shift();
-    openDialog('排行奖励', `<p class="notr">你在上一期排行中获得第${rank}名，请查收你的排名奖励。</p>${rankDialogClose}`);
+    openDialog('排行奖励', `<p>你在上一期排行中获得第${rank}名，请查收你的排名奖励。</p>${rankDialogClose}`);
     storeSave();
   }
 
@@ -1274,11 +1299,11 @@
   }
 
   function showRankRewardTiers(){
-    const rows = RANK_REWARD_TIERS.map(({first,last,name,quantity}) => {
+    const rows = RANK_REWARD_TIERS.map(({first,last,pack,quantity}) => {
       const place = first === last ? `第 ${first} 名` : `第 ${first}–${last} 名`;
-      return `<tr><td>${place}</td><td>${name} ×${quantity}</td></tr>`;
+      return `<tr><td>${place}</td><td>${esc(localizedPackName(pack))} ×${quantity}</td></tr>`;
     }).join('');
-    openDialog('排行奖励', `<div class="notr"><p>每周二 10:00（北京时间）结算。</p>
+    openDialog('排行奖励', `<div><p>每周二 10:00（北京时间）结算。</p>
       <table class="po-rank-prizes"><thead><tr><th scope="col">名次</th><th scope="col">奖励</th></tr></thead>
       <tbody>${rows}</tbody></table></div>${rankDialogClose}`);
   }
@@ -1330,7 +1355,7 @@
     const list = boardRows();
     const myRank = list.findIndex(p => p.id === pvp.id) + 1;
     rowsHost.innerHTML = list.map((p, i) => `<div class="po-line ${p.id === pvp.id ? 'me' : ''}">
-      <span class="rank">${i + 1}</span><span class="name">${esc(displayName(p.name))}${p.id === pvp.id ? '（你）' : ''}</span>
+      <span class="rank">${i + 1}</span><span class="name"><span${p.name && p.name !== '训练家' ? ' class="notr"' : ''}>${esc(displayName(p.name))}</span>${p.id === pvp.id ? '（你）' : ''}</span>
       <span class="po-muted" style="flex:none">Lv.${p.level}</span>
       <span class="pts">${p.points}</span></div>`).join('');
     body.querySelector('#poRankPosition').textContent = myRank || '—';
@@ -1483,10 +1508,11 @@
 
   function unitCard(c, side, i, matchPreview){
     const gear = matchPreview ? matchGear(c) : '';
+    const restricted = c.item && battleItemRestriction(c,c.item);
     const portrait = `<div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>`;
     const eq = matchPreview ? '' : [
       c.skill ? `<span class="mt-eq-dot" title="${esc(c.skill.name)}">技</span>` : '',
-      c.item ? `<span class="mt-eq-dot it" title="${esc(c.item.name)}">具</span>` : ''
+      c.item ? `<span class="mt-eq-dot it${restricted ? ' unavailable' : ''}" title="${esc(restricted ? itemEffect(c.item,c) : c.item.name)}">具</span>` : ''
     ].filter(Boolean).join('');
     return `<div class="mt-unit ${side}${isDiamond(c) ? ' is-dia' : ''}" data-side="${side}" data-i="${i}">
       <span class="ord"></span>
@@ -1512,13 +1538,13 @@
     const myHp = hpFor(myLv, myMons), foeHp = hpFor(foe.level, foe.mons);
     return `<div class="mt-top">
       <div>
-        <div class="mt-who">${nameOf()}<small>Lv.${myLv}</small></div>
+        <div class="mt-who"><span${pvp.name ? ' class="notr"' : ''}>${esc(nameOf())}</span><small>Lv.${myLv}</small></div>
         <div class="mt-hp" data-hp="me"><span class="mt-hp-lag"></span><i style="transform:scaleX(1)"></i></div>
         <div class="mt-num" data-num="me">HP ${myHp} / ${myHp}</div>
       </div>
       <div class="mt-vsbadge">VS</div>
       <div>
-        <div class="mt-who r"><small>Lv.${foe.level}</small><span data-foe-name>对手</span></div>
+        <div class="mt-who r"><small>Lv.${foe.level}</small><span data-foe-name${!foe.bot && foe.name !== '训练家' ? ' class="notr"' : ''}>对手</span></div>
         <div class="mt-hp foe" data-hp="foe"><span class="mt-hp-lag"></span><i style="transform:scaleX(1)"></i></div>
         <div class="mt-num r" data-num="foe">HP ${foeHp} / ${foeHp}</div>
       </div>
@@ -1526,7 +1552,6 @@
   }
 
   /* ---------------- 对战奖励面板 ---------------- */
-  const packNameOf = key => (PACK_CONF[String(key).split(':')[0]] || {}).name || '卡包';
   function rewardLine(opt){
     return `<div class="po-reward${opt.luck ? ' lucky' : ''}"${opt.note ? ` title="${opt.note}"` : ''}>
       <span class="rw-mark" aria-hidden="true"></span>
@@ -1540,23 +1565,23 @@
     return rewardLine({
       title:'对战奖励',
       items:[
-        {text:`胜${BATTLE_PACKS.win}包`, hit:true},
-        {text:`平${BATTLE_PACKS.draw}包`},
-        {text:`负${BATTLE_PACKS.lose}包`},
-        {text:`${specialRateText}特殊包`, hit:true},
-        {text:`每日+1包`, hit:true},
+        {text:uiText('胜：{0} 包', BATTLE_PACKS.win), hit:true},
+        {text:uiText('平：{0} 包', BATTLE_PACKS.draw)},
+        {text:uiText('负：{0} 包', BATTLE_PACKS.lose)},
+        {text:uiText('{0} 特殊包', specialRateText), hit:true},
+        {text:'每日额外 1 包', hit:true},
         {text:'人机卡包翻倍', hit:true}
       ],
-      note:`真人对战胜 ${WIN_PTS} 分、平 ${DRAW_PTS} 分、负 0 分。人机对战不计积分，获得的基础包、每日额外包和随机特殊包数量翻倍。每场对战有 ${specialRateText} 概率获得随机特殊包，每天前 ${DAILY_BATTLES} 场还可获得每日额外包。`
+      note:uiText('真人对战胜 {0} 分、平 {1} 分、负 0 分。人机对战不计积分，获得的基础包、每日额外包和随机特殊包数量翻倍。每场对战有 {2} 概率获得随机特殊包，每天前 {3} 场还可获得每日额外包。', WIN_PTS, DRAW_PTS, specialRateText, DAILY_BATTLES)
     });
   }
   function resultRewardLine({points, packs, special, dailyPack, berry, bonusPackQuantity = 1}, isBot){
-    const items = [{text:`基础包×${packs}`, hit:true}];
-    if (!isBot) items.push({text:`积分+${points}`, hit: points > 0});
-    const quantity = bonusPackQuantity > 1 ? `×${bonusPackQuantity}` : '';
-    if (special) items.push({text:`✦${packNameOf(special)}${quantity}`, hit:true});
-    if (berry) items.push({text:'文柚果 x1', hit:true});
-    if (dailyPack) items.push({text:`每日+${packNameOf(dailyPack)}${quantity}`, hit:true});
+    const items = [{text:`${localizedPackName(BASE_PACK)} ×${packs}`, hit:true}];
+    if (!isBot) items.push({text:uiText('积分 +{0}', points), hit: points > 0});
+    const quantity = bonusPackQuantity > 1 ? ` ×${bonusPackQuantity}` : '';
+    if (special) items.push({text:`✦ ${localizedPackName(special)}${quantity}`, hit:true});
+    if (berry) items.push({text:`${tr('文柚果')} ×1`, hit:true});
+    if (dailyPack) items.push({text:uiText('每日奖励：{0}{1}', localizedPackName(dailyPack), quantity), hit:true});
     else if (dailyState().battles >= DAILY_BATTLES) items.push({text:`今日场次已领完`, miss:true});
     return rewardLine({ title:'本场奖励', items, luck: !!special || !!dailyPack });
   }
@@ -1604,7 +1629,9 @@
         input.focus();
         return;
       }
-      body.querySelector('#poTrainerName').textContent = result.name;
+      const label = body.querySelector('#poTrainerName');
+      label.classList.add('notr');
+      label.textContent = result.name;
       close();
       if (MATCH_URL) reportScore();
       else pokeToast('名称已保存');
@@ -1612,6 +1639,19 @@
   }
 
   function buildRulesPage(){
+    if (LANG === 'en'){
+      body.innerHTML = `<div class="po-card po-rule-page">
+        <p>When the move slot is empty or the equipped move is cooling down, Pokémon use a basic physical or special attack. The attack uses whichever of the Pokémon’s own types deals more damage.</p>
+        <p>Same-type moves deal <b>115%</b> damage. Critical hits have a base chance of <b>5%</b>, with bonuses added up to <b>100%</b>, and deal <b>150%</b> damage. Range, stats, and type effectiveness are calculated for each target.</p>
+        <p>Defense reduces physical damage, and Sp. Def reduces special damage.</p>
+        <p>Team HP is the sum of the battle HP stats of its Pokémon, multiplied by the trainer’s level-based HP bonus.</p>
+        <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, you can take up to <b>${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)} less damage</b> based on the level difference.</p>
+        <p>Multi-turn moves begin their cooldown after their final phase. A battle without a winner after <b>${MAX_ROUND} turns</b> is a draw. Player battles award <b>${WIN_PTS}</b> points for a win, <b>${DRAW_PTS}</b> for a draw, and <b>0</b> for a loss. AI battles award double packs and no points.</p>
+        <p>Each battle has a <b>20%</b> chance to award a Sitrus Berry.</p>
+        <p>Each of the first <b>${DAILY_BATTLES}</b> battles per day awards one extra special pack. Every battle also has a chance to award a random special pack.</p>
+      </div>`;
+      return;
+    }
     body.innerHTML = `<div class="po-card po-rule-page">
       <p>技能槽为空或招式正在冷却时，宝可梦会使用普通攻击/特攻，该次攻击会使用对敌伤害更高的自身属性。</p>
       <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。攻击范围、攻防和属性克制按各相互目标结算。</p>
@@ -1631,7 +1671,7 @@
     const remainDaily = Math.max(0, DAILY_BATTLES - dailyState().battles);
     const trainer = `<div class="po-trainer-head">
       <div class="po-trainer-id">
-        <span class="po-trainer-name" id="poTrainerName">${esc(nameOf())}</span>
+        <span class="po-trainer-name${pvp.name ? ' notr' : ''}" id="poTrainerName">${esc(nameOf())}</span>
         <span class="po-lv-badge">Lv.${lv}</span>
         <button type="button" class="po-mini-btn po-edit-btn" id="poEditNameBtn" title="修改训练家名称" aria-label="修改训练家名称" aria-controls="poNameEditor" aria-expanded="false">${icon('pencil')}</button>
       </div>
@@ -1647,7 +1687,7 @@
         <button type="submit" id="poNameSave">保存</button>
         <button type="button" data-cancel-name>取消</button>
       </div>
-      <p class="po-name-rule">昵称不得包含<b>涉政敏感</b>、<b>色情低俗</b>、<b>血腥暴力</b>及其它不健康内容，违反将无法保存。</p>
+      <p class="po-name-rule">昵称不得包含涉政敏感、色情低俗、血腥暴力及其它不健康内容，违反将无法保存。</p>
       <p class="po-muted" id="poNameMsg" role="status"></p>
     </form>`;
     if (mons.length < TEAM_SIZE){
@@ -1690,15 +1730,6 @@
     if (mons.length < TEAM_SIZE){ pokeToast(TEAM_READY_HINT); return; }
     const totalBst = mons.reduce((n, c) => n + c.bst, 0);
     if (totalBst > TEAM_BST_LIMIT){ pokeToast(`${BST_HINT}（现在 ${totalBst}），去阵型换一只`); return; }
-    const unpaired = mons.find(card=>card.item?.effectType === 'battleEvolution' && !card.evolution);
-    if (unpaired){
-      pokeToast(unpaired.formType ? '进化奇石需要由普通形态携带。' : `请先持有${unpaired.name}对应的超极巨化卡。`);
-      return;
-    }
-    const missingMega = mons.find(card=>card.item?.effectType === 'megaEvolution' && !card.megaForms.length);
-    if (missingMega){ pokeToast('请给普通形态装备Mega进化石，并先持有对应的Mega形态卡。'); return; }
-    const missingZ = mons.find(card=>card.item?.effectType === 'zMove' && !zMoveFor(card));
-    if (missingZ){ pokeToast(`${missingZ.name}没有专属Z招式，请调整道具。`); return; }
     const level = Math.max(1, Math.min(LV_MAX, lvOf()));
     const enhancable = mons.flatMap(card => [card,card.evolution,...card.megaForms]);
     const enhancements = Object.fromEntries(enhancable.filter(c => c?.enhancement).map(c => [c.key,c.enhancement]));
@@ -1760,7 +1791,7 @@
     const protection = levelProtection(Math.max(myLevel, foe.level), Math.min(myLevel, foe.level));
     const levelNote = protection ? `${myLevel < foe.level ? '我方' : '对手'}获得 ${protectionPercent(protection)} 等级免伤。` : '';
     body.innerHTML = `${topBars(myMons, foe, myLevel)}${stageHTML(myMons, foe.mons, '', true)}
-      <p class="po-rule" role="status">${note ? `${note}。` : ''}${levelNote}1 秒后自动开始对战。</p>`;
+      <p class="po-rule" role="status">${note ? `<span>${esc(note)}</span> ` : ''}${levelNote ? `<span>${levelNote}</span> ` : ''}<span>1 秒后自动开始对战。</span></p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
   }
 
@@ -1986,7 +2017,7 @@
       else if (!turnEnd){
         attack = `<b>${esc(ev.atkName)}</b> 使用 <b>${esc(ev.moveName)}</b>${ev.atkType ? ` · ${typeTag(ev.atkType)}` : ''}
           攻击 <b>${esc(ev.defName)}</b> · ${ev.physical ? '物理' : '特殊'} ${Math.round(ev.atk)} / ${Math.round(ev.def)}` +
-            (flags.length ? ` <span class="po-muted"> · ${flags.join(' · ')}</span>` : '') +
+            (flags.length ? ` <span class="po-muted">${flags.map(flag => ` · <span>${flag}</span>`).join('')}</span>` : '') +
             (eff ? ` <span class="eff ${effClass(ev.mult)}">${eff} ${percent(ev.mult)}</span>` : '') +
             (ev.dmg ? ` <strong>−${Math.round(ev.dmg)} HP</strong>` : ' · 无伤害') +
             (ev.recoilDmg ? ` · 自身扣血 −${Math.round(ev.recoilDmg)} HP` : '') +
@@ -2181,7 +2212,7 @@
         <div class="po-result ${res.result}">
           <b>${label}</b>
           <p class="po-muted">${res.roundsPlayed} 回合　我方 ${res.meHp} : ${res.foeHp} 对手　${foe.bot ? '人机对战不计积分' : `积分 +${points}（共 ${pvp.points}）`}</p>
-          <p class="po-muted">战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负${res.result === 'draw' ? (res.roundsPlayed === MAX_ROUND && res.meHp && res.foeHp ? `　（${MAX_ROUND} 回合未分胜负）` : '　（双方同时倒下）') : ''}</p>
+          <p class="po-muted"><span>战绩 ${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负</span>${res.result === 'draw' ? ` <span>${res.roundsPlayed === MAX_ROUND && res.meHp && res.foeHp ? `（${MAX_ROUND} 回合未分胜负）` : '（双方同时倒下）'}</span>` : ''}</p>
         </div>
         ${resultRewardLine(foe.reward,foe.bot)}
         ${myMons && foe && foe.mons ? stageHTML(myMons, foe.mons, res.roundsPlayed + ' 回合') : ''}
@@ -2191,7 +2222,7 @@
         </div>`;
       if (res.result === 'lose') body.querySelectorAll('.mt-unit.me').forEach(u => u.classList.add('down'));
       if (res.result === 'win') body.querySelectorAll('.mt-unit.foe').forEach(u => u.classList.add('down'));
-      if (special) pokeToast(`获得特殊卡包：${packNameOf(special)} ×${bonusPackQuantity}`, {duration: 2200});
+      if (special) pokeToast(uiText('获得特殊卡包：{0} ×{1}', localizedPackName(special), bonusPackQuantity), {duration: 2200});
       body.querySelector('#poAgain').addEventListener('click', startMatch);
       body.querySelector('#poBackEntry').addEventListener('click', () => popTo(1));
     }, {replace: true});
@@ -2208,7 +2239,7 @@
         t.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translate(-50%,8px);z-index:90;padding:9px 16px;border-radius:12px;background:#221b25f2;border:1px solid #ffffff22;color:#fff;font:600 12px/1.4 "PingFang SC",system-ui;opacity:0;transition:.2s;pointer-events:none;white-space:nowrap';
         document.body.appendChild(t);
       }
-      t.textContent = msg;
+      t.textContent = tr(msg);
       t.style.transition = animate ? '.2s' : 'none';
       requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
       clearTimeout(t._t);

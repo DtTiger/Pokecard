@@ -16,10 +16,12 @@ function firstMatchingSkill(selection, allowed){
 }
 
 // Shared by the local equipment UI and the authoritative battle runtime.
-const isMegaCandidate = (card, form) => !card.formType && form?.baseId === card.id
-  && form.formType === 'mega' && form.key.includes('-mega');
-const isDynamaxCandidate = (card, form) => !card.formType && form?.baseId === card.id
-  && form.formType === 'gmax' && form.key.endsWith('-gmax');
+const canBattleTransform = card => Boolean(card && !card.formType);
+const isMegaCandidate = (card, form) => canBattleTransform(card) && form?.baseId === card.id
+  && form.formType === 'mega' && (form.formKey ?? form.key)?.includes('-mega');
+const isDynamaxCandidate = (card, form) => canBattleTransform(card) && form?.baseId === card.id
+  && form.formType === 'gmax' && (form.formKey ?? form.key)?.endsWith('-gmax');
+const megaMoveForm = (card, skill) => canBattleTransform(card) ? skill?.megaForm : undefined;
 const compareTransformCards = (a,b) => b.enhancement - a.enhancement || b.bst - a.bst || a.id - b.id
   || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
@@ -34,7 +36,26 @@ function highestMegaForms(cards){
   });
 }
 const specialBattleData = typeof window === 'undefined' ? DATA : window.__POKE_PATCH__;
-const zMoveFor = card => specialBattleData.zMoves.find(move => move.pokemon.includes(card.id));
+const isMegaOrGigantamax = card => ['mega','gmax'].includes(card?.formType);
+const zMoveFor = card => !card || isMegaOrGigantamax(card) ? undefined
+  : specialBattleData.zMoves.find(move => move.pokemon.includes(card.id));
+const battleMechanicItem = item => ['battleEvolution','megaEvolution','zMove'].includes(item?.effectType);
+
+function battleItemRestriction(card, item, skill = card?.skill){
+  if (!battleMechanicItem(item)) return '';
+  if (isMegaOrGigantamax(card)) return 'Mega 或超极巨化形态无法使用这种道具。';
+  switch (item.effectType){
+    case 'zMove':
+      if (megaMoveForm(card, skill)) return '画龙点睛优先生效，Z之石无效。';
+      return zMoveFor(card) ? '' : '这只宝可梦没有可用的专属 Z 招式。';
+    case 'megaEvolution':
+      if (!canBattleTransform(card)) return '只有常规形态可以 Mega 进化。';
+      return card.megaForms?.some(form => isMegaCandidate(card,form)) ? '' : '需持有对应的 Mega 形态卡。';
+    case 'battleEvolution':
+      if (!canBattleTransform(card)) return '只有常规形态可以极巨化。';
+      return isDynamaxCandidate(card,card.evolution) ? '' : '需持有对应的超极巨化卡。';
+  }
+}
 
 // Both the card display and the authoritative roster resolve the same printed ability.
 function abilityFor(catalog, id, version){
@@ -175,8 +196,8 @@ const randomFor = (id, salt = 0) => {
     };
   }
   const fractionOf = (hp, fraction) => Math.max(1, Math.floor(hp * fraction));
-  const battleMechanicItem = item => ['battleEvolution','megaEvolution','zMove'].includes(item?.effectType);
   const effectOf = unit => unit.itemPaused || unit.exhausted
+    || battleMechanicItem(unit.item) && (unit.megaForm || unit.dynamaxUntil !== undefined)
     || abilityId(unit,unit.world?.round ?? 1) === 103 && !battleMechanicItem(unit.item)
     ? undefined : unit.item?.effectType;
   const itemValue = (item, fallback) => {
@@ -1678,8 +1699,9 @@ const randomFor = (id, salt = 0) => {
     const max = hpFor(level, mons);
     const scale = hpScale(level);
     const units = mons.map((c, i) => {
-      const item = c.item || itemInfo(c.itemKey);
       const skill = c.skill || moveInfo(c.skillKey);
+      const heldItem = c.item || itemInfo(c.itemKey);
+      const item = battleItemRestriction(c,heldItem,skill) ? null : heldItem;
       const unit = {c,baseCard:c,i,side,item,skill,weakness:false,effects:[],readyRound:1,maxReadyRound:1,skillHit:false,combo:0,
                     hpStat:battleHpStat(c) * scale, boost:null, repeat:0, lastMove:'', guardedOnce:false,
                     abilityCounts:{}, abilityState:{}};
@@ -1705,11 +1727,13 @@ const randomFor = (id, salt = 0) => {
     const events = [];
     for (const unit of units){
       const team = teams[unit.side], base = unit.baseCard;
-      const dynamax = round === 1 && !team.dynamaxUsed && effectOf(unit) === 'battleEvolution' && !base.formType
-        && base.evolution?.formType === 'gmax' && base.evolution.baseId === base.id && base.evolution.formKey?.endsWith('-gmax');
-      const megaForms = base.megaForms;
-      const mega = round === 1 && !team.megaUsed && megaForms?.length
-        && (effectOf(unit) === 'megaEvolution' || unit.skill?.megaForm);
+      const canTransform = round === 1 && canBattleTransform(base) && !unit.megaForm && unit.dynamaxUntil === undefined;
+      const skillMega = megaMoveForm(base,unit.skill);
+      const megaForms = canTransform && !team.megaUsed && (skillMega || effectOf(unit) === 'megaEvolution')
+        ? base.megaForms?.filter(form => isMegaCandidate(base,form) && (!skillMega || form.id === skillMega)) : [];
+      const mega = Boolean(megaForms?.length);
+      const dynamax = !mega && canTransform && !team.dynamaxUsed && effectOf(unit) === 'battleEvolution'
+        && isDynamaxCandidate(base,base.evolution);
       if (!dynamax && !mega && unit.dynamaxUntil !== round - 1) continue;
       const previousMax = team.max;
       let form;
@@ -2138,8 +2162,11 @@ const randomFor = (id, salt = 0) => {
     const units = [...teams[firstSide].units, ...teams[secondSide].units];
     teams.units = units;
     for (const unit of units) unit.world = teams;
-    const signature = side => teams[side].units.map(({c, skill, item, boost}) =>
-      [c.key || c.id || c.name, skill?.id, c.itemKey || item?.key || item?.id || boost?.item?.key, c.enhancement]);
+    const signature = side => teams[side].units.map(({c, skill, item, boost}) => {
+      const effectiveItem = item || boost?.item;
+      const key = effectiveItem ? c.itemKey || effectiveItem.key || effectiveItem.id : undefined;
+      return [c.key || c.id || c.name, skill?.id, key, c.enhancement];
+    });
     const random = seededRandom(hashStr(JSON.stringify([seed ?? 0, signature(firstSide), signature(secondSide)])));
     teams.random = random;
     const protection = {me: levelProtection(foeLevel, myLevel), foe: levelProtection(myLevel, foeLevel)};
@@ -2227,15 +2254,16 @@ function battleCard(key, enhancement, selection, itemKey, evolutionKey, megaKeys
   if (item?.effectType === 'battleEvolution' && isDynamaxCandidate(mon,formById.get(cardId(evolutionKey)))){
     evolution = battleCard(evolutionKey,levels[evolutionKey] ?? 0);
   }
-  const megaChoices = !variant && (skill?.megaForm || item?.effectType === 'megaEvolution') ? megaKeys ?? [] : [];
+  const skillMega = megaMoveForm(mon, skill);
+  const megaChoices = canBattleTransform(mon) && (skillMega || item?.effectType === 'megaEvolution') ? megaKeys ?? [] : [];
   const megaForms = highestMegaForms(megaChoices.flatMap(key => {
     const formId = cardId(key);
     const form = formById.get(formId);
-    if (!isMegaCandidate(mon,form) || skill?.megaForm && formId !== skill.megaForm) return [];
+    if (!isMegaCandidate(mon,form) || skillMega && formId !== skillMega) return [];
     const card = battleCard(key,levels[key] ?? 0);
     return card ? [card] : [];
   }));
-  if (!variant && skill?.megaForm && !megaForms.length) megaForms.push(battleCard(`${skill.megaForm}:${nature.idx}`,enhancement));
+  if (skillMega && !megaForms.length) megaForms.push(battleCard(`${skillMega}:${nature.idx}`,enhancement));
   return {id,key,bst,base,stats,versionId,name:variant?.name || standard[1],types:variant?.types || standard[2],
     ability: variant || version.gen >= standard[5] ? abilityFor(DATA.abilities,id,versionsById.get(versionId)) : null,
     tier:variant && ['mega','gmax','ultra'].includes(variant.formType) ? 5 : tierFor(bst),
@@ -2247,10 +2275,7 @@ function roster(player, cap = 1800){
   if (!Array.isArray(player.lineup) || player.lineup.length !== 3 || new Set(player.lineup).size !== 3) return null;
   const cards = player.lineup.map((key,i) => battleCard(key,player.enhancements?.[key] || 0,
     player.skills?.[i],player.items?.[i],player.evolutions?.[i],player.megaKeys?.[i],player.enhancements ?? {}));
-  if (cards.some(card => !card || (card.item?.effectType === 'battleEvolution' && !card.evolution))
-      || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
-  if (cards.some(card => card.item?.effectType === 'megaEvolution' && !card.megaForms.length
-      || card.item?.effectType === 'zMove' && !zMoveFor(card))) return null;
+  if (cards.some(card => !card) || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
   return cards;
 }
 
@@ -2311,4 +2336,4 @@ function createBot(level,hard,seed,previousIndex){
   return {...bot,level,points:0,bot:true,enhancements:Object.fromEntries(bot.lineup.map((key,i)=>[key,levels[(i+index) % 3]]))};
 }
 
-module.exports = {build:'ed89e1450b0c880f', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'6581a5298b33f89b', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
