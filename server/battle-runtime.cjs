@@ -2419,4 +2419,4 @@ function createBot(level,hard,seed,previousIndex){
 }
 
 const rewardBerries = DATA.items.filter(item => item.obtainable && isBerry(item)).map(item => item.key);
-module.exports = {build:'a4ee83d00b711544', roster, createBot, simulate, rewardBerries, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'497c2981716f285a', roster, createBot, simulate, rewardBerries, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};

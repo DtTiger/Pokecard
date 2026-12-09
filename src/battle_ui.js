@@ -853,7 +853,7 @@
     const gear = matchGear(c);
     return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}${gear ? ' has-gear' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${nameplate(c)}</b>${unitTypes(c)}${unitMeta(c)}</span>
+      <span class="po-nm"><b>${nameplate(c)}</b>${unitTypes(c)}${unitMeta(c,{showNature:true})}</span>
       <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${c.stats[1]} · 特 ${c.stats[3]} · 速 ${c.stats[5]}</span></span>
       ${gear}
     </div>`;
@@ -1577,7 +1577,7 @@
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(c)}</b>
       <div class="mt-unit-types">${unitTypes(c)}</div>
-      <div class="mt-unit-info">${unitMeta(c,{showLevel:false})}</div>
+      <div class="mt-unit-info">${unitMeta(c,{showLevel:false,showNature:matchPreview})}</div>
       <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong><span class="mt-unit-speed">速${c.stats[5]}</span></div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
