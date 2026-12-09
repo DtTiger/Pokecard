@@ -7,7 +7,6 @@ const LEARNSETS = DATA.learnsets;
 // The historical card code used 25 nature slots per edition. Keep that stride for save migration.
 const CARD_EDITION_STRIDE = 25;
 const MAX_POKEMON_LEVEL = 100;
-const DEX_LEVEL = 1;
 const BATTLE_NATURES = [
   ['勤奋', -1, -1], ['坦率', -1, -1], ['害羞', -1, -1], ['浮躁', -1, -1], ['认真', -1, -1],
   ['孤独', 1, 2], ['固执', 1, 3], ['顽皮', 1, 4], ['勇敢', 1, 5],
@@ -85,7 +84,14 @@ function pokemonExperienceToNextLevel(id, experience){
   return level < MAX_POKEMON_LEVEL ? pokemonExperienceTable(id)[level] - experience : 0;
 }
 
-const duplicatePokemonExperience = trainerLevel => Math.ceil(80 * DEX_LEVEL * (100 + trainerLevel) / 100);
+const DEX_LEVEL_BONUSES = [[100,9],[80,6],[60,4],[40,3],[20,2]];
+
+function generationDexLevel(collected,total){
+  const milestone = total > 0 && DEX_LEVEL_BONUSES.find(([percent]) => collected >= Math.floor(total * percent / 100));
+  return 1 + (milestone?.[1] ?? 0);
+}
+
+const duplicatePokemonExperience = (trainerLevel,dexLevel = 1) => Math.ceil(80 * dexLevel * (100 + trainerLevel) / 100);
 const capPokemonExperience = (id, value) => Math.min(pokemonExperienceTable(id)[MAX_POKEMON_LEVEL - 1], value);
 
 function leveledPokemonStats(base, level, id){
@@ -2413,4 +2419,4 @@ function createBot(level,hard,seed,previousIndex){
 }
 
 const rewardBerries = DATA.items.filter(item => item.obtainable && isBerry(item)).map(item => item.key);
-module.exports = {build:'0cc564fabbbaf93f', roster, createBot, simulate, rewardBerries, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'a4ee83d00b711544', roster, createBot, simulate, rewardBerries, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};

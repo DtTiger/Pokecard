@@ -419,6 +419,22 @@
     uniquePokemon[grade].set(key,{id,vi:edition,dex:form?.baseId ?? id,types:form?.types ?? MON_BY_ID.get(id)[2]});
   })));
   const pokemonByTier = uniquePokemon.map(pool=>[...pool.values()]);
+  const dexKeysByGeneration = new Map();
+  for (const pool of uniquePokemon){
+    for (const [key,{vi}] of pool){
+      const {gen} = CARD_VERS[vi];
+      if (!dexKeysByGeneration.has(gen)) dexKeysByGeneration.set(gen,new Set());
+      dexKeysByGeneration.get(gen).add(key);
+    }
+  }
+
+  function dexCollectionProgress(gen,owned){
+    const keys = dexKeysByGeneration.get(gen);
+    const total = keys?.size ?? 0;
+    let collected = 0;
+    for (const key of keys ?? []) if (owned.has(key)) collected++;
+    return {total,collected,level:generationDexLevel(collected,total)};
+  }
   // These forms and moves were DR in build 6581a529, so they are outside its restored pools.
   const restoredPokemon = pokemonByTier.map(pool=>pool.filter(card=>SPECIAL_BY_ID.get(card.id)?.formType !== 'ultra'));
   const oldDiamondMoves = new Set([30057,30063,30143,30153,30157,30248,30257,30370,30405,30434,30435,30482,30572,30620,30678]);
@@ -525,7 +541,8 @@
     const first = collectOriginal(who,queue,received,batchCollection);
     if (first || !received || !who.__mon) return first;
     const key = personKey(who), mon = who.__mon, notices = [];
-    const amount = duplicatePokemonExperience(trainerLevel);
+    const {level: dexLevel} = dexCollectionProgress(mon.gen,batchCollection?.keys ?? new Set(save.keys));
+    const amount = duplicatePokemonExperience(trainerLevel,dexLevel);
     const previous = save.pokemonExp[key] ?? 0;
     const overflow = grantPokemonExperience(key,mon,amount,notices);
     if (overflow !== amount){
@@ -1075,11 +1092,25 @@
     if (dexType && !m.types.includes(dexType)) return false;
     return true;
   }
+  function openDexProgress(){
+    const owned = new Set(save.keys);
+    const rows = GEN_OPTIONS.map(gen=>{
+      const label = LANG === 'en' ? tr(`第${gen}世代`) : `第${'一二三四五六七八九'[gen-1]}世代`;
+      const {total,collected,level} = dexCollectionProgress(gen,owned);
+      return `<tr><th scope="row">${safe(label)}</th><td>${number(total)}</td><td>${number(collected)}</td><td>${level}</td></tr>`;
+    });
+    openDialog(tr('收集进度'),`<table class="dex-progress"><thead><tr>
+      ${['世代','总计','已收集','图鉴等级'].map(label=>`<th scope="col">${safe(tr(label))}</th>`).join('')}
+      </tr></thead><tbody>${rows.join('')}</tbody></table>
+      <div class="dex-progress-actions"><button type="button" class="claim" id="closeDexProgress">${safe(tr('关闭'))}</button></div>`);
+    byId('closeDexProgress').addEventListener('click',()=>dialog.close());
+  }
   function installDexFilters(){
     const view = byId('binderView');
     if (!view || view.querySelector('#poDexName')) return;
     const host = byId('binderControls');
     if (!host) return;
+    byId('dexProgressButton').addEventListener('click',openDexProgress);
     const box = document.createElement('div');
     box.className = 'po-dex-search';
     box.innerHTML = `<input id="poDexName" type="search" autocomplete="off" aria-label="按名称或编号搜索" placeholder="名称或编号"><button type="button" id="poDexClear" aria-label="清除搜索" hidden>${icon('close')}</button>`;
@@ -1515,6 +1546,20 @@
     /* 图鉴 */
     .binder-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
     #binderView .binder-head h2,#binderView .binder-tabs{margin:0}
+    .binder-titlebar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+    #binderView .binder-titlebar h2{margin:0!important}
+    #dexProgressButton{min-height:36px;padding:5px 9px;border:1px solid #c4b0d2;border-radius:9px;
+      background:#f2ebf8;color:#4c315d;font:750 11px/1.25 var(--sans);cursor:pointer}
+    #dexProgressButton:hover{background:#e8ddef}
+    #dexProgressButton:focus-visible{outline:2px solid #785d93;outline-offset:2px}
+    .dex-progress{width:100%;border-collapse:collapse;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.35}
+    .dex-progress th,.dex-progress td{padding:8px 5px;text-align:right;vertical-align:middle}
+    .dex-progress th:first-child{text-align:left}
+    .dex-progress thead{background:#f2ebf8;color:#4c315d;font-size:11px}
+    .dex-progress tbody tr+tr{border-top:1px solid #221b2518}
+    .dex-progress tbody td:nth-child(3){color:#55336a;font-weight:800}
+    .dex-progress-actions{display:flex;justify-content:flex-end;margin-top:12px}
+    .dex-progress-actions button{min-height:40px}
     #binderView .binder-tabs{padding:2px}
     #binderView .binder-tabs button{font-size:11px;min-height:30px;padding:0 11px;letter-spacing:.03em}
     .binder-controls{display:grid;gap:8px;margin-bottom:12px}

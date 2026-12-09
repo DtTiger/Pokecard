@@ -272,12 +272,14 @@
     .po-lineup-main > .po-unit-meta{margin-top:6px}
     .po-tag.dia{background:linear-gradient(120deg,#dff4ff,#efe4ff);color:#205b99;border:1px solid #80c9f588}
     .po-unit-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-    .po-equip-slots{display:grid;align-content:start;grid-template-rows:auto auto auto;gap:5px}
+    .po-equip-slots{display:flex;flex-direction:column;gap:5px;margin-block:-2px}
     .po-equip-slot,.po-mini-btn{border:1px solid var(--pline);border-radius:10px;background:#fffdf8;color:inherit;cursor:pointer;transition:transform .14s ease,border-color .14s ease,background .14s ease}
-    .po-equip-slot{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:23px 8px 7px;text-align:left;min-width:0;min-height:44px}
+    .po-equip-slot{position:relative;display:flex;flex:1 0 auto;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:23px 8px 7px;text-align:left;min-width:0;min-height:44px}
     .po-equip-slot.skill,.po-equip-slot.nature{min-height:40px;padding:4px 6px;gap:2px}
     .po-equip-slot.skill .po-equip-label,.po-equip-slot.nature .po-equip-label{position:static}
     .po-equip-slot.nature{border-color:#8c6eab66;background:#f2ebf8}
+    .po-nature-name{display:inline-block;max-width:100%;padding:2px 5px;border-radius:5px;
+      background:#e3dcf6;color:#4a2a73;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
     .po-equip-slot.empty{border-style:dashed;border-color:#221b2530;background:#ffffff78;align-items:center;color:#7d7282}
     .po-equip-slot.item.filled{border-color:#c8933b66;background:linear-gradient(155deg,#fffdf6,#fbf1dc)}
     .po-equip-slot.item.filled .po-equip-name{background:#684432;color:#fff7ed}
@@ -299,6 +301,9 @@
     .po-equip-effect{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
     .po-nature-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 6px;font-variant-numeric:tabular-nums}
     .po-nature-preview span{min-width:0;overflow-wrap:anywhere}
+    .po-nature-preview strong{white-space:nowrap}
+    .po-nature-preview .po-nature-boost{color:#a22232}
+    .po-nature-preview .po-nature-drop{color:#206745}
     .po-swap-select{display:block;width:100%;min-height:42px;margin-top:10px;padding:6px 8px;border:1px solid #cbbacf;border-radius:8px;background:#fffaf4;color:#322438;font:inherit}
     .po-mini-btn{min-height:28px;padding:3px 9px;font-size:11px;font-weight:700}
     .po-type{box-shadow:inset 0 -2px var(--po-type-color,transparent)}
@@ -365,6 +370,8 @@
     .po-line .pts{font-weight:800;font-variant-numeric:tabular-nums;color:#a7772f;flex:none}
     .po-picker-card{flex:1;min-width:0;display:grid;gap:3px}
     .po-picker-card .po-row{gap:4px 8px;flex-wrap:wrap}
+    .po-picker-card .po-nature-name{flex:0 1 auto}
+    .po-picker-card .po-nature-name+small{margin-inline-start:auto}
     .po-skill-entry{display:grid;grid-template-columns:minmax(108px,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;
       grid-template-areas:"identity grade" "identity description";align-items:start;gap:4px 10px;padding:9px 10px;cursor:pointer}
     .po-skill-entry:enabled:hover{border-color:#ab875e;background:#fffaf1}
@@ -866,10 +873,10 @@
   const unitTypes = c => c.types.map(type => typeTag(type)).join('');
   const unitAbility = ability => ability?.name ? `<span class="poke-ability-tag">${esc(ability.name)}</span>` : '';
   const natureName = c => tr(BATTLE_NATURES[normalizeBattleNature(c.natureIndex)][0]);
-  function unitMeta(c, showLevel = true){
+  function unitMeta(c, {showLevel = true, showNature = false} = {}){
     const parts = [showLevel ? `<strong class="po-unit-level">Lv.${c.level}</strong>` : '',
       `<span class="po-unit-generation">${esc(tr('第' + c.gen + '世代'))}</span>`,
-      `<span class="po-unit-nature">${esc(natureName(c))}</span>`, unitAbility(c.ability)];
+      showNature ? `<span class="po-unit-nature po-nature-name">${esc(natureName(c))}</span>` : '',unitAbility(c.ability)];
     return `<span class="po-unit-meta">${parts.filter(Boolean).join('<span class="po-meta-divider" aria-hidden="true">·</span>')}</span>`;
   }
 
@@ -891,7 +898,7 @@
             </div>
           </div>
         </div>
-        ${unitMeta(c)}
+        ${unitMeta(c,{showNature:true})}
         <div class="po-stats">${statBars(c)}</div>
         <div class="po-combat"><span>${physical ? '攻击' : '特攻'} <strong>${c.stats[physical ? 1 : 3]}</strong></span>
           <span>物理减伤 <strong>${defensePercent(c.stats[2])}</strong></span><span>特殊减伤 <strong>${defensePercent(c.stats[4])}</strong></span></div>
@@ -912,7 +919,7 @@
           ${skill ? `<strong class="po-equip-name">${skillIcon(skill)}<span>${esc(skill.name)}</span></strong>` : `<small>${esc(tr('点击装备'))}</small>`}
         </button>
         <button type="button" class="po-equip-slot nature" data-nature-slot="${i}">
-          <span class="po-equip-label">${tr('性格槽')}</span><strong class="po-equip-name">${esc(natureName(c))}</strong>
+          <span class="po-equip-label">${tr('性格槽')}</span><strong class="po-nature-name">${esc(natureName(c))}</strong>
         </button>
       </div>
     </article>`;
@@ -965,10 +972,12 @@
       const changes = up < 0 ? tr('无属性修正') : `${tr(STAT_CN[up])} +10% · ${tr(STAT_CN[down])} −10%`;
       const stats = battleNatureStats(mon.stats,index);
       return `<button type="button" class="po-line" data-pick-nature="${index}"${index === current ? ' aria-current="true"' : ''}>
-        <span class="po-picker-card"><span class="po-row"><span class="name">${esc(tr(name))}</span>
+        <span class="po-picker-card"><span class="po-row"><span class="name po-nature-name">${esc(tr(name))}</span>
           ${index === current ? `<small>${tr('（当前）')}</small>` : ''}</span>
-          <span class="po-muted">${esc(changes)}</span><span class="po-nature-preview">${stats.map((value,i)=>
-            `<span>${esc(tr(STAT_CN[i]))} <strong>${value}</strong></span>`).join('')}</span></span>
+          <span class="po-muted">${esc(changes)}</span><span class="po-nature-preview">${stats.map((value,i)=>{
+            const mark = value > mon.stats[i] ? ['po-nature-boost','↑'] : value < mon.stats[i] ? ['po-nature-drop','↓'] : null;
+            return `<span>${esc(tr(STAT_CN[i]))} <strong${mark ? ` class="${mark[0]}"` : ''}>${value}${mark ? ` <span aria-hidden="true">${mark[1]}</span>` : ''}</strong></span>`;
+          }).join('')}</span></span>
       </button>`;
     }).join('')}</div>`;
     body.querySelectorAll('[data-pick-nature]').forEach(button=>button.addEventListener('click',()=>{
@@ -1568,7 +1577,7 @@
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(c)}</b>
       <div class="mt-unit-types">${unitTypes(c)}</div>
-      <div class="mt-unit-info">${unitMeta(c,false)}</div>
+      <div class="mt-unit-info">${unitMeta(c,{showLevel:false})}</div>
       <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong><span class="mt-unit-speed">速${c.stats[5]}</span></div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
@@ -1958,7 +1967,7 @@
       el.querySelector('.poke-nameplate').outerHTML = nameplate(portrait || card,form.name);
       el.querySelector('.mt-unit-types').innerHTML = unitTypes(portrait || card);
       const statsCard = mega && portrait ? portrait : card;
-      el.querySelector('.mt-unit-info').innerHTML = unitMeta({...card,ability:statsCard.ability},false);
+      el.querySelector('.mt-unit-info').innerHTML = unitMeta({...card,ability:statsCard.ability},{showLevel:false});
       el.querySelector('.mt-unit-speed').textContent = `速${(portrait || card).stats[5]}`;
       el.querySelector('.mt-sub .mon-level').textContent = 'Lv.' + (portrait || card).level;
       el.classList.toggle('is-dynamax',form.active && !mega);

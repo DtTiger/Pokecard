@@ -45,6 +45,7 @@ Object.assign(I18N.en.words, {
   '生命': 'HP', '种族值': 'Base stat total', '实际能力': 'Battle stats', '威力': 'Power', '冷却': 'Cooldown',
   '状态': 'Status', '属性': 'Type', '招式属性': 'Move type', '类型': 'Type', '编号': 'Number',
   '世代': 'Generation', '特性': 'Ability', '无特性': 'No ability', '未知': 'Unknown',
+  '收集进度': 'Collection progress', '总计': 'Total', '已收集': 'Collected', '图鉴等级': 'Pokédex level',
   '关都': 'Kanto', '城都': 'Johto', '丰缘': 'Hoenn', '神奥': 'Sinnoh', '合众': 'Unova', '卡洛斯': 'Kalos',
   '阿罗拉': 'Alola', '伽勒尔': 'Galar', '洗翠': 'Hisui', '帕底亚': 'Paldea',
   '红': 'Red', '绿': 'Green', '蓝': 'Blue', '金': 'Gold', '银': 'Silver', '水晶': 'Crystal',

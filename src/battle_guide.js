@@ -34,25 +34,12 @@
         'Gigantamax forms are unlocked in the Pokédex and use the base Pokémon’s level.']
     }
   ];
-  const PROGRESSION_UPDATE = {
-    title:['养成与对战','Progression & Battle'],
-    changes:[
-      {title:['宝可梦养成','Pokémon progression'],
-        description:['性格已移除。同一世代的同名宝可梦合并为一只，重复获得时为该宝可梦增加升级经验。',
-          'Natures have been removed. Pokémon of the same name and generation are merged into one entry. Duplicates give that Pokémon XP.']},
-      {title:['防御与血量','Defense and HP'],
-        description:['防御降低物理伤害，特防降低特殊伤害。数值越高，减伤越接近 70%。队伍血量随玩家等级增长，倍率由 1.45 倍逐步升至 2.25 倍，玩家 Lv.150 时达到上限。',
-          'Defense reduces physical damage and Sp. Def reduces special damage. Higher stats bring damage reduction closer to 70%. The team HP multiplier rises from 1.45× to 2.25× and reaches its cap at Trainer Lv.150.']}
-    ]
-  };
-
   const evolutionGuideStyle = document.createElement('style');
   evolutionGuideStyle.textContent = `
     #dialog:has(.battle-guide){width:min(calc(100% - 24px),500px);max-height:calc(100dvh - 24px);padding:18px 20px}
     #dialog:has(.battle-guide) .dialog-head{margin-bottom:10px}
     .battle-guide{--guide-ink:#312236;--guide-border:#ddcfdc;--guide-wash:#f4edf5;color:var(--guide-ink)}
     .battle-guide-topics,.battle-guide-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-    .battle-guide-topics.with-update{grid-template-columns:repeat(4,minmax(0,1fr))}
     .battle-guide button{min-height:44px;padding:5px 4px;border:1px solid var(--guide-border);border-radius:8px;
       background:#fffdf9;color:var(--guide-ink);font-size:12px;font-weight:750;line-height:1.3;cursor:pointer}
     .battle-guide button:hover{background:var(--guide-wash)}
@@ -74,9 +61,6 @@
     .battle-guide-figures img{display:block;width:100%;height:clamp(48px,16vw,96px);object-fit:contain;user-select:none}
     .battle-guide-figures small{font-size:10px;color:#756779}
     .battle-guide-figures figcaption{font-size:12px;font-weight:750;line-height:1.25;overflow-wrap:anywhere}
-    .battle-guide-change{margin:12px 0 0;padding:10px;border-radius:8px;background:var(--guide-wash)}
-    .battle-guide-change h3{margin:0 0 4px;font-size:14px}
-    .battle-guide-change p{margin:0;font-size:13px;line-height:1.55}
     .battle-guide .battle-guide-detail{margin:9px 0 0;font-size:13px;line-height:1.55}
     .battle-guide-controls{margin-top:12px;padding-top:10px;border-top:1px solid var(--guide-border)}
     @media(max-width:560px) and (orientation:portrait){.battle-guide picture img{aspect-ratio:660/540}}
@@ -87,12 +71,9 @@
   function openEvolutionGuide(acknowledge = null){
     const english = LANG === 'en';
     const text = pair => english ? pair[1] : pair[0];
-    const title = acknowledge ? text(['更新说明','What’s new']) : text(['进化方法','How to evolve']);
-    const pages = acknowledge ? [...EVOLUTION_GUIDE,PROGRESSION_UPDATE] : EVOLUTION_GUIDE;
+    const title = text(['进化方法','How to evolve']);
     const roles = [['上阵基础形态','Field the base form'],['装备道具','Equip the item'],['战斗中变化','Transforms in battle']];
     function renderPage(page){
-      if (page.changes) return page.changes.map(change=>`<section class="battle-guide-change">
-        <h3>${text(change.title)}</h3><p>${text(change.description)}</p></section>`).join('');
       const example = page.illustrations ? `<div class="battle-guide-figures">
         ${page.illustrations.map(([src,name],index)=>`<figure><img src="${src}" alt="" draggable="false">
           <small>${text(roles[index])}</small><figcaption>${text(name)}</figcaption></figure>`).join('')}</div>`
@@ -104,11 +85,11 @@
         ${example}<p class="battle-guide-detail">${text(page.note)}</p>`;
     }
     openDialog(title,`<section class="battle-guide" aria-label="${text(['战斗机制','Battle mechanics'])}">
-      <nav class="battle-guide-topics${acknowledge ? ' with-update' : ''}" aria-label="${text(['切换说明页','Choose a topic'])}">
-        ${pages.map((page,index)=>`<button type="button" data-guide-page="${index}" aria-controls="battleGuidePanel">${text(page.title)}</button>`).join('')}
+      <nav class="battle-guide-topics" aria-label="${text(['切换说明页','Choose a topic'])}">
+        ${EVOLUTION_GUIDE.map((page,index)=>`<button type="button" data-guide-page="${index}" aria-controls="battleGuidePanel">${text(page.title)}</button>`).join('')}
       </nav>
       <div id="battleGuidePanel" aria-live="polite" aria-atomic="true">
-        ${pages.map((page,index)=>`<div class="battle-guide-slide" aria-hidden="${index !== 0}">${renderPage(page)}</div>`).join('')}
+        ${EVOLUTION_GUIDE.map((page,index)=>`<div class="battle-guide-slide" aria-hidden="${index !== 0}">${renderPage(page)}</div>`).join('')}
       </div>
       <div class="battle-guide-controls">
         <button type="button" data-guide-prev>${text(['上一页','Previous'])}</button>
