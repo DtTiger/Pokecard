@@ -934,6 +934,7 @@
     isMonKey, isSpecialKey, isMoveKey, isItemKey,
     moveInfo: key => { const p = moveCard(Number(String(key).split(':')[0])); return p && p.__move; },
     itemInfo: key => { const p = itemCard(Number(String(key).split(':')[0])); return p && p.__item; },
+    rewardBerry: key => ITEMS.find(item => item.key === (key === true ? 'sitrus-berry' : key) && item.obtainable && isBerry(item)),
     ownedMoves: () => [...new Set([...BASE_MOVE_KEYS, ...save.keys.filter(isMoveKey)])],
     ownedItems: () => save.keys.filter(isItemKey),
     canLearn, firstMatchingSkill, equipmentCount, equipmentGem, moveCooldownText,

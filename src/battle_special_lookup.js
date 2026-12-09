@@ -26,6 +26,7 @@ function battleFormOptions(card, item, skill){
 const zMoveFor = card => !card || isMegaOrGigantamax(card) ? undefined
   : specialBattleData.zMoves.find(move => move.pokemon.includes(card.id));
 const battleMechanicItem = item => ['battleEvolution','megaEvolution','zMove'].includes(item?.effectType);
+const isBerry = item => Boolean(item?.key?.endsWith('-berry'));
 
 function battleItemRestriction(card, item, skill = card?.skill){
   if (!battleMechanicItem(item)) return '';

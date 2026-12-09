@@ -525,8 +525,9 @@ function grantBattleResult(player, room, result, consumedItems, bot){
     dailyPack = roll < 90 ? 'ultra:1' : roll < 99 || rec.daily.masters >= 1 ? 'beast:1' : 'master:1';
     if (dailyPack === 'master:1') rec.daily.masters++;
   }
+  const berry = crypto.randomInt(100) < 20 ? battle.rewardBerries[crypto.randomInt(battle.rewardBerries.length)] : null;
   const reward = {season:rankSeason.number,points,totalPoints:rec.points,packs,special,dailyPack,bonusPackQuantity,
-    daily:{...rec.daily},berry:crypto.randomInt(100) < 20,consumedItems};
+    daily:{...rec.daily},berry,consumedItems};
   rec.recentRewards = [...(rec.recentRewards || []),{room,result,reward}].slice(-30);
   return {record:rec,reward};
 }

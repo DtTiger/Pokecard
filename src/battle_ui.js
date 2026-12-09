@@ -1624,7 +1624,8 @@
     if (!isBot) items.push({text:uiText('积分 +{0}', points), hit: points > 0});
     const quantity = bonusPackQuantity > 1 ? ` ×${bonusPackQuantity}` : '';
     if (special) items.push({text:`✦ ${localizedPackName(special)}${quantity}`, hit:true});
-    if (berry) items.push({text:`${tr('文柚果')} ×1`, hit:true});
+    const fruit = S.rewardBerry(berry);
+    if (fruit) items.push({text:`${tr(fruit.name)} ×1`, hit:true});
     if (dailyPack) items.push({text:uiText('每日奖励：{0}{1}', localizedPackName(dailyPack), quantity), hit:true});
     else if (dailyState().battles >= DAILY_BATTLES) items.push({text:`今日场次已领完`, miss:true});
     return rewardLine({ title:'本场奖励', items, luck: !!special || !!dailyPack });
@@ -1691,7 +1692,7 @@
         <p>Team HP is the sum of the battle HP stats of its Pokémon, multiplied by a level-based factor that reaches <b>2.25×</b> at level <b>${HP_EARLY_LEVEL}</b>.</p>
         <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, protection against higher-level attackers depends on the defender’s level and a level difference capped at <b>${LEVEL_GAP_LIMIT}</b>.</p>
         <p>Multi-turn moves begin their cooldown after their final phase. A battle without a winner after <b>${MAX_ROUND} turns</b> is a draw. Player battles award <b>${WIN_PTS}</b> points for a win, <b>${DRAW_PTS}</b> for a draw, and <b>0</b> for a loss. AI battles award double packs and no points.</p>
-        <p>Each battle has a <b>20%</b> chance to award a Sitrus Berry.</p>
+        <p>Each battle has a <b>20%</b> chance to award one Berry. Sitrus and all 18 resistance Berries have equal odds.</p>
         <p>Each of the first <b>${DAILY_BATTLES}</b> battles per day awards one extra special pack. Every battle also has a chance to award a random special pack.</p>
       </div>`;
       return;
@@ -1704,7 +1705,7 @@
       <p>低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级时，受到高等级对手攻击可获得额外减伤，具体数值取决于受击方等级与最多<b>${LEVEL_GAP_LIMIT}</b>级的等级差。</p>
       <p>多回合招式在最后一个施放阶段完成后开始冷却。<br>
         <b>${MAX_ROUND} 回合</b>未分胜负判平。真人对战胜 <b>${WIN_PTS}</b> 分、平 <b>${DRAW_PTS}</b> 分、负 <b>0</b> 分。人机对战不计积分，获得的奖励包总量翻倍。</p>
-      <p>每场有<b>20%</b>概率获得文柚果。</p>
+      <p>每场有<b>20%</b>概率掉落一颗树果，文柚果与 18 种属性抵抗树果等概率产出。</p>
       <p>每天前<b>${DAILY_BATTLES}</b>场对战每场额外送<b>1</b>个特殊卡包。每场战斗均有概率获得额外的特殊卡包。</p>
     </div>`;
   }
@@ -1899,7 +1900,7 @@
       burn:['♨','灼伤','#e0553d'],poison:['●','中毒','#a64bb0'],toxic:['●','剧毒','#8d3299'],
       bind:['↻','束缚','#9f7139'],curse:['◈','诅咒','#744799'],nightmare:['☾','恶梦','#5041a7'],yawn:['·','瞌睡','#7263c7'],
       leech:['✿','播种','#4c8541'],taunt:['!','挑衅','#ba5b33'],seal:['×','招式封锁','#9c424f'],torment:['≠','连招限制','#96694b'],
-      healBlock:['−','回复受限','#865276'],suppressItem:['×','道具暂停','#865276']
+      healBlock:['−','回复受限','#865276']
     };
     function updateStatuses(entries){
       for (const side of ['me','foe']) for (const unit of units[side]) unit.querySelector('.mt-status-list').replaceChildren();
@@ -2226,7 +2227,8 @@
     for (const pack of [special,dailyPack]){
       if (pack && Object.hasOwn(PACK_CONF,pack.split(':')[0])) save.packs[pack] = (save.packs[pack] ?? 0) + bonusPackQuantity;
     }
-    if (berry) S.awardItem('sitrus-berry');
+    const fruit = S.rewardBerry(berry);
+    if (fruit) S.awardItem(fruit.key);
     for (const {i,key} of refillItems){
       const equipped = team.items.filter(itemKey => itemKey === key).length;
       if (equipped < S.equipmentCount(key)) team.items[i] = key;

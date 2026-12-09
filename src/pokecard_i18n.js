@@ -167,11 +167,6 @@ Object.assign(I18N.en.words, {
 });
 
 Object.assign(I18N.en.words, {
-  '极巨攻击': 'Max Strike', '极巨火爆': 'Max Flare', '极巨水流': 'Max Geyser', '极巨闪电': 'Max Lightning',
-  '极巨草原': 'Max Overgrowth', '极巨寒冰': 'Max Hailstorm', '极巨拳斗': 'Max Knuckle', '极巨酸毒': 'Max Ooze',
-  '极巨大地': 'Max Quake', '极巨飞冲': 'Max Airstream', '极巨超能': 'Max Mindstorm', '极巨虫蛊': 'Max Flutterby',
-  '极巨岩石': 'Max Rockfall', '极巨幽魂': 'Max Phantasm', '极巨龙骑': 'Max Wyrmwind', '极巨恶霸': 'Max Darkness',
-  '极巨钢铁': 'Max Steelspike', '极巨妖精': 'Max Starfall', '极巨防壁': 'Max Guard',
   '超极巨地狱灭焰': 'G-Max Wildfire', '超极巨蝶影蛊惑': 'G-Max Befuddle', '超极巨万雷轰顶': 'G-Max Volt Crash',
   '超极巨特大金币': 'G-Max Gold Rush', '超极巨会心一击': 'G-Max Chi Strike', '超极巨幻影幽魂': 'G-Max Terror',
   '超极巨极光旋律': 'G-Max Resonance', '超极巨热情拥抱': 'G-Max Cuddle', '超极巨资源再生': 'G-Max Replenish',
@@ -208,7 +203,8 @@ Object.assign(I18N.en.words, {
   '首次效果绝佳伤害减半': 'First super-effective hit deals half damage', '减半该属性伤害': 'Halved damage of this type',
   '承受致命一击，保留 1 HP': 'Survived a lethal hit with 1 HP', '气球破裂': 'Air Balloon popped',
   '攻击和特攻提高 50%': 'Attack and Sp. Atk rose by 50%', '着迷': 'Infatuated',
-  '道具效果暂停 2 回合': 'Item effects suspended for 2 turns', '树果已被消耗': 'Berry consumed',
+  '道具被打掉，本场战斗失效': 'Item knocked off for the rest of the battle', '树果已被消耗': 'Berry consumed',
+  '保住了携带道具': 'Kept its held item', '无相邻队友': 'No adjacent ally',
   '需要雪天': 'Requires snow', '未能入睡': 'Could not fall asleep', '血量不足': 'Insufficient HP',
   '仅首回合可使用': 'Can only be used on turn 1', '对手没有待执行的攻击': 'Target has no pending attack',
   '行动': 'Action', '自身倒下，退出剩余回合的行动': 'The user fainted and will no longer act.',
@@ -275,6 +271,8 @@ const pokemonEnglishPatterns = [
   [/^你在上一期排行中获得第(\d+)名，请查收你的排名奖励。$/, 'You ranked #$1 last season. Your rewards are ready.'],
   [/^距结算 (\d+) 天 (\S+)$/, 'Season ends in $1d $2'], [/^服务端已分配昵称 (.+)$/, 'The server assigned the name $1'],
   [/^免疫(.+)$/, 'Immune: $1'], [/^发现(.+)的(.+)$/, 'Revealed $1’s $2'], [/^转移给 (.+)$/, 'Transferred to $1'],
+  [/^从 (.+) 偷取道具，持续 (\d+) 回合$/, 'Stole $1’s item for $2 turns'], [/^收回 (.+)$/, 'Recovered $1'],
+  [/^首次伤害降低 (\d+)%$/, 'Reduced the first damage by $1%'],
   [/^回复 (\d+) HP$/, 'Healed $1 HP'], [/^损失 (\d+) HP$/, 'Lost $1 HP'], [/^吸收 (\d+) HP$/, 'Absorbed $1 HP'],
   [/^反击伤害 (\d+) HP$/, 'Counter damage $1 HP'], [/^破裂扣除 (\d+) HP$/, 'Breaking the disguise cost $1 HP'],
   [/^吸收并回复 (\d+) HP$/, 'Absorbed and healed $1 HP'], [/^倒计时归零，损失 (\d+) HP$/, 'Countdown ended. Lost $1 HP.'],

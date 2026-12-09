@@ -1,14 +1,4 @@
   const DYNAMAX_TURNS = 5, MAX_MOVE_CD = 3, MAX_EFFECT_TURNS = 2;
-  // Use the primary Pokémon type for generic Max Moves.
-  const MAX_MOVES = {
-    normal:[760,'极巨攻击','speedDown'], fire:[757,'极巨火爆','sun'], water:[765,'极巨水流','rain'],
-    electric:[759,'极巨闪电','electricField'], grass:[773,'极巨草原','grassField'], ice:[763,'极巨寒冰','snow'],
-    fighting:[761,'极巨拳斗','attackUp',95], poison:[764,'极巨酸毒','specialUp',95], ground:[771,'极巨大地','specialDefenseUp'],
-    flying:[766,'极巨飞冲','speedUp'], psychic:[769,'极巨超能','psychicField'], bug:[758,'极巨虫蛊','specialDown'],
-    rock:[770,'极巨岩石','sand'], ghost:[762,'极巨幽魂','defenseDown'], dragon:[768,'极巨龙骑','attackDown'],
-    dark:[772,'极巨恶霸','specialDefenseDown'], steel:[774,'极巨钢铁','defenseUp'], fairy:[767,'极巨妖精','mist']
-  };
-  const MAX_GUARD = {id:743,name:'极巨防壁',type:'normal',damageClass:'status',power:0,tier:5,maxMove:true,cooldown:MAX_MOVE_CD,maxEffect:'guard'};
   // Species-specific forms adapt their source effects to the three-slot shared-HP battle.
   const GMAX_MOVES = {
     'charizard-gmax':['fire',10001,'超极巨地狱灭焰','typedDamage'],
@@ -50,8 +40,8 @@
   function maxMoveFor(unit){
     const skill = unit.skill;
     const signature = GMAX_MOVES[unit.c.formKey];
-    const type = signature?.[0] ?? unit.c.types[0];
-    const [id,name,maxEffect,power=130] = signature ? signature.slice(1) : MAX_MOVES[type];
+    if (!signature) return null;
+    const [type,id,name,maxEffect,power=130] = signature;
     const stats = unit.roundStats ?? unit.c.stats;
     const damageClass = skill && skill.damageClass !== 'status' ? skill.damageClass
       : stats[1] >= stats[3] ? 'physical' : 'special';
@@ -62,25 +52,14 @@
     const effect = move.maxEffect, logs = ev.itemTriggers;
     const allies = attacker.units, enemies = defender.units;
     const team = (units, value) => units.forEach(unit => addEffect(unit,move,round,MAX_EFFECT_TURNS,value));
-    const stat = {attackUp:[1,10],defenseUp:[2,10],specialUp:[3,10],specialDefenseUp:[4,10],speedUp:[5,10],
-      attackDown:[1,-10],defenseDown:[2,-10],specialDown:[3,-10],specialDefenseDown:[4,-10],speedDown:[5,-10]}[effect];
+    const stat = {defenseDown:[2,-10],speedDown:[5,-10]}[effect];
     if (stat){
-      for (const unit of stat[1] > 0 ? allies : enemies) changeStats(unit,move,round,MAX_EFFECT_TURNS,[stat],logs);
+      for (const unit of enemies) changeStats(unit,move,round,MAX_EFFECT_TURNS,[stat],logs);
       return;
     }
     const ail = (unit,status,dot=0) => applyStatus(unit,{...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,unit,round,move)},
       round,status,MAX_EFFECT_TURNS,dot,logs,{maxControlRoll:random});
-    if (['sun','rain','snow','sand'].includes(effect)){
-      setEnvironment(a.world,'weather',effect,round+1,MAX_EFFECT_TURNS,.15,effect === 'sand' ? SAND_MOVE_DAMAGE : undefined);
-      return;
-    }
-    const field = {electricField:'electric',grassField:'grass',psychicField:'psychic',mist:'fairy'}[effect];
-    if (field){
-      setEnvironment(a.world,'terrain',field,round+1,MAX_EFFECT_TURNS,field === 'fairy' ? 0 : .15);
-      return;
-    }
     switch (effect){
-      case 'guard': team(allies,{guard:65,positive:true}); break;
       case 'veil': team(allies,{guard:15,positive:true}); break;
       case 'typedDamage': enemies.filter(unit=>!unit.c.types.includes(move.type)).forEach(unit=>ail(unit,'bind',7)); break;
       case 'rockHazard': case 'steelHazard': {

@@ -49,6 +49,7 @@
   const isLow = (unit,part) => ownTeam(unit)?.hp <= ownTeam(unit)?.max * part;
   const isSunny = weather => ['sun','harshSun'].includes(weather);
   const isRainy = weather => ['rain','heavyRain'].includes(weather);
+  const boosterStat = unit => effectOf(unit) === 'paradoxAbilityBoost' ? bestAbilityStat({...unit,roundStats:null}) : -1;
   function moveHasTag(move,tag){
     if (!move || move.maxMove) return false;
     if (tag === 'wind') return WIND_SKILLS.has(move.id);
@@ -88,7 +89,7 @@
     const ruin = {1:286,2:285,3:284,4:287}[index];
     add(ruin && id !== ruin && unit.world?.units.some(other=>abilityId(other,round) === ruin),-8);
     const ancient = id === 281 && isSunny(weather) || id === 282 && field === 'electric';
-    if (ancient && unit.boost?.index !== index && bestAbilityStat({...unit,roundStats:null}) === index) values.push(index === 5 ? 20 : 15);
+    if (ancient && boosterStat(unit) !== index && bestAbilityStat({...unit,roundStats:null}) === index) values.push(index === 5 ? 20 : 15);
     if (id === 176){
       const attack = moveForRound(unit,ownTeam(unit),round)?.damageClass !== 'status';
       values.push([1,3].includes(index) ? attack ? 15 : -10 : [2,4].includes(index) ? attack ? -10 : 15 : 0);
@@ -282,7 +283,7 @@
     boost(id === 137 && physical && ailment(a,round,'poison','toxic') || id === 138 && !physical && ailment(a,round,'burn'),.20);
     boost(id === 110 && mult < 1,.20);
     boost(id === 148 && d.acted,.12);
-    boost(id === 101 && move && !move.maxMove && !move.hits && move.power <= 60,.15);
+    boost(id === 101 && move && !move.maxMove && !move.hits && !move.randomHits && move.power <= 60,.15);
     boost(id === 120 && move?.recoil,.15);
     boost(id === 159 && weather === 'sand' && ['rock','ground','steel'].includes(type),.15);
     boost(id === 233 && mult > 1,.15);
@@ -295,7 +296,7 @@
       if (a.c.types.some(entry=>d.c.types.includes(entry))) boost(true,.12);
       else value.attack *= .88;
     }
-    if (id === 125 && move && !move.maxMove && move.secondary && !move.selfDrop){
+    if (id === 125 && move && !move.maxMove && move.secondary && !move.selfDrop && !moveInterferesWithItem(move)){
       boost(true,.15);
       value.suppressSecondary = true;
     }
@@ -364,7 +365,7 @@
   function abilityAfterHit(a,d,move,attacker,defender,round,context,ev,ability,random){
     const {id,target,contact} = ability, logs = ev.itemTriggers;
     if (ability.disguise){
-      ev.selfGuardDmg = damageTeam(defender,percentOf(d.hpStat,12.5));
+      ev.selfGuardDmg = damageUnit(d,defender,percentOf(d.hpStat,12.5),round,logs);
       logs.push(abilityLog(d,round,`破裂扣除 ${ev.selfGuardDmg} HP`,'recoil'));
     }
     if (!ev.dmg) return;
@@ -375,7 +376,7 @@
       if ((unit.abilityCounts[key] ?? 0) === 0 && random() < chance && action()) abilityUse(unit,key);
     };
     if (target === 16 && ev.atkType && !d.c.types.includes(ev.atkType)) d.c = {...d.c,types:[ev.atkType]};
-    if (target === 24 || target === 160){ if (ev.physical) ev.reflectDmg += damageTeam(attacker,percentOf(ev.dmg,10)); }
+    if ((target === 24 || target === 160) && ev.physical) ev.reflectDmg += damageUnit(a,attacker,percentOf(ev.dmg,10),round,logs);
     if ([9,27,38,49,56].includes(target) && ev.physical){
       after(d,'contactStatus',target === 56 ? .20 : .15,()=>{
         const status = {9:'paralyze',27:['sleep','paralyze','poison'][Math.floor(random()*3)],38:'poison',49:'burn',56:'charm'}[target];
@@ -404,11 +405,13 @@
     if (target === 46 && move && !move.maxMove && a.side !== d.side && context.main && a.readyRound > round+1){
       flag(d,'pressure',true,()=>{ a.readyRound++; });
     }
-    if (target === 124 && contact && !d.item && transferableAbilityItem(a,round) && abilityUse(d,'pickpocket')){
-      moveAbilityItem(a,d,round+2);
+    if (target === 124 && contact && !d.item && transferableAbilityItem(a) && !d.abilityCounts.pickpocket
+        && canInterfereWithItem(d,a,round,logs) && abilityUse(d,'pickpocket')){
+      stealHeldItem(d,a,round,logs);
     }
-    if (id === 170 && context.main && !a.item && transferableAbilityItem(d,round) && abilityUse(a,'magician')){
-      moveAbilityItem(d,a,round+2);
+    if (id === 170 && a.side !== d.side && context.main && !a.item && transferableAbilityItem(d) && !a.abilityCounts.magician
+        && canInterfereWithItem(a,d,round,logs) && abilityUse(a,'magician')){
+      stealHeldItem(a,d,round,logs);
     }
     if ([152,268].includes(target) && contact && !STATIC_ABILITIES.has(rawAbility(a,round))){
       flag(d,'suppress',true,()=>{ a.abilityState.suppressedUntil = round+2; a.abilityState.suppressedFrom = round+1; });
@@ -423,7 +426,7 @@
       a.abilityState.perishAt = d.abilityState.perishAt = round+3;
     });
     if (target === 241 && d.abilityState.missile && abilityUse(d,'missile')){
-      ev.reflectDmg += damageTeam(attacker,percentOf(a.hpStat,8));
+      ev.reflectDmg += damageUnit(a,attacker,percentOf(a.hpStat,8),round,logs);
       if (isLow(d,.5)){ if (random() < .35) foeControl(d,a,'paralyze'); }
       else stat(a,2,-10);
     }
@@ -437,13 +440,13 @@
       if (id === 302) after(a,'toxicChain',.15,()=>foeControl(a,d,'toxic',2,5));
       if (id === 307 && activeEffects(d,round+1).some(effect=>effect.start === round+1 && effect.source === move.name
           && ['poison','toxic'].includes(effect.status))) after(a,'poisonPuppeteer',.35,()=>foeControl(a,d,'confuse'));
-      if (id === 185 && defender.hp && !move.hits) ev.dmg += damageTeam(defender,percentOf(ev.dmg,15));
+      if (id === 185 && defender.hp && !move.hits && !move.randomHits) ev.dmg += damageUnit(d,defender,percentOf(ev.dmg,15),round,logs);
     }
     if (!defender.hp && a.side !== d.side){
       if (target === 106 && ev.physical && context.main && !d.world.units.some(unit=>abilityId(unit,round) === 6)){
-        ev.reflectDmg += damageTeam(attacker,percentOf(ev.dmg,15));
+        ev.reflectDmg += damageUnit(a,attacker,percentOf(ev.dmg,15),round,logs);
       }
-      if (target === 215) ev.reflectDmg += damageTeam(attacker,Math.min(percentOf(ev.dmg,20),percentOf(d.hpStat,10)));
+      if (target === 215) ev.reflectDmg += damageUnit(a,attacker,Math.min(percentOf(ev.dmg,20),percentOf(d.hpStat,10)),round,logs);
     }
     if (a.abilityState.chargeUntil >= round && ev.atkType === 'electric') a.abilityState.chargeUntil = 0;
     checkAbilityThresholds(a,d,attacker,defender,round,ev);
@@ -495,15 +498,26 @@
     abilityStat(unit,0,index,amount,turns);
   }
 
-  const transferableAbilityItem = (unit,round) => unit.item && abilityId(unit,round) !== 60
-    && !battleMechanicItem(unit.item) && unit.item.effectType !== 'paradoxAbilityBoost' && !unit.abilityState.itemOwner;
-  function moveAbilityItem(from,to,expires){
-    to.item = from.item;
-    to.abilityState.itemOwner = from;
-    to.abilityState.itemExpires = expires;
+  const removableHeldItem = unit => unit.item && !battleMechanicItem(unit.item);
+  const transferableAbilityItem = unit => removableHeldItem(unit) && !unit.abilityState.itemOwner;
+  function canInterfereWithItem(source,target,round,logs){
+    if (!removableHeldItem(target)) return false;
+    if (source.side !== target.side && abilityId(target,round) === 60 && abilityUse(target,'stickyHold')){
+      logs.push(abilityLog(target,round,'保住了携带道具','guard'));
+      return false;
+    }
+    return true;
+  }
+  function moveAbilityItem(from,to,expires,round){
+    to.abilityState.itemOwner = from.abilityState.itemOwner ?? from;
+    to.abilityState.itemExpires = from.abilityState.itemExpires ?? expires;
     to.abilityState.virtualFruit = from.abilityState.virtualFruit;
-    from.abilityState.virtualFruit = false;
-    from.item = null;
+    to.item = clearHeldItem(from,round);
+    if (to.roundStats) refreshCombatStats(to,round);
+  }
+  function stealHeldItem(thief,owner,round,logs){
+    moveAbilityItem(owner,thief,round+2,round);
+    logs.push(trigger(thief,thief.item,`从 ${owner.c.name} 偷取道具，持续 2 回合`,'transfer'));
   }
   function afterAbilityBerry(unit,round,amount){
     const id = abilityId(unit,round), state = unit.abilityState;
@@ -519,8 +533,8 @@
       if (helperId === 53 && Math.abs(helper.i-unit.i) === 1 && abilityUse(helper,'pickup')){
         helper.abilityState.pickupAt = round;
       }
-      if (!unit.item && helperId === 180 && transferableAbilityItem(helper,round) && abilityUse(helper,'symbiosis')){
-        moveAbilityItem(helper,unit);
+      if (!unit.item && helperId === 180 && transferableAbilityItem(helper) && abilityUse(helper,'symbiosis')){
+        moveAbilityItem(helper,unit,undefined,round);
         unit.abilityState.fruitReady = round+1;
       }
     }
@@ -576,6 +590,22 @@
       round,side:unit.side,i:unit.i,atkName:unit.c.name,utility:true,actionText:text,dmg:0,healDmg:0,
       itemTriggers:[abilityLog(unit,round,text)],...health(world)
     });
+    for (const unit of units){
+      const former = unit.abilityState.itemOwner;
+      const expires = unit.abilityState.itemExpires;
+      if (!former || expires == null || expires >= round) continue;
+      const virtual = unit.abilityState.virtualFruit;
+      const item = clearHeldItem(unit,round);
+      if (item) (former.abilityState.pendingItemReturns ??= []).push({item,virtual});
+    }
+    for (const unit of units){
+      if (unit.item) continue;
+      const returned = unit.abilityState.pendingItemReturns?.shift();
+      if (!returned) continue;
+      unit.item = returned.item;
+      unit.abilityState.virtualFruit = returned.virtual;
+      announce(unit,`收回 ${returned.item.name}`);
+    }
     if (round === 1){
       if (units.some(unit=>rawAbility(unit,round) === 256)) world.gasUntil = 2;
       for (const [unit,type] of openingEnvironment(world,units,random)){
@@ -584,16 +614,6 @@
     }
     for (const unit of units){
       const state = unit.abilityState, id = abilityId(unit,round), enemy = directlyOpposite(unit);
-      if (state.itemExpires != null && state.itemExpires < round){
-        const former = state.itemOwner;
-        if (unit.item && former && !former.item){
-          former.item = unit.item;
-          former.abilityState.virtualFruit = state.virtualFruit;
-          unit.item = null;
-        }
-        state.itemOwner = null;
-        state.itemExpires = null;
-      }
       if (state.typeRestore === round && !unit.dynamaxUntil) unit.c = {...unit.c,types:(unit.megaForm ?? unit.baseCard).types};
       if (!id) continue;
       if (round === 1){
@@ -744,12 +764,12 @@
     };
     if (state.perishAt === round){
       state.perished = true;
-      const amount = damageTeam(team,percentOf(unit.hpStat,15));
+      const amount = damageUnit(unit,team,percentOf(unit.hpStat,15),round,logs);
       logs.push(abilityLog(unit,round,`倒计时归零，损失 ${amount} HP`,'recoil'));
     }
     if (id === 87 || id === 94){
       if (isSunny(weather)){
-        const amount = damageTeam(team,percentOf(unit.hpStat,4));
+        const amount = damageUnit(unit,team,percentOf(unit.hpStat,4),round,logs);
         if (amount) logs.push(abilityLog(unit,round,`损失 ${amount} HP`,'recoil'));
       } else if (id === 87 && isRainy(weather)) heal(4);
     }
@@ -773,7 +793,7 @@
       for (const target of otherTeam.units.filter(other=>ailment(other,round,'sleep') || abilityId(other,round) === 213)){
         if (target.abilityState.badDreamsRound === round) continue;
         target.abilityState.badDreamsRound = round;
-        const amount = damageTeam(otherTeam,percentOf(target.hpStat,6));
+        const amount = damageUnit(target,otherTeam,percentOf(target.hpStat,6),round,logs);
         if (amount) logs.push(abilityLog(unit,round,`使${target.c.name}损失 ${amount} HP`,'recoil'));
       }
     }

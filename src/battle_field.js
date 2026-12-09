@@ -74,7 +74,7 @@
       const sand = environmentAt(unit.world,'weather',round);
       const hpByUnit = sand.hpByUnit ??= new Map();
       if (!hpByUnit.has(unit)) hpByUnit.set(unit,unit.hpStat);
-      const loss = damageTeam(team,percentOf(hpByUnit.get(unit),sand.turnDamage ?? 2));
+      const loss = damageUnit(unit,team,percentOf(hpByUnit.get(unit),sand.turnDamage ?? 2),round,logs);
       if (loss) logs.push(skillLog(unit,'沙暴',`损失 ${loss} HP`,'recoil'));
     }
     if (environmentAt(unit.world,'terrain',round)?.type === 'grass' && grounded(unit,round) && team.hp){

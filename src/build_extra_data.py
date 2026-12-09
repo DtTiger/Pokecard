@@ -367,7 +367,7 @@ def build_held_items(source):
         normal = type_ == "normal"
         condition = "" if normal else "且效果绝佳的"
         trigger = "damageTaken" if normal else "superEffectiveHit"
-        rows.append((key, "属性抗性果", 2, f"受到{name}属性{condition}攻击时消耗，伤害减半。",
+        rows.append((key, "属性抗性果", 1, f"受到{name}属性{condition}攻击时消耗，伤害减半。",
                      "typeResistMultiplier", 0.5, type_, trigger, "一次性。"))
     if len(rows) != 72 or len({row[0] for row in rows}) != 72:
         raise ValueError("道具清单必须包含 72 个不同的 key")

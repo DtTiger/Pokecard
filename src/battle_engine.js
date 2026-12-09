@@ -9,7 +9,7 @@
     };
   }
   const fractionOf = (hp, fraction) => Math.max(1, Math.floor(hp * fraction));
-  const effectOf = unit => unit.itemPaused || unit.exhausted
+  const effectOf = unit => unit.exhausted
     || battleMechanicItem(unit.item) && (unit.megaForm || unit.dynamaxUntil !== undefined)
     || abilityId(unit,unit.world?.round ?? 1) === 103 && !battleMechanicItem(unit.item)
     ? undefined : unit.item?.effectType;
@@ -24,6 +24,20 @@
     team.hp -= dealt;
     return dealt;
   };
+  const chargeGuard = unit => unit.charging?.move.chargeGuard ? 25 : 0;
+  const sharedGuard = (team,round) => activeEffects(team,round)
+    .filter(effect=>effect.oneGuard && !effect.used)
+    .sort((a,b)=>b.oneGuard-a.oneGuard)[0];
+  function damageUnit(unit,team,amount,round,logs){
+    if (amount <= 0 || !team.hp) return 0;
+    const guard = sharedGuard(team,round);
+    if (guard){
+      guard.used = true;
+      logs.push(skillLog(unit,guard.source,`首次伤害降低 ${guard.oneGuard}%`,'guard'));
+    }
+    const factor = (1-chargeGuard(unit)/100)*(1-(guard?.oneGuard ?? 0)/100);
+    return damageTeam(team,Math.max(1,Math.floor(amount*factor+1e-9)));
+  }
   const healTeam = (team, amount) => {
     if (!team.hp) return 0;
     const healed = Math.min(team.max - team.hp, amount);
@@ -44,24 +58,17 @@
       const heldItem = c.item || itemInfo(c.itemKey);
       const item = battleItemRestriction(c,heldItem,skill) ? null : heldItem;
       const unit = {c,baseCard:c,i,side,item,skill,weakness:false,effects:[],readyRound:1,maxReadyRound:1,skillHit:false,combo:0,
-                    hpStat:battleHpStat(c) * scale, boost:null, repeat:0, lastMove:'', guardedOnce:false,
+                    hpStat:battleHpStat(c) * scale, repeat:0, lastMove:'', guardedOnce:false,
                     abilityCounts:{}, abilityState:{}};
-      if (effectOf(unit) === 'paradoxAbilityBoost'){
-        let index = 1;
-        for (let j = 2; j <= 5; j++) if (c.stats[j] > c.stats[index]) index = j;
-        unit.boost = {index, item, value: index === 5 ? 1.5 : itemValue(item, 1.3)};
-        unit.item = null;
-      }
       return unit;
     });
-    const screen = units.find(unit => ['lightClay', 'screenDuration'].includes(effectOf(unit)));
     for (const unit of units){
       const move = effectOf(unit) === 'zMove' && zMoveFor(unit.c);
       if (!move) continue;
       unit.zMove = {target:'foe',tier:5,zMove:true,...move};
       break;
     }
-    return {max, hp:max, scale, units, screen, effects:[]};
+    return {max, hp:max, scale, units, effects:[]};
   }
 
   function formChanges(round, units, teams, random){
@@ -115,8 +122,9 @@
       value *= factor;
       items.push(trigger(unit, item, text, kind));
     };
-    if (unit.boost?.index === index){
-      add(unit.boost.item, unit.boost.value, `${STAT_CN[index]}为 ${percent(unit.boost.value)}`, index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
+    if (boosterStat(unit) === index){
+      const boost = index === 5 ? 1.5 : itemValue(unit.item,1.3);
+      add(unit.item,boost,`${STAT_CN[index]}为 ${percent(boost)}`,index === 5 ? 'order' : index % 2 ? 'boost' : 'guard');
     }
     if (unit.weakness && (index === 1 || index === 3)) value *= 1.5;
     const effect = effectOf(unit);
@@ -150,14 +158,16 @@
       * abilityStatFactor(unit,index,round) * environmentStatFactor(unit,index,round);
   }
 
+  function refreshCombatStats(unit,round){
+    unit.statTriggers = unit.c.stats.map(()=>[]);
+    unit.roundStats = unit.c.stats.map((base,index)=>index===0 ? base : combatStat(unit,index,unit.statTriggers[index],round));
+  }
+
   function actionOrder(units, teams, firstSide, random, round){
     for (const unit of units){
       // Resolve all stat-changing effects together before anyone takes an action.
       unit.effects = unit.effects.filter(effect => effect.end >= round);
-      unit.itemPaused = activeEffects(unit,round).some(effect => effect.suppressItem);
-      unit.statTriggers = unit.c.stats.map(() => []);
-      unit.roundStats = unit.c.stats.map((base, index) => index === 0
-        ? base : combatStat(unit, index, unit.statTriggers[index], round));
+      refreshCombatStats(unit,round);
       unit.planned = moveForRound(unit,teams[unit.side],round);
       unit.isAttacking = unit.planned?.damageClass !== 'status' && (!unit.planned?.charge || unit.charging?.round === round)
         && !(unit.planned?.id === 676 && teams[unit.side].hp <= teams[unit.side].max * .5)
@@ -225,15 +235,23 @@
     return amount;
   }
 
+  function clearHeldItem(unit,round){
+    const item = unit.item;
+    unit.abilityState.itemOwner = null;
+    unit.abilityState.itemExpires = null;
+    unit.abilityState.virtualFruit = false;
+    unit.item = null;
+    if (unit.roundStats) refreshCombatStats(unit,round);
+    return item;
+  }
+
   function consumeBerry(unit){
     const owner = unit.abilityState.itemOwner ?? unit;
     if (unit.item?.key === 'sitrus-berry' && !unit.abilityState.virtualFruit){
       owner.consumedBerry = owner.c.itemKey || `${unit.item.cardId}:0`;
     }
     unit.abilityState.lastFruit = unit.item;
-    unit.abilityState.itemOwner = null;
-    unit.abilityState.virtualFruit = false;
-    unit.item = null;
+    clearHeldItem(unit,unit.world?.round ?? 1);
   }
 
   function halfHpBerries(team, items){
@@ -270,6 +288,7 @@
     const record = (unit, text, kind, item = unit.item) => itemTriggers.push(trigger(unit, item, text, kind));
     const result = () => ({...ev, ...health(context.teams)});
     const attackEffect = effectOf(a), defendEffect = effectOf(d);
+    const heldByDefender = d.item;
     const moveKey = move ? `skill:${move.id}` : `basic:${atkType}:${physical}`;
     if (context.main){
       a.repeat = a.lastMove === moveKey ? a.repeat + 1 : 0;
@@ -333,19 +352,20 @@
       itemGuard = true;
       record(unit, text, 'guard');
     };
-    if (defender.screen && effectOf(defender.screen) && round <= 5) mitigate(defender.screen, 0.88, '全队减伤 12%');
+    const screen = round <= 5 && defender.units.find(unit=>['lightClay','screenDuration'].includes(effectOf(unit)));
+    if (screen) mitigate(screen,0.88,'全队减伤 12%');
     if (defendEffect==='firstSuperEffectiveGuard' && mult>1 && !d.guardedOnce){
       mitigate(d,itemValue(d.item,.5),'首次效果绝佳伤害减半');
       d.guardedOnce=true;
     }
     if (defendEffect === 'typeResistMultiplier' && d.item.effectTypeFilter === atkType && (mult > 1 || atkType === 'normal')){
       mitigate(d, itemValue(d.item, 0.5), '减半该属性伤害');
-      d.item = null;
+      consumeBerry(d);
     }
-    if (FIRST_HIT_GUARDS[defendEffect] && !d.guardedOnce){
+    const firstHitGuard = FIRST_HIT_GUARDS[defendEffect] && !d.guardedOnce;
+    if (firstHitGuard){
       mitigate(d, 0.9, `${FIRST_HIT_GUARDS[defendEffect]} · 首次受击减伤 10%`);
       d.guardedOnce = true;
-      if (defendEffect === 'clearNegativeStages') d.item = null;
     }
 
     ev.itemReduction = 1 - itemDefense;
@@ -377,21 +397,29 @@
         hit = defender.hp - 1;
         if (!sturdy) record(d, '承受致命一击，保留 1 HP', 'guard');
         itemGuard = true;
-        if (sash) d.item = null;
+        if (sash) clearHeldItem(d,round);
       }
     }
     ev.guarded = itemGuard || 1 - defenseFactor * itemDefense >= 0.30 || mult <= 0.5;
     ev.shieldType = itemGuard ? 'item' : mult <= 0.5 ? 'resist' : ev.guarded ? 'guard' : '';
     ev.dmg = damageTeam(defender, hit);
 
-    if (defendEffect === 'groundImmunityUntilHit'){
+    const resolveSecondary = () => {
+      if (!move || ability.suppressSecondary) return;
+      const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
+      applySecondary(prepared,{a,d,round,...context,power:context.totalPower,random,logs:itemTriggers,attacker,ev});
+    };
+    if (defender.hp && moveInterferesWithItem(move)) resolveSecondary();
+    const retainedItem = d.item && d.item === heldByDefender ? defendEffect : undefined;
+    if (retainedItem === 'groundImmunityUntilHit'){
       record(d, '气球破裂', 'break');
-      d.item = null;
+      clearHeldItem(d,round);
     }
-    if (defendEffect === 'weaknessPolicy' && mult > 1 && defender.hp){
+    if (retainedItem === 'clearNegativeStages' && firstHitGuard) clearHeldItem(d,round);
+    if (retainedItem === 'weaknessPolicy' && mult > 1 && defender.hp){
       record(d, '攻击和特攻提高 50%', 'boost');
       d.weakness = true;
-      d.item = null;
+      clearHeldItem(d,round);
     }
     ev.targetHealDmg = halfHpBerries(defender, itemTriggers);
 
@@ -406,12 +434,13 @@
       }
       if (attackEffect === 'healDamageFraction' || attackEffect === 'drainHealMultiplier'){
         const fraction = attackEffect === 'healDamageFraction' ? itemValue(a.item, 0.10) : 0.1;
-        ev.healDmg = healTeam(attacker, fractionOf(ev.dmg, fraction));
-        if (ev.healDmg) record(a, `回复 ${ev.healDmg} HP`, 'heal');
+        const healed = healTeam(attacker, fractionOf(ev.dmg, fraction));
+        ev.healDmg += healed;
+        if (healed) record(a, `回复 ${healed} HP`, 'heal');
       }
       if (move?.drain){
         const amount = percentOf(ev.dmg,move.drain);
-        if (ability.target === 64) ev.recoilDmg += damageTeam(attacker,Math.min(amount,percentOf(d.hpStat,15)));
+        if (ability.target === 64) ev.recoilDmg += damageUnit(a,attacker,Math.min(amount,percentOf(d.hpStat,15)),round,itemTriggers);
         else ev.healDmg += applySkillHeal(attacker,a,a,amount,round);
       }
       if (move?.leech && defender.hp && !d.c.types.includes('grass')){
@@ -420,32 +449,28 @@
       }
       if (guard?.reflect){
         const amount = Math.min(percentOf(ev.dmg,30),percentOf(a.hpStat,8));
-        ev.reflectDmg += damageTeam(attacker,amount);
+        ev.reflectDmg += damageUnit(a,attacker,amount,round,itemTriggers);
       }
-      if (ability.contact && defendEffect === 'contactDamageFraction'){
-        const reflected = damageTeam(attacker, fractionOf(attacker.max, itemValue(d.item, 1 / 6)));
+      if (ability.contact && retainedItem === 'contactDamageFraction'){
+        const reflected = damageUnit(a,attacker,fractionOf(attacker.max,itemValue(heldByDefender,1/6)),round,itemTriggers);
         ev.reflectDmg += reflected;
-        if (reflected) record(d, `反击伤害 ${reflected} HP`, 'reflect');
+        if (reflected) record(d, `反击伤害 ${reflected} HP`, 'reflect',heldByDefender);
       }
-      if (defendEffect === 'reflectDamage'){
-        const reflected = damageTeam(attacker,fractionOf(ev.dmg,itemValue(d.item,.2)));
+      if (retainedItem === 'reflectDamage'){
+        const reflected = damageUnit(a,attacker,fractionOf(ev.dmg,itemValue(heldByDefender,.2)),round,itemTriggers);
         ev.reflectDmg += reflected;
-        if (reflected) record(d,`反击伤害 ${reflected} HP`,'reflect');
+        if (reflected) record(d,`反击伤害 ${reflected} HP`,'reflect',heldByDefender);
       }
-      if (physical && defendEffect === 'stickyBarb' && !a.item && attacker.hp){
+      if (physical && retainedItem === 'stickyBarb' && d.item === heldByDefender && !a.item && attacker.hp){
         record(d, `转移给 ${a.c.name}`, 'transfer');
-        a.item = d.item;
-        d.item = null;
+        moveAbilityItem(d,a,undefined,round);
       }
       if (attackEffect === 'flinchChance' && defender.hp && random() < itemValue(a.item, 0.1)){
         applyStatus(d,{...a.item,abilitySource:a},round,'flinch',1,0,itemTriggers);
       }
     }
     if (defender.hp){
-      if (move && !ability.suppressSecondary){
-        const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
-        applySecondary(prepared,{a,d,round,...context,power:context.totalPower,random,logs:itemTriggers,attacker,ev});
-      }
+      if (!moveInterferesWithItem(move)) resolveSecondary();
       const poison = activeEffects(a,round).find(effect => effect.poisonOnHit && !effect.used);
       if (poison){ poison.used = true; applyStatus(d,{name:poison.source},round,'poison',2,5,itemTriggers); }
     }
@@ -487,8 +512,9 @@
         .sort((a,b) => b.leech.damage - a.leech.damage || b.end - a.end)[0];
       if (!seed) continue;
       const {caster,damage,heal} = seed.leech;
-      const dmg = damageTeam(team,damage);
-      const itemTriggers = [skillLog(target,seed.source,`损失 ${dmg} HP`,'recoil')];
+      const itemTriggers = [];
+      const dmg = damageUnit(target,team,damage,round,itemTriggers);
+      itemTriggers.push(skillLog(target,seed.source,`损失 ${dmg} HP`,'recoil'));
       const targetHealDmg = halfHpBerries(team,itemTriggers);
       events.push({round,side:target.side,i:target.i,dmg,healDmg:targetHealDmg,itemTriggers,...health(teams)});
       const healDmg = applySkillHeal(teams[caster.side],caster,caster,percentOf(dmg,heal),round);
@@ -505,9 +531,8 @@
     const units = [...teams[firstSide].units, ...teams[secondSide].units];
     teams.units = units;
     for (const unit of units) unit.world = teams;
-    const signature = side => teams[side].units.map(({c, skill, item, boost}) => {
-      const effectiveItem = item || boost?.item;
-      const key = effectiveItem ? c.itemKey || effectiveItem.key || effectiveItem.id : undefined;
+    const signature = side => teams[side].units.map(({c, skill, item}) => {
+      const key = item ? c.itemKey || item.key || item.id : undefined;
       return [c.key || c.id || c.name, skill?.id, key, c.level];
     });
     const random = seededRandom(hashStr(JSON.stringify([seed ?? 0, signature(firstSide), signature(secondSide)])));
@@ -525,7 +550,7 @@
       const order = actionOrder(units, teams, firstSide, random, round);
       const statuses = units.flatMap(unit=>{
         const effects = [...new Set(activeEffects(unit,round).flatMap(effect=>effect.status ? [effect.status] :
-          ['leech','taunt','seal','torment','healBlock','suppressItem'].filter(status=>effect[status])))];
+          ['leech','taunt','seal','torment','healBlock'].filter(status=>effect[status])))];
         return effects.length ? [{side:unit.side,i:unit.i,effects}] : [];
       });
       const events = opening;

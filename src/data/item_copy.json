@@ -27,7 +27,7 @@
   "powderAndWeatherImmunity": ["本场首次受到攻击", "First hit taken each battle", "首次受到的伤害减少10%。", "Reduces damage from the first hit taken by 10%."],
   "opponentStatDropImmunity": ["首次受到攻击或敌方降低能力时", "On the first hit taken or when an enemy lowers stats", "首次受到的伤害降低10%。同时抵消敌方招式及威吓试图造成的能力下降。", "Reduces damage from the first hit taken by 10%. Also prevents stat drops from enemy moves and Intimidate."],
   "clearNegativeStages": ["首次受到攻击或触发能力下降时", "On the first hit taken or when stats would fall", "首次受到攻击时减伤10%，或抵消一次能力下降，包括自身招式造成的下降。先发生哪一项就触发哪一项，并在本场消耗。", "Reduces damage from the first hit taken by 10% or prevents a stat drop, including one from the holder’s own move. The first of these effects to trigger consumes the item for this battle."],
-  "multiHitMinimum": ["使用按3.5段结算的招式时", "When using a move resolved as 3.5 hits", "使原本按3.5段结算的连续攻击改为4.5段。连续攻击特性生效时按4段结算。", "Makes moves that normally resolve as 3.5 hits resolve as 4.5 hits. Skill Link takes precedence and resolves them as 4 hits."],
+  "multiHitMinimum": ["使用标准2–5段招式时", "When using a standard 2–5 hit move", "随机命中4段或5段。连续攻击特性优先，固定结算4段。", "Rolls 4 or 5 hits. Skill Link takes precedence and fixes the count at 4."],
   "paradoxAbilityBoost": ["开战时", "Start of battle", "攻击、防御、特攻、特防和速度中，最高的一项提高{bonus}%。若最高项为速度，改为提高50%。", "Raises the highest non-HP stat by {bonus}%, or by 50% if Speed is the highest."],
   "screenDuration": ["前五回合", "First five rounds", "前五回合，全队受到的攻击伤害降低12%。", "Reduces attack damage taken by the whole team by 12% for the first five rounds."],
   "flinchChance": ["攻击造成直接伤害后", "After dealing direct damage", "每次造成直接伤害后，有{percent}%概率使目标下一回合畏缩，无法行动。", "After dealing direct damage, there is a {percent}% chance that the target flinches and cannot act next round."],

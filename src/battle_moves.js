@@ -61,7 +61,7 @@
       const effect = effectOf(unit);
       if (hostile && effect === 'opponentStatDropImmunity' || effect === 'clearNegativeStages'){
         logs.push(trigger(unit, unit.item, '抵消能力下降', 'guard'));
-        if (effect === 'clearNegativeStages') unit.item = null;
+        if (effect === 'clearNegativeStages') clearHeldItem(unit,round);
         return;
       }
     }
@@ -94,7 +94,8 @@
     return (hard ? [20,15,10,5,3] : [30,25,20,15,10])[tier] / 100;
   }
 
-  const hasSuppressibleItem = unit => unit.item && !battleMechanicItem(unit.item);
+
+  const moveInterferesWithItem = move => move?.secondary?.knockOff || move?.secondary?.stealItem || move?.secondary?.eatBerry;
 
   function applySecondary(move, context){
     const {a,d,round,main,first,power,random,logs,attacker,ev} = context;
@@ -117,13 +118,15 @@
     if (effect.stats) changeStats(target, move, round, effect.turns, effect.stats, logs,!effect.self);
     if (effect.healBlock) addEffect(d, move, round, effect.turns, {healBlock:effect.healBlock});
     if (effect.dispel) dispel(d, round);
-    if (effect.suppressItem && hasSuppressibleItem(d) && !d.itemSuppressedOnce
-        && !(abilityId(d,round) === 60 && abilityUse(d,'stickyHold'))){
-      addEffect(d, move, round, 2, {suppressItem:true});
-      d.itemSuppressedOnce = true;
-      logs.push(skillLog(d, move.name, '道具效果暂停 2 回合', 'break'));
+    if (!ev.dmg || a.side === d.side) return;
+    if (effect.knockOff && canInterfereWithItem(a,d,round,logs)){
+      const item = clearHeldItem(d,round);
+      logs.push(trigger(d,item,'道具被打掉，本场战斗失效','break'));
     }
-    if (effect.eatBerry && d.item?.key?.endsWith('-berry')){
+    if (effect.stealItem && !a.item && transferableAbilityItem(d) && canInterfereWithItem(a,d,round,logs)){
+      stealHeldItem(a,d,round,logs);
+    }
+    if (effect.eatBerry && isBerry(d.item) && canInterfereWithItem(a,d,round,logs)){
       const berry = d.item;
       consumeBerry(d);
       logs.push({...trigger(d,berry,'树果已被消耗','break'),consumed:true,i:d.i});
@@ -131,9 +134,15 @@
     }
   }
 
-  function targetPower(move, a, d, team, round){
-    const hits = move.hits === 3.5 && abilityId(a,round) === 92 ? 4
-      : move.hits === 3.5 && effectOf(a) === 'multiHitMinimum' ? 4.5 : move.hits || 1;
+  function moveHitCount(move,a,round,random){
+    if (!move.randomHits) return move.hits || 1;
+    if (abilityId(a,round) === 92) return 4;
+    if (effectOf(a) === 'multiHitMinimum') return 4 + Math.floor(random()*2);
+    const [min,max] = move.randomHits;
+    return min + Math.floor(random()*(max-min+1));
+  }
+
+  function targetPower(move, a, d, team, round, hits){
     let power = (move.power || 0) * hits;
     switch (move.id){
       case 57: if (d.charging?.move.id === 291) power *= 1.2; break;
@@ -141,7 +150,7 @@
         else if (abilityWeight(d,round) > abilityWeight(a,round)) power = 80; break;
       case 205: case 210: power *= 1 + Math.min(2, a.combo) * .5; break;
       case 263: if (ailment(a, round, 'burn', 'poison', 'toxic', 'paralyze')) power = 100; break;
-      case 282: if (hasSuppressibleItem(d)) power *= 1.5; break;
+      case 282: if (removableHeldItem(d)) power *= 1.5; break;
       case 323: power = Math.max(60, 130 * team.hp / team.max); break;
       case 360: if (a.roundStats[5] <= d.roundStats[5] * .5) power = 115; else if (a.roundStats[5] <= d.roundStats[5] * .75) power = 85; break;
       case 371: if (d.acted) power = 90; break;
@@ -171,9 +180,9 @@
       && (!effect.guardType || effect.guardType === type) && (!effect.guardClass || effect.guardClass === (physical ? 'physical' : 'special'))
       && (!effect.area || area) && !(move?.id === 280 && effect.guardClass === 'physical'));
     const shared = activeEffects(team, round);
-    const guard = shared.filter(e => e.oneGuard && !e.used).sort((a,b) => b.oneGuard - a.oneGuard)[0];
+    const guard = sharedGuard(team,round);
     const shield = shared.filter(e => e.shield > 0).sort((a,b) => b.shield - a.shield)[0];
-    const charge = d.charging?.move.chargeGuard ? 25 : 0;
+    const charge = chargeGuard(d);
     const factor = (1 - Math.max(charge, 0, ...guards.map(e => e.guard)) / 100) * (1 - (guard?.oneGuard || 0) / 100);
     return {factor, shield, guard};
   }
@@ -233,7 +242,7 @@
         break;
       case 171: if (abilityId(d,round) === 213 || ailment(d,round,'sleep')) status(d,'nightmare',1,16); break;
       case 174: ev.recoilDmg = damageTeam(attacker,percentOf(a.hpStat,12)); status(d,'curse',2,9); break;
-      case 182: case 197: case 596: add(attacker,1,{oneGuard:move.id === 182 ? 40 : move.id === 197 ? 35 : 20, reflect:move.id === 596}); break;
+      case 182: case 197: case 596: add(attacker,1,{oneGuard:move.id === 182 ? 40 : move.id === 197 ? 35 : 25, reflect:move.id === 596}); break;
       case 191: team(3,{attack:15,attackType:'ground'},onGround); break;
       case 204: stats([[1,-15]],2,[d]); break;
       case 219: team(3,{statusImmunity:['burn','poison','toxic'],controlWard:true}); break;
@@ -256,12 +265,13 @@
       case 483: team(5,{attack:15,attackType:'bug',guard:20},typed('bug')); break;
       case 601: stats([[3,15],[4,15]],3); break;
       case 608: stats([[1,-10]],2,[d]); break;
-      case 676: heal(d,25); break;
+      case 676: heal(d,15); break;
       case 913: team(3,{critBonus:10},unit=>!unit.c.types.includes('dragon')); team(3,{critBonus:15},typed('dragon')); break;
     }
   }
 
-  const maxMoveReady = (unit,round) => round <= unit.dynamaxUntil && round >= unit.maxReadyRound;
+  const maxMoveReady = (unit,round) => round <= unit.dynamaxUntil && round >= unit.maxReadyRound
+    && Object.hasOwn(GMAX_MOVES,unit.c.formKey);
 
   function moveForRound(unit, team, round){
     const effects = activeEffects(unit,round);
@@ -309,7 +319,7 @@
         continue;
       }
       const amount = ability === 85 && effect.status === 'burn' ? percentOf(effect.hpStat,effect.pct * .5) : effect.damage;
-      const dealt = damageTeam(team,amount);
+      const dealt = damageUnit(unit,team,amount,round,logs);
       if (dealt) logs.push({...skillLog(unit,effect.source,`${STATUS_NAMES[effect.status]}损失 ${dealt} HP`,'recoil'),i:unit.i,status:effect.status});
       damage += dealt;
     }
@@ -349,7 +359,7 @@
       }
       return [ev];
     }
-    if (!delayed && a.skill?.id === 210 && round >= a.readyRound && move?.id !== 210) a.combo = 0;
+    if (!delayed && a.skill?.id === 210 && move?.id !== 210) a.combo = 0;
     if (move?.zMove) a.zUsed = true;
     const cast = move && !forcedCharge && !forcedRepeat && !delayed
       ? {castMoveId:move.id,...(move.tier >= 3 ? {castTier:move.tier,castType:move.type} : {})} : {};
@@ -375,17 +385,19 @@
     const redirected = abilityRedirect(a,d,move,round);
     const healAlly = move?.id === 676 && attacker.hp <= attacker.max * .5;
     if (move?.damageClass === 'status' || healAlly){
-      d = healAlly ? adjacentAllies(a).sort((x,y)=>y.hpStat-x.hpStat)[0] ?? a : redirected;
+      const healTarget = healAlly && adjacentAllies(a).sort((x,y)=>y.hpStat-x.hpStat)[0];
+      d = healAlly ? healTarget ?? a : redirected;
       const ev = skillEvent(round,a,d,move,teams,cast,move.name);
       const foeTarget = move.target === 'foe';
       if (move.maxMove) a.maxReadyRound = round + move.cooldown + 1;
-      else if (!move.zMove) a.readyRound = round + (healAlly ? 1 : 5) + 1;
+      else if (!move.zMove) a.readyRound = round + (healAlly ? move.cooldown : 5) + 1;
       if (foeTarget && move.id === 86 && chosenAttack(a,d,move,round).mult === 0){
         ev.actionText += ' · 属性免疫';
         return [ev];
       }
       if (move.maxMove) applyMaxEffect(move,a,d,attacker,defender,round,ev,random);
       else if (move.zMove) applyZEffect(move,a,d,round,ev);
+      else if (healAlly && !healTarget) ev.actionText += ' · 无相邻队友';
       else if (!abilityBlocksUtility(a,d,move,round,ev)){
         const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
         applyUtility(prepared,a,d,attacker,round,ev);
@@ -398,11 +410,13 @@
     }
 
     const targets = [redirected];
-    if (move?.extraTargets){
+    if (move?.friendlyArea){
+      targets.push(...defender.units.filter(unit=>unit!==redirected),...attacker.units.filter(unit=>unit!==a));
+    } else if (move?.extraTargets){
       targets.push(...defender.units.filter(unit => unit !== d && (move.target === 'all' || Math.abs(unit.i - d.i) === 1)).slice(0,move.extraTargets));
-      if (move.friendlyArea) targets.push(...attacker.units.filter(unit=>unit !== a && Math.abs(unit.i-a.i) === 1));
     }
-    const powers = targets.map(target => move ? targetPower(move,a,target,attacker,round) : 0);
+    const hits = move ? moveHitCount(move,a,round,random) : 1;
+    const powers = targets.map(target => move ? targetPower(move,a,target,attacker,round,hits) : 0);
     // The existing extra-target power weights determine cooldown and secondary-effect odds.
     const totalPower = powers.reduce((sum,power,i) => sum + power * (i ? move.extraPower : 1),0)
       * (move?.fixedCrit ? 1.5 : 1);
@@ -410,7 +424,7 @@
     const continues = move?.id === 200 && !forcedRepeat;
     if (continues) a.locked = {round:round+1,move};
     else if (move?.maxMove) a.maxReadyRound = round + move.cooldown + 1;
-    else if (move && !move.zMove) a.readyRound = round + cooldownFor(totalPower) + 1;
+    else if (move && !move.zMove) a.readyRound = round + (move.id === 210 ? move.cooldown : cooldownFor(totalPower)) + 1;
     act.items = act.items || [];
     const events = [];
     for (const effect of a.effects) effect.usedThisCast = false;
