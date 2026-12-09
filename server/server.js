@@ -329,7 +329,7 @@ function saveBoard(){
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = 0; writeBoard(); }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],pokemonLevels:Record<string,number>|null,build:string}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],natures:number[],pokemonLevels:Record<string,number>|null,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -554,7 +554,8 @@ function sendBattle(a,b){
   const result = battle.simulate(a.cards,b.cards,a.level,b.level,a.id <= b.id ? 'me' : 'foe',seed);
   const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
     name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
-    skills:foe.skills,items:foe.items,pokemonLevels:foe.pokemonLevels || {},bot:!!foe.bot}});
+    skills:foe.skills,items:foe.items,natures:foe.natures || foe.cards.map(card => card.natureIndex),
+    pokemonLevels:foe.pokemonLevels || {},bot:!!foe.bot}});
   if (!settleRankSeason()){
     const error = {t:'error',code:'reward-unavailable',msg:'排行榜正在结算，请稍后重试。'};
     a.client.send(error);
@@ -735,9 +736,10 @@ server.on('upgrade', (req, socket) => {
       const skills = safeSkillSets(msg.skills);
       const items = safeSlotCards(msg.items, 40000, 49999).map((key, i) => lineup[i] ? key : '');
       const pokemonLevels = safePokemonLevels(msg.pokemonLevels,lineup);
+      const natures = Array.isArray(msg.natures) ? msg.natures.slice(0,lineup.length) : [];
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, skills, items, pokemonLevels, build:msg.build,
+        lineup, skills, items, natures, pokemonLevels, build:msg.build,
         deadline:Date.now()+MATCH_TIMEOUT
       };
       me.cards = battle.roster(me);
@@ -746,6 +748,7 @@ server.on('upgrade', (req, socket) => {
         return;
       }
       me.skills = me.cards.map(card => card.skillKey);
+      me.natures = me.cards.map(card => card.natureIndex);
       queue = queue.filter(x => x !== joined && x.id !== p.id);
       joined = me;
       queue.push(me);

@@ -8503,7 +8503,7 @@ function miniLoop(now){
     else{
       rendered++;if(!miniPack.tried)initMiniPack();
       if(miniPack.ok&&!miniPack.gl.isContextLost()){drawMini(item,(item.phase*1.3+.6)*1000);item.fallback=false;}
-      else{const img=new Image(),key=item.key,lang=LANG,h=Math.round(c.clientHeight*2);item.fallback=true;img.onload=()=>{if(c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback&&lang===LANG){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
+      else{const img=new Image(),key=item.key,lang=LANG,h=Math.round(c.clientHeight*2);item.fallback=true;img.onload=()=>{if(miniPack.items.has(item)&&c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback&&lang===LANG){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
     }
     item.drawnAt=w;
   }
@@ -9465,7 +9465,7 @@ function readUrPity(value,keys,gifted){
   return keys.some(key=>!gifts.has(key)&&loadPerson(key).tier===4)?-1:0;
 }
 function load(){
-  const fresh={keys:[],pokemonExp:{},pokemonExpPoints:0,favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],trophy:null,level:{lv:1,charge:0},parked:{}};
+  const fresh={keys:[],pokemonExp:{},pokemonExpPoints:0,duplicatePokemonGuideSeen:false,favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],trophy:null,level:{lv:1,charge:0},parked:{}};
   try{
     const raw=JSON.parse(localStorage.getItem(STORE));
     if(!raw)return fresh;
@@ -9525,7 +9525,7 @@ function load(){
     const rankRewardReceipts=Array.isArray(raw.rankRewardReceipts)?raw.rankRewardReceipts.filter(id=>typeof id==='string'&&/^.{1,32}:[1-9][0-9]*$/.test(id)):[];
     const rankRewardNotices=Array.isArray(raw.rankRewardNotices)?raw.rankRewardNotices.filter(rank=>Number.isInteger(rank)&&rank>=1&&rank<=10):[];
     const comboLoginGiftDay=typeof raw.comboLoginGiftDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raw.comboLoginGiftDay)?raw.comboLoginGiftDay:undefined;
-    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,comboLoginGiftDay,pokemonExp,pokemonExpPoints,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
+    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,comboLoginGiftDay,pokemonExp,pokemonExpPoints,duplicatePokemonGuideSeen:raw.duplicatePokemonGuideSeen===true,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
   }catch{
     storageIssue=true;
     return fresh;
@@ -11764,7 +11764,7 @@ revealSkip.addEventListener('click',()=>{
 function ceremony(person){
   const tier=person.tier,colors=TIER_COLORS[tier],at=(ms,run)=>revealTimers.push(setTimeout(run,ms));
   const present=()=>presentCard(person,true);
-  revealSkip.hidden=tier<3||resultSource!=='home';
+  revealSkip.hidden=tier<2||resultSource!=='home';
   at(REVEAL_DONE[tier],()=>{
     if(card.classList.contains('hold'))present();
     finishCardReveal();

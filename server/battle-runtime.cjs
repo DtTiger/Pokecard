@@ -8,6 +8,23 @@ const LEARNSETS = DATA.learnsets;
 const CARD_EDITION_STRIDE = 25;
 const MAX_POKEMON_LEVEL = 100;
 const DEX_LEVEL = 1;
+const BATTLE_NATURES = [
+  ['勤奋', -1, -1], ['坦率', -1, -1], ['害羞', -1, -1], ['浮躁', -1, -1], ['认真', -1, -1],
+  ['孤独', 1, 2], ['固执', 1, 3], ['顽皮', 1, 4], ['勇敢', 1, 5],
+  ['大胆', 2, 1], ['淘气', 2, 3], ['乐天', 2, 4], ['悠闲', 2, 5],
+  ['内敛', 3, 1], ['马虎', 3, 2], ['慢吞吞', 3, 4], ['冷静', 3, 5],
+  ['温和', 4, 1], ['温顺', 4, 2], ['慎重', 4, 3], ['自大', 4, 5],
+  ['胆小', 5, 1], ['急躁', 5, 2], ['开朗', 5, 3], ['天真', 5, 4]
+];
+const DEFAULT_BATTLE_NATURE = 0;
+const normalizeBattleNature = index => Number.isInteger(index) && index >= 0 && index < BATTLE_NATURES.length
+  ? index : DEFAULT_BATTLE_NATURE;
+
+function battleNatureStats(stats, index){
+  const [,up,down] = BATTLE_NATURES[normalizeBattleNature(index)];
+  return stats.map((value,stat) => stat === up ? Math.floor(value * 110 / 100)
+    : stat === down ? Math.floor(value * 90 / 100) : value);
+}
 function hashStr(str){
   let value = 2166136261;
   for (let i = 0; i < str.length; i++) value = Math.imul(value ^ str.charCodeAt(i),16777619);
@@ -2263,7 +2280,7 @@ const moveInfo = key => movesById.get(cardId(key));
 const itemInfo = key => itemsById.get(cardId(key));
 const tierFor = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
 
-function battleCard(key, level, selection, itemKey){
+function battleCard(key, level, selection, itemKey, natureIndex){
   if (!key || canonicalPokemonKey(key) !== key) return null;
   const [id,code] = key.split(':').map(Number);
   const variant = formById.get(id), standard = monById.get(id);
@@ -2272,7 +2289,8 @@ function battleCard(key, level, selection, itemKey){
   const base = variant?.stats || genStats?.[0] || standard[3];
   const bst = variant?.bst ?? genStats?.[1] ?? standard[4];
   level = normalizePokemonLevel(level);
-  const stats = leveledPokemonStats(base,level,id);
+  natureIndex = normalizeBattleNature(natureIndex);
+  const stats = battleNatureStats(leveledPokemonStats(base,level,id),natureIndex);
   const versions = variant?.versions;
   const versionId = variant ? versions?.[hashStr(String(id)) % versions.length] || DATA.vers[0].id : version.id;
   const types = variant?.types || standard[2];
@@ -2281,19 +2299,19 @@ function battleCard(key, level, selection, itemKey){
   const skillKey = firstMatchingSkill(selection,key => canLearn(learnForm,moveInfo(key)));
   const skill = moveInfo(skillKey);
   const {mega,gmax} = battleFormOptions(learnForm,item,skill);
-  const evolution = gmax ? battleCard(canonicalMonKey(gmax.id),level) : null;
-  const megaForms = mega.map(form=>battleCard(canonicalMonKey(form.id),level));
+  const evolution = gmax ? battleCard(canonicalMonKey(gmax.id),level,'','',natureIndex) : null;
+  const megaForms = mega.map(form=>battleCard(canonicalMonKey(form.id),level,'','',natureIndex));
   return {id,key,bst,base,stats,versionId,name:variant?.name || standard[1],types,
     ability: abilityFor(DATA.abilities,id,versionsById.get(versionId)),
     tier:dexOnlyForm(variant) ? 5 : tierFor(bst),
-    skill,skillKey,item,itemKey:item ? itemKey : '',evolution,megaForms,level,
+    skill,skillKey,item,itemKey:item ? itemKey : '',evolution,megaForms,level,natureIndex,
     formType:variant?.formType,formKey:variant?.key,baseId:variant?.baseId};
 }
 
 function roster(player, cap = 1800){
   if (!Array.isArray(player.lineup) || player.lineup.length !== 3 || new Set(player.lineup).size !== 3) return null;
   const cards = player.lineup.map((key,i) => battleCard(key,player.pokemonLevels?.[key],
-    player.skills?.[i],player.items?.[i]));
+    player.skills?.[i],player.items?.[i],player.natures?.[i]));
   if (cards.some(card => !card || dexOnlyForm(card)) || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
   return cards;
 }
@@ -2355,4 +2373,4 @@ function createBot(level,hard,seed,previousIndex){
   return {...bot,level,points:0,bot:true,pokemonLevels:Object.fromEntries(bot.lineup.map((key,i)=>[key,levels[(i+index) % 3]]))};
 }
 
-module.exports = {build:'01d13fa9f65af6bf', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'23aa0ef2afc492fc', roster, createBot, simulate, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};

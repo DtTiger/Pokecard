@@ -1,13 +1,13 @@
 const POKEMON_PULL_WEIGHTS = [10000,5000,3000,1500,500];
-const PACK_DRAW_RULES = 2;
+const PACK_DRAW_RULES = 3;
 const GOLD_MASTER_BALL = {name:'黄金大师球', ball:'master', fixedSize:3, fixedTier:4};
 const PACK_CONF = {
   base:      {name:'精灵球', ball:'poke'},
   poke:      {name:'精灵球', ball:'poke'},
-  great:     {name:'超级球', ball:'great'},
-  ultra:     {name:'高级球', ball:'ultra'},
-  beast:     {name:'究极球', ball:'beast'},
-  master:    {name:'大师球', ball:'master'},
+  great:     {name:'超级球', ball:'great', minTier:1},
+  ultra:     {name:'高级球', ball:'ultra', minTier:2},
+  beast:     {name:'究极球', ball:'beast', minTier:3},
+  master:    {name:'大师球', ball:'master', minTier:4},
   gold:      GOLD_MASTER_BALL,
   goldFamous:GOLD_MASTER_BALL,
   repeat:  {name:'重复球', ball:'repeat',  type:'normal'},

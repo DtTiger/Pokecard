@@ -419,16 +419,16 @@
     uniquePokemon[grade].set(key,{id,vi:edition,dex:form?.baseId ?? id,types:form?.types ?? MON_BY_ID.get(id)[2]});
   })));
   const pokemonByTier = uniquePokemon.map(pool=>[...pool.values()]);
-  const typedDraws = new Map();
-  for (const kind of typeBallPacks){
-    const {type} = PACK_CONF[kind];
-    const pokemon = pokemonByTier.map(pool=>pool.filter(card=>card.types.includes(type)));
+  // These forms and moves were DR in build 6581a529, so they are outside its restored pools.
+  const restoredPokemon = pokemonByTier.map(pool=>pool.filter(card=>SPECIAL_BY_ID.get(card.id)?.formType !== 'ultra'));
+  const oldDiamondMoves = new Set([30057,30063,30143,30153,30157,30248,30257,30370,30405,30434,30435,30482,30572,30620,30678]);
+  const restoredDraws = new Map(Object.values(PACK_CONF).filter(conf=>conf.type || conf.minTier !== undefined).map(conf=>{
+    const pokemon = restoredPokemon.map((pool,grade)=>conf.type ? pool.filter(card=>card.types.includes(conf.type))
+      : grade >= conf.minTier ? pool : []);
+    const skills = MOVES_BY_TIER.map(pool=>conf.type ? pool.filter(id=>!oldDiamondMoves.has(id) && MOVE_BY_CARD_ID.get(id).type === conf.type) : []);
     const odds = normalizePackWeights(POKEMON_PULL_WEIGHTS.map((weight,grade)=>pokemon[grade].length ? weight : 0));
-    const skills = MOVES_BY_TIER.map(pool=>pool.filter(id=>MOVE_BY_CARD_ID.get(id).type===type));
-    const skillChances = odds.map((chance,grade)=>skills[grade].length ? chance * skillShare : 0);
-    const skillChance = skillChances.reduce((sum,chance)=>sum + chance,0);
-    typedDraws.set(type,{pokemon,odds,skills,skillChance,skillOdds:normalizePackWeights(skillChances),skillChances});
-  }
+    return [conf,{pokemon,skills,odds}];
+  }));
   const baseOdds = normalizePackWeights(POKEMON_PULL_WEIGHTS);
   const mixedSlots = {
     mixed:normalizePackWeights(POKEMON_PULL_WEIGHTS.map((weight,grade)=>grade>=3 ? weight : 0)),
@@ -440,8 +440,7 @@
     if (conf.kind === 'candy') return skillOdds.map((chance,grade)=>chance * skillShare + candyOdds[grade] * (1 - skillShare));
     if (conf.slots) return PACK_GRADES.map((_,grade)=>conf.slots.reduce((sum,slot)=>
       sum + (typeof slot === 'number' ? Number(slot===grade) : mixedSlots[slot][grade]),0) / conf.slots.length);
-    const typed = typedDraws.get(conf.type);
-    return typed ? typed.odds.map((chance,grade)=>chance * (1 - typed.skillChance) + typed.skillChances[grade]) : baseOdds;
+    return restoredDraws.get(conf)?.odds ?? baseOdds;
   }
   for (const [key,conf] of Object.entries(PACK_CONF)) PACK_KINDS[key].weights = packOdds(conf);
 
@@ -473,9 +472,11 @@
       person = Math.random() < skillShare ? moveCard(pick(MOVES_BY_TIER[rollPackGrade(skillOdds)]))
         : itemCard(pick(ITEMS_BY_TIER[rollPackGrade(candyOdds)]));
     } else{
-      const typed = typedDraws.get(conf.type);
-      person = typed && Math.random() < typed.skillChance ? moveCard(pick(typed.skills[rollPackGrade(typed.skillOdds)]))
-        : drawPackPokemon(typed ? typed.pokemon[rollPackGrade(typed.odds)] : pokemonByTier[rollPackGrade(baseOdds)]);
+      const restored = restoredDraws.get(conf);
+      const grade = rollPackGrade(restored?.odds ?? baseOdds);
+      const skills = restored?.skills[grade];
+      person = skills?.length && Math.random() < skillShare ? moveCard(pick(skills))
+        : drawPackPokemon((restored?.pokemon ?? pokemonByTier)[grade]);
     }
     return {person,queue:[]};
   };
@@ -525,16 +526,85 @@
     if (first || !received || !who.__mon) return first;
     const key = personKey(who), mon = who.__mon, notices = [];
     const amount = duplicatePokemonExperience(trainerLevel);
+    const previous = save.pokemonExp[key] ?? 0;
     const overflow = grantPokemonExperience(key,mon,amount,notices);
     if (overflow !== amount){
       const upgraded = pokemonFromKey(key);
       who.attributes = upgraded.attributes;
       who.__mon = upgraded.__mon;
     }
+    const ownNoticeCount = notices.length;
     if (overflow) distributeOverflowExperience(key,mon,overflow,notices);
+    if (!save.duplicatePokemonGuideSeen){
+      const before = capPokemonExperience(mon.id,previous);
+      who.duplicatePokemonXp = {before, after:before + amount - overflow, transfers:notices.slice(ownNoticeCount)};
+    }
     who.enhancementNotice = notices.join(' · ');
     return first;
   };
+
+  function showDuplicatePokemonGuide(person){
+    const receipt = person?.duplicatePokemonXp;
+    if (save.duplicatePokemonGuideSeen || !receipt || screen !== 'result' || resultSource !== 'home' ||
+        person !== viewed || dialog.open || card.classList.contains('hold')) return;
+
+    const mon = person.__mon, name = safe(tr(mon.name));
+    const oldLevel = pokemonLevelFor(mon.id,receipt.before), level = pokemonLevelFor(mon.id,receipt.after);
+    const earned = receipt.after - receipt.before;
+    const remaining = pokemonExperienceToNextLevel(mon.id,receipt.after);
+    const thresholds = pokemonExperienceTable(mon.id);
+    const progress = remaining ? receipt.after - thresholds[level - 1] : 0;
+    const title = tr('抽到重复卡');
+    const levelText = oldLevel === level ? `Lv.${level}` : `Lv.${oldLevel} → Lv.${level}`;
+    openDialog(title,`<div class="duplicate-pokemon-guide">
+      <section data-duplicate-card>
+        <div class="duplicate-pokemon-preview rarity-frame ${RARITIES[person.tier].key}">
+          <canvas width="336" height="176" aria-hidden="true"></canvas>
+          <div><strong>${name}</strong><span>${safe(tr('第' + mon.gen + '世代'))} · Lv.${oldLevel}</span></div>
+        </div>
+        <p>${tr('再抽到同世代的同名宝可梦，就能获得经验。经验攒够就会升级。')}</p>
+      </section>
+      <section class="duplicate-pokemon-xp" data-duplicate-xp hidden>
+        <p>${name} · ${levelText}</p>
+        ${earned ? `<strong>${safe(tr('经验 +' + number(earned)))}</strong>` : ''}
+        ${remaining ? `<progress value="${progress}" max="${progress + remaining}" aria-label="${safe(tr('下一级经验进度'))}"></progress>
+          <p>${safe(tr('还需要' + number(remaining) + '点经验升级'))}</p>` : `<p>${tr('最大等级')}</p>`}
+        ${receipt.transfers.map(notice => `<p>${safe(tr(notice))}</p>`).join('')}
+      </section>
+      <div class="duplicate-pokemon-actions">
+        <button type="button" class="claim" data-duplicate-next>${tr('下一步')}</button>
+        <button type="button" class="claim" data-duplicate-prev hidden>${tr('上一步')}</button>
+        <button type="button" class="claim" data-duplicate-done hidden>${tr('知道了')}</button>
+      </div>
+    </div>`,null,{requiresAcknowledgement:true});
+
+    const guide = byId('dialogBody').querySelector('.duplicate-pokemon-guide');
+    portrait(guide.querySelector('canvas'),person);
+    const cardPage = guide.querySelector('[data-duplicate-card]'), xpPage = guide.querySelector('[data-duplicate-xp]');
+    const next = guide.querySelector('[data-duplicate-next]'), prev = guide.querySelector('[data-duplicate-prev]');
+    const done = guide.querySelector('[data-duplicate-done]');
+    function showExperience(show){
+      cardPage.hidden = next.hidden = show;
+      xpPage.hidden = prev.hidden = done.hidden = !show;
+      const heading = byId('dialogTitle');
+      heading.textContent = show ? tr('经验增加') : title;
+      dialog.scrollTop = 0;
+      heading.focus({preventScroll:true});
+    }
+    next.addEventListener('click',()=>showExperience(true));
+    prev.addEventListener('click',()=>showExperience(false));
+    done.addEventListener('click',()=>{
+      save.duplicatePokemonGuideSeen = true;
+      storeSave();
+      dialog.close();
+    });
+  }
+  const showOriginalEnhancement = showCardEnhancement;
+  showCardEnhancement = function(person){
+    showOriginalEnhancement(person);
+    showDuplicatePokemonGuide(person);
+  };
+  dialog.addEventListener('close',()=>showDuplicatePokemonGuide(viewed));
 
   /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
   advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
@@ -1508,7 +1578,19 @@
       box-sizing:border-box;block-size:calc(4lh + 24px);overflow:auto}
     .binder-ability strong{display:block;margin-bottom:2px;color:#3d284a}
     .binder-ability p{margin:0}
-    .binder-ability[hidden]{display:none}`;
+    .binder-ability[hidden]{display:none}
+    .duplicate-pokemon-guide [hidden]{display:none}
+    .duplicate-pokemon-preview{overflow:hidden;border:1px solid #c7b5c6;border-radius:10px;background:var(--slab)}
+    .duplicate-pokemon-preview canvas{display:block;width:100%;height:auto}
+    .duplicate-pokemon-preview>div{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:3px 8px;
+      padding:8px 10px;background:#faf6ed;color:#34253b}
+    .duplicate-pokemon-preview strong{font-size:16px}
+    .duplicate-pokemon-xp{text-align:center;padding:6px 0}
+    .duplicate-pokemon-xp strong{display:block;margin:5px 0;font-size:23px;color:#623b10}
+    .duplicate-pokemon-xp progress{display:block;width:100%;height:10px;margin-top:10px;accent-color:#866096}
+    .duplicate-pokemon-actions{display:flex;gap:8px;margin-top:12px}
+    .duplicate-pokemon-actions .claim{min-height:44px;flex:1;letter-spacing:0;text-indent:0}
+    .duplicate-pokemon-actions [data-duplicate-prev]{background:#eee5f0;color:#362a40}`;
     document.head.appendChild(st);
   } catch (err){}
 
@@ -1744,15 +1826,27 @@
     return true;
   }
   mountMiniPack = function(canvas, key, phase, roll){
-    if (!mobileRender || canvas.closest('#marketView')) return _mountMini(canvas, key, phase, roll);
+    unmountMiniPack(canvas);
+    canvas.classList.remove('static-tray-pack');
+    canvas.style.removeProperty('background');
+    if (!mobileRender || !tray.contains(canvas)) return _mountMini(canvas, key, phase, roll);
     try {
-      if (!paintTrayPackThumb(canvas, key)) return _mountMini(canvas, key, phase, roll);
-      canvas.classList.add('mini-sway');
-      canvas.style.setProperty('--ph', (-((phase || 0) * 1.7) % 5).toFixed(2) + 's');
-    } catch (e){ return _mountMini(canvas, key, phase, roll); }
+      const ctx = canvas.getContext('2d');
+      if (ctx && paintTrayPackThumb(canvas, key)){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        canvas.classList.add('mini-sway','static-tray-pack');
+        canvas.style.setProperty('--ph', (-((phase || 0) * 1.7) % 5).toFixed(2) + 's');
+        return;
+      }
+    } catch (e){}
+    canvas.style.removeProperty('background');
+    return _mountMini(canvas, key, phase, roll);
   };
+  if (mobileRender) for (const {canvas,key,phase,roll} of [...miniPack.items]){
+    if (tray.contains(canvas)) mountMiniPack(canvas,key,phase,roll);
+  }
   document.addEventListener('langchange', () => {
-    for (const canvas of tray.querySelectorAll('canvas.mini-sway')) paintTrayPackThumb(canvas, canvas.dataset.mini);
+    for (const canvas of tray.querySelectorAll('canvas.static-tray-pack')) paintTrayPackThumb(canvas, canvas.dataset.mini);
   });
 
   /* ---------- 长按批量开包 ---------- */

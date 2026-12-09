@@ -13,8 +13,6 @@
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
   const TEAM_BST_LIMIT = 1800;
   const BST_HINT = `阵容种族值总和不能超过 ${TEAM_BST_LIMIT}`;
-  /* 对战结算：50% 概率额外掉 1 个特殊卡包（属性球 / 究极球，不含大师球） */
-  const SPECIAL_RATE = .5;
   /* 每日前 5 场：每场结算额外送 1 包，高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张 */
   const DAILY_BATTLES = 5;
   const TEAM_SIZE = 3;
@@ -75,9 +73,11 @@
   /* ---------------- 存档 ---------------- */
   const emptyLineup = () => Array(TEAM_SIZE).fill('');
   const slotKeys = list => emptyLineup().map((_, i) => Array.isArray(list) && typeof list[i] === 'string' ? list[i] : '');
+  const slotNatures = list => emptyLineup().map((_, i) => normalizeBattleNature(Array.isArray(list) ? list[i] : undefined));
   const LINEUP_PRESETS = 3;
   const normalizeLineup = (raw, index) => ({
     lineup:slotKeys(raw?.lineup).map(S.canonicalLineupKey), skills:emptyLineup().map((_, i) => raw?.skills?.[i] || ''), items:slotKeys(raw?.items),
+    natures:slotNatures(raw?.natures),
     lineupInitialized: index !== 0 || raw?.lineupInitialized === true
   });
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -171,21 +171,24 @@
   function fb(c){
     return `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
-  function cardOf(key, level, selection = '', itemKey = ''){
+  function cardOf(key, level, selection = '', itemKey = '', natureIndex = DEFAULT_BATTLE_NATURE){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
     const canonical = canonicalPokemonKey(key);
     const m = canonical && S.info(canonical,level);
     if (!m || m.dexOnly || Number(m.id) !== keyId(key)) return null;
+    natureIndex = normalizeBattleNature(natureIndex);
     const skillKey = S.firstMatchingSkill(selection,key => S.canLearn(m,moveInfo(key)));
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
     const {mega,gmax} = battleFormOptions(m,item,skill);
     const loadForm = form => {
       const key = canonicalMonKey(form.id);
-      return {...S.info(key,m.level),key,formKey:form.key};
+      const meta = S.info(key,m.level);
+      return {...meta,key,formKey:form.key,stats:battleNatureStats(meta.stats,natureIndex)};
     };
     const evolution = gmax ? loadForm(gmax) : null;
     const megaForms = mega.map(loadForm);
-    return {...m,key:canonical,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
+    return {...m,key:canonical,stats:battleNatureStats(m.stats,natureIndex),natureIndex,
+      skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
@@ -261,17 +264,20 @@
     .po-lineup-main .po-row{flex-wrap:wrap;gap:4px}
     .po-lineup-name{font-size:14px;font-weight:900;letter-spacing:.02em;color:#1d1522}
     .po-lineup-bst{color:var(--pmut);font-size:9px;font-weight:700;white-space:nowrap}
-    .po-unit-meta{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;color:#514855;font-size:11px}
+    .po-unit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;min-width:0;max-width:100%;color:#514855;font-size:11px}
     .po-meta-divider{flex:none;color:#8b808b}
     .po-unit-level{flex:none;font-weight:850}
-    .po-unit-version{min-width:0;overflow-wrap:anywhere}
+    .po-unit-generation,.po-unit-nature{min-width:0;overflow-wrap:anywhere}
     .po-unit-meta .poke-ability-tag{min-width:0;flex:0 1 auto}
     .po-lineup-main > .po-unit-meta{margin-top:6px}
     .po-tag.dia{background:linear-gradient(120deg,#dff4ff,#efe4ff);color:#205b99;border:1px solid #80c9f588}
-    .po-unit-actions{display:flex;gap:6px;margin-top:8px}
-    .po-equip-slots{display:grid;grid-template-rows:1fr 1fr;gap:7px}
+    .po-unit-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    .po-equip-slots{display:grid;align-content:start;grid-template-rows:auto auto auto;gap:5px}
     .po-equip-slot,.po-mini-btn{border:1px solid var(--pline);border-radius:10px;background:#fffdf8;color:inherit;cursor:pointer;transition:transform .14s ease,border-color .14s ease,background .14s ease}
     .po-equip-slot{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:23px 8px 7px;text-align:left;min-width:0;min-height:44px}
+    .po-equip-slot.skill,.po-equip-slot.nature{min-height:40px;padding:4px 6px;gap:2px}
+    .po-equip-slot.skill .po-equip-label,.po-equip-slot.nature .po-equip-label{position:static}
+    .po-equip-slot.nature{border-color:#8c6eab66;background:#f2ebf8}
     .po-equip-slot.empty{border-style:dashed;border-color:#221b2530;background:#ffffff78;align-items:center;color:#7d7282}
     .po-equip-slot.item.filled{border-color:#c8933b66;background:linear-gradient(155deg,#fffdf6,#fbf1dc)}
     .po-equip-slot.item.filled .po-equip-name{background:#684432;color:#fff7ed}
@@ -291,6 +297,9 @@
     .po-equip-label{position:absolute;top:7px;left:8px;font-size:9px;font-weight:900;line-height:1.2;letter-spacing:.08em;padding:1px 5px;border-radius:5px;background:#221b250e;color:#5c5566}
     .po-equip-slot.item.filled .po-equip-label{background:#b8873f1f;color:#8a5a12}
     .po-equip-effect{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    .po-nature-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 6px;font-variant-numeric:tabular-nums}
+    .po-nature-preview span{min-width:0;overflow-wrap:anywhere}
+    .po-swap-select{display:block;width:100%;min-height:42px;margin-top:10px;padding:6px 8px;border:1px solid #cbbacf;border-radius:8px;background:#fffaf4;color:#322438;font:inherit}
     .po-mini-btn{min-height:28px;padding:3px 9px;font-size:11px;font-weight:700}
     .po-type{box-shadow:inset 0 -2px var(--po-type-color,transparent)}
     .po-pick-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
@@ -485,7 +494,7 @@
     .mt-unit b{max-width:100%;font-size:10.5px;font-weight:900;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .mt-unit .mt-sub{max-width:100%;display:flex;gap:3px;align-items:center;justify-content:center;
       font-size:8.5px;color:var(--pmut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
-    .mt-unit-types,.mt-unit-ability{display:flex;align-items:center;justify-content:center;gap:2px;min-height:15px;max-width:100%}
+    .mt-unit-types{display:flex;align-items:center;justify-content:center;gap:2px;min-height:15px;max-width:100%}
     .mt-unit .po-unit-meta{justify-content:center;gap:2px;font-size:8px}
     .mt-unit .poke-ability-tag{min-height:15px;padding:1px 4px;font-size:9px;text-align:center}
     .mt-unit .po-unit-meta .poke-ability-tag{font-size:8px;padding-inline:3px}
@@ -614,9 +623,9 @@
     .po-reward .rw-title{position:relative;flex:none;font-size:11.5px;font-weight:900;letter-spacing:.02em;color:#8a5a12}
     .po-reward .rw-tag{position:relative;flex:none;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:7px;
       background:#8a5a12;color:#ffeec2}
-    .po-reward .rw-line{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:3px;
-      font-size:10px;font-weight:800;color:#5c4525}
-    .po-reward .rw-cell{padding:1px 4px;border-radius:7px;background:#ffffffb0;border:1px solid #e0b35e40;color:#6b5124;white-space:nowrap}
+    .po-reward .rw-line{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-wrap:nowrap;gap:3px;
+      overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;font-size:10px;font-weight:800;color:#5c4525}
+    .po-reward .rw-cell{flex:none;padding:1px 4px;border-radius:7px;background:#ffffffb0;border:1px solid #e0b35e40;color:#6b5124;white-space:nowrap}
     .po-reward .rw-cell.hit{background:#ffeec4;border-color:#d8a03a;color:#8a3f00}
     .po-reward .rw-cell.miss{color:#a3957c;background:#ffffff70;border-style:dashed}
     .po-reward .rw-sep{font-style:normal;color:#c9a86c;flex:none}
@@ -765,17 +774,18 @@
       assignedItems.push(key);
       return key;
     });
+    const natures = next.map((key,i)=>key && key === team.lineup[i] ? normalizeBattleNature(team.natures[i]) : DEFAULT_BATTLE_NATURE);
     const changed = (list, before) => list.some((key, i) => key !== before?.[i]);
     if (initialized !== team.lineupInitialized || changed(next, team.lineup)
-        || changed(skills, team.skills) || changed(items, team.items)){
-      Object.assign(team, {lineup: next, lineupInitialized: initialized, skills, items});
+        || changed(skills, team.skills) || changed(items, team.items) || changed(natures, team.natures)){
+      Object.assign(team, {lineup: next, lineupInitialized: initialized, skills, items, natures});
       savePvp();
     }
     return next;
   }
   const slotCard = (key, i) => {
-    const {skills, items} = activeLineup();
-    return cardOf(key, undefined, skills[i], items[i]);
+    const {skills, items, natures} = activeLineup();
+    return cardOf(key, undefined, skills[i], items[i], natures[i]);
   };
   const lineupCards = () => ensureLineup().map(slotCard).filter(Boolean);
   const equipment = {
@@ -855,9 +865,11 @@
   const FORM_NAMES = {ultra: '究极', regional: '地区形态', variant: '其他特殊形态'};
   const unitTypes = c => c.types.map(type => typeTag(type)).join('');
   const unitAbility = ability => ability?.name ? `<span class="poke-ability-tag">${esc(ability.name)}</span>` : '';
-  function unitMeta(c){
-    const parts = ['<strong class="po-unit-level">Lv.' + c.level + '</strong>',
-      '<span class="po-unit-version">' + esc(S.pokemonVersionNames(c)) + '</span>', unitAbility(c.ability)];
+  const natureName = c => tr(BATTLE_NATURES[normalizeBattleNature(c.natureIndex)][0]);
+  function unitMeta(c, showLevel = true){
+    const parts = [showLevel ? `<strong class="po-unit-level">Lv.${c.level}</strong>` : '',
+      `<span class="po-unit-generation">${esc(tr('第' + c.gen + '世代'))}</span>`,
+      `<span class="po-unit-nature">${esc(natureName(c))}</span>`, unitAbility(c.ability)];
     return `<span class="po-unit-meta">${parts.filter(Boolean).join('<span class="po-meta-divider" aria-hidden="true">·</span>')}</span>`;
   }
 
@@ -886,6 +898,7 @@
         <div class="po-unit-actions">
           <button type="button" class="po-mini-btn" data-slot="${i}">替换</button>
           <button type="button" class="po-mini-btn" data-remove="${i}" aria-label="移除第 ${i + 1} 位宝可梦">移除</button>
+          ${activeLineup().lineup.filter(Boolean).length > 1 ? `<button type="button" class="po-mini-btn" data-swap-slot="${i}">${tr('换位')}</button>` : ''}
         </div>
       </div>
       <div class="po-equip-slots">
@@ -897,6 +910,9 @@
         <button type="button" class="po-equip-slot skill ${skill ? 'filled' : 'empty'}" data-skill-slot="${i}" aria-label="第 ${i + 1} 位技能槽${skill ? ` · ${esc(typeName(skill.type))} · ${esc(skill.name)}` : ''}"${skill ? typeColorStyle(skill.type) : ''}>
           <span class="po-equip-label">技能槽</span>
           ${skill ? `<strong class="po-equip-name">${skillIcon(skill)}<span>${esc(skill.name)}</span></strong>` : `<small>${esc(tr('点击装备'))}</small>`}
+        </button>
+        <button type="button" class="po-equip-slot nature" data-nature-slot="${i}">
+          <span class="po-equip-label">${tr('性格槽')}</span><strong class="po-equip-name">${esc(natureName(c))}</strong>
         </button>
       </div>
     </article>`;
@@ -920,6 +936,49 @@
     });
   }
 
+  function openSwapPicker(slot){
+    const team = activeLineup();
+    const others = ensureLineup().map((key,index)=>({key,index})).filter(row=>row.key && row.index !== slot);
+    if (!team.lineup[slot] || !others.length) return;
+    openDialog(tr('换位'),`<label>${tr('选择要对换的宝可梦')}
+      <select class="po-swap-select" id="poSwapTarget"><option value="">${tr('请选择')}</option>
+        ${others.map(({key,index})=>`<option value="${index}">${index + 1} · ${esc(tr(cardOf(key).name))}</option>`).join('')}
+      </select></label>`);
+    const select = byId('poSwapTarget');
+    select.addEventListener('change',()=>{
+      const target = select.value === '' ? -1 : Number(select.value);
+      if (team !== activeLineup() || !others.some(row=>row.index === target && row.key === team.lineup[target])) return;
+      for (const list of [team.lineup,team.skills,team.items,team.natures]) [list[slot],list[target]] = [list[target],list[slot]];
+      savePvp();
+      dialog.close();
+      paint();
+      body.querySelector(`[data-swap-slot="${target}"]`)?.focus({preventScroll:true});
+    });
+    select.focus();
+  }
+
+  function buildNaturePicker(slot){
+    const team = activeLineup(), key = ensureLineup()[slot], mon = cardOf(key);
+    if (!mon) return;
+    const current = team.natures[slot];
+    body.innerHTML = `<div class="po-list">${BATTLE_NATURES.map(([name,up,down],index)=>{
+      const changes = up < 0 ? tr('无属性修正') : `${tr(STAT_CN[up])} +10% · ${tr(STAT_CN[down])} −10%`;
+      const stats = battleNatureStats(mon.stats,index);
+      return `<button type="button" class="po-line" data-pick-nature="${index}"${index === current ? ' aria-current="true"' : ''}>
+        <span class="po-picker-card"><span class="po-row"><span class="name">${esc(tr(name))}</span>
+          ${index === current ? `<small>${tr('（当前）')}</small>` : ''}</span>
+          <span class="po-muted">${esc(changes)}</span><span class="po-nature-preview">${stats.map((value,i)=>
+            `<span>${esc(tr(STAT_CN[i]))} <strong>${value}</strong></span>`).join('')}</span></span>
+      </button>`;
+    }).join('')}</div>`;
+    body.querySelectorAll('[data-pick-nature]').forEach(button=>button.addEventListener('click',()=>{
+      if (team !== activeLineup() || team.lineup[slot] !== key) return;
+      team.natures[slot] = normalizeBattleNature(Number(button.dataset.pickNature));
+      savePvp();
+      back();
+    }));
+  }
+
   function buildLineup(){
     const slots = ensureLineup().map(slotCard);
     const bst = lineupBst(), over = bst > TEAM_BST_LIMIT;
@@ -941,6 +1000,7 @@
       const team = activeLineup();
       team.lineup[slot] = team.items[slot] = '';
       team.skills[slot] = '';
+      team.natures[slot] = DEFAULT_BATTLE_NATURE;
       savePvp();
       paint();
     }));
@@ -950,6 +1010,10 @@
     body.querySelectorAll('[data-item-slot]').forEach(btn => btn.addEventListener('click', () => {
       go('选择道具', () => buildItemPicker(Number(btn.dataset.itemSlot)));
     }));
+    body.querySelectorAll('[data-nature-slot]').forEach(btn => btn.addEventListener('click', () => {
+      go('选择性格', () => buildNaturePicker(Number(btn.dataset.natureSlot)));
+    }));
+    body.querySelectorAll('[data-swap-slot]').forEach(btn => btn.addEventListener('click',()=>openSwapPicker(Number(btn.dataset.swapSlot))));
   }
 
   /* 选卡列表排序：种族值 / 攻击·特攻 / 编号，各两向 */
@@ -1074,6 +1138,7 @@
             ${c.types.map(t => typeTag(t)).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }, key => {
+      if (lineup[slot] !== key) activeLineup().natures[slot] = DEFAULT_BATTLE_NATURE;
       lineup[slot] = key;
       savePvp();
       back();
@@ -1449,10 +1514,10 @@
         if (acceptRankSeason(m)) receiveRankRewards(m);
         else if (!m.season && Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
         if (!joinedMons){
-          const {lineup, pokemonLevels, skills} = payload;
+          const {lineup, pokemonLevels, skills, natures} = payload;
           const items = payload.items.map((key,i)=>key === activeLineup().items[i] && S.equipmentCount(key) ? key : '');
-          joinedMons = lineup.map((key,i)=>cardOf(key,pokemonLevels[key],skills[i],items[i]));
-          send({t:'join',build:APP_BUILD,lineup,pokemonLevels,skills,items});
+          joinedMons = lineup.map((key,i)=>cardOf(key,pokemonLevels[key],skills[i],items[i],natures[i]));
+          send({t:'join',build:APP_BUILD,lineup,pokemonLevels,skills,items,natures});
           cb.onStatus('已连接服务器，正在排队…');
         }
       } else if (m.t === 'waiting'){
@@ -1464,8 +1529,9 @@
           return finish(cb.fail, Object.assign(new Error('对战服务需要更新'), {code:'relay-outdated'}));
         }
         const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items);
+        const natures = slotNatures(foe.natures);
         const mons = lineup.map((key, i) =>
-          cardOf(key, normalizePokemonLevel(foe.pokemonLevels?.[key]), skills[i], items[i])).filter(Boolean);
+          cardOf(key, normalizePokemonLevel(foe.pokemonLevels?.[key]), skills[i], items[i], natures[i])).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
@@ -1502,7 +1568,7 @@
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(c)}</b>
       <div class="mt-unit-types">${unitTypes(c)}</div>
-      ${matchPreview ? unitMeta(c) : `<div class="mt-unit-ability">${unitAbility(c.ability)}</div>`}
+      <div class="mt-unit-info">${unitMeta(c,false)}</div>
       <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong><span class="mt-unit-speed">速${c.stats[5]}</span></div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
@@ -1542,7 +1608,6 @@
       <span class="rw-line">${opt.items.map(it => `<span class="rw-cell${it.hit ? ' hit' : ''}${it.miss ? ' miss' : ''}">${it.text}</span>`).join('')}</span>
     </div>`;
   }
-  const specialRateText = `${Math.round(SPECIAL_RATE * 100)}%`;
   function entryRewardLine(){
     return rewardLine({
       title:'对战奖励',
@@ -1550,11 +1615,8 @@
         {text:uiText('胜：{0} 包', BATTLE_PACKS.win), hit:true},
         {text:uiText('平：{0} 包', BATTLE_PACKS.draw)},
         {text:uiText('负：{0} 包', BATTLE_PACKS.lose)},
-        {text:uiText('{0} 特殊包', specialRateText), hit:true},
-        {text:'每日额外 1 包', hit:true},
         {text:'人机卡包翻倍', hit:true}
-      ],
-      note:uiText('真人对战胜 {0} 分、平 {1} 分、负 0 分。人机对战不计积分，获得的基础包、每日额外包和随机特殊包数量翻倍。每场对战有 {2} 概率获得随机特殊包，每天前 {3} 场还可获得每日额外包。', WIN_PTS, DRAW_PTS, specialRateText, DAILY_BATTLES)
+      ]
     });
   }
   function resultRewardLine({points, packs, special, dailyPack, berry, bonusPackQuantity = 1}, isBot){
@@ -1715,7 +1777,7 @@
     const level = Math.max(1, Math.min(LV_MAX, lvOf()));
     const pokemonLevels = Object.fromEntries(mons.map(card=>[card.key,card.level]));
     const payload = {level, lineup: mons.map(c => c.key), pokemonLevels,
-                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey)};
+                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), natures:mons.map(c => c.natureIndex)};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -1889,13 +1951,13 @@
       if (form.active && !mega) dynamaxEnd.set(el,ev.round + form.remaining - 1);
       else dynamaxEnd.delete(el);
       const image = el.querySelector('.mt-art img');
-      const portrait = form.key ? S.info(form.key,form.level ?? card.level) : card;
+      const portrait = form.key ? [card.evolution,...card.megaForms].find(candidate=>candidate?.key === form.key) || card : card;
       image.src = new URL(artOf(portrait || card),document.baseURI).href;
       image.onerror = () => { image.onerror = null; image.src = defaultArt(portrait || card); };
       el.querySelector('.poke-nameplate').outerHTML = nameplate(portrait || card,form.name);
       el.querySelector('.mt-unit-types').innerHTML = unitTypes(portrait || card);
       const statsCard = mega && portrait ? portrait : card;
-      el.querySelector('.mt-unit-ability').innerHTML = unitAbility(statsCard.ability);
+      el.querySelector('.mt-unit-info').innerHTML = unitMeta({...card,ability:statsCard.ability},false);
       el.querySelector('.mt-unit-speed').textContent = `速${(portrait || card).stats[5]}`;
       el.querySelector('.mt-sub .mon-level').textContent = 'Lv.' + (portrait || card).level;
       el.classList.toggle('is-dynamax',form.active && !mega);

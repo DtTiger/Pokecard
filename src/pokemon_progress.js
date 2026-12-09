@@ -2,6 +2,23 @@
 const CARD_EDITION_STRIDE = 25;
 const MAX_POKEMON_LEVEL = 100;
 const DEX_LEVEL = 1;
+const BATTLE_NATURES = [
+  ['勤奋', -1, -1], ['坦率', -1, -1], ['害羞', -1, -1], ['浮躁', -1, -1], ['认真', -1, -1],
+  ['孤独', 1, 2], ['固执', 1, 3], ['顽皮', 1, 4], ['勇敢', 1, 5],
+  ['大胆', 2, 1], ['淘气', 2, 3], ['乐天', 2, 4], ['悠闲', 2, 5],
+  ['内敛', 3, 1], ['马虎', 3, 2], ['慢吞吞', 3, 4], ['冷静', 3, 5],
+  ['温和', 4, 1], ['温顺', 4, 2], ['慎重', 4, 3], ['自大', 4, 5],
+  ['胆小', 5, 1], ['急躁', 5, 2], ['开朗', 5, 3], ['天真', 5, 4]
+];
+const DEFAULT_BATTLE_NATURE = 0;
+const normalizeBattleNature = index => Number.isInteger(index) && index >= 0 && index < BATTLE_NATURES.length
+  ? index : DEFAULT_BATTLE_NATURE;
+
+function battleNatureStats(stats, index){
+  const [,up,down] = BATTLE_NATURES[normalizeBattleNature(index)];
+  return stats.map((value,stat) => stat === up ? Math.floor(value * 110 / 100)
+    : stat === down ? Math.floor(value * 90 / 100) : value);
+}
 function hashStr(str){
   let value = 2166136261;
   for (let i = 0; i < str.length; i++) value = Math.imul(value ^ str.charCodeAt(i),16777619);

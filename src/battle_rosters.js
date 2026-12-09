@@ -10,7 +10,7 @@ const moveInfo = key => movesById.get(cardId(key));
 const itemInfo = key => itemsById.get(cardId(key));
 const tierFor = bst => bst < 300 ? 0 : bst < 400 ? 1 : bst < 525 ? 2 : bst < 600 ? 3 : 4;
 
-function battleCard(key, level, selection, itemKey){
+function battleCard(key, level, selection, itemKey, natureIndex){
   if (!key || canonicalPokemonKey(key) !== key) return null;
   const [id,code] = key.split(':').map(Number);
   const variant = formById.get(id), standard = monById.get(id);
@@ -19,7 +19,8 @@ function battleCard(key, level, selection, itemKey){
   const base = variant?.stats || genStats?.[0] || standard[3];
   const bst = variant?.bst ?? genStats?.[1] ?? standard[4];
   level = normalizePokemonLevel(level);
-  const stats = leveledPokemonStats(base,level,id);
+  natureIndex = normalizeBattleNature(natureIndex);
+  const stats = battleNatureStats(leveledPokemonStats(base,level,id),natureIndex);
   const versions = variant?.versions;
   const versionId = variant ? versions?.[hashStr(String(id)) % versions.length] || DATA.vers[0].id : version.id;
   const types = variant?.types || standard[2];
@@ -28,19 +29,19 @@ function battleCard(key, level, selection, itemKey){
   const skillKey = firstMatchingSkill(selection,key => canLearn(learnForm,moveInfo(key)));
   const skill = moveInfo(skillKey);
   const {mega,gmax} = battleFormOptions(learnForm,item,skill);
-  const evolution = gmax ? battleCard(canonicalMonKey(gmax.id),level) : null;
-  const megaForms = mega.map(form=>battleCard(canonicalMonKey(form.id),level));
+  const evolution = gmax ? battleCard(canonicalMonKey(gmax.id),level,'','',natureIndex) : null;
+  const megaForms = mega.map(form=>battleCard(canonicalMonKey(form.id),level,'','',natureIndex));
   return {id,key,bst,base,stats,versionId,name:variant?.name || standard[1],types,
     ability: abilityFor(DATA.abilities,id,versionsById.get(versionId)),
     tier:dexOnlyForm(variant) ? 5 : tierFor(bst),
-    skill,skillKey,item,itemKey:item ? itemKey : '',evolution,megaForms,level,
+    skill,skillKey,item,itemKey:item ? itemKey : '',evolution,megaForms,level,natureIndex,
     formType:variant?.formType,formKey:variant?.key,baseId:variant?.baseId};
 }
 
 function roster(player, cap = 1800){
   if (!Array.isArray(player.lineup) || player.lineup.length !== 3 || new Set(player.lineup).size !== 3) return null;
   const cards = player.lineup.map((key,i) => battleCard(key,player.pokemonLevels?.[key],
-    player.skills?.[i],player.items?.[i]));
+    player.skills?.[i],player.items?.[i],player.natures?.[i]));
   if (cards.some(card => !card || dexOnlyForm(card)) || cards.reduce((total, card) => total + card.bst,0) > cap) return null;
   return cards;
 }
