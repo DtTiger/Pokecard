@@ -1,12 +1,15 @@
+const POKEMON_PULL_WEIGHTS = [10000,5000,3000,1500,500];
+const PACK_DRAW_RULES = 2;
+const GOLD_MASTER_BALL = {name:'黄金大师球', ball:'master', fixedSize:3, fixedTier:4};
 const PACK_CONF = {
-  base:      {name:'精灵球', ball:'poke',   weights:[1000,500,100,10,1], labels:['N','R','SR','SSR','UR']},
-  poke:      {name:'精灵球', ball:'poke',   weights:[1000,500,100,10,1], labels:['N','R','SR','SSR','UR']},
-  great:     {name:'超级球', ball:'great',  weights:[0,83,15.5,1.3,0.2], labels:['R','SR']},
-  ultra:     {name:'高级球', ball:'ultra',  weights:[0,0,89,10,1], labels:['SR','SSR']},
-  beast:     {name:'究极球', ball:'beast',  weights:[0,0,0,95.5,4.5], labels:['SSR','UR']},
-  master:    {name:'大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
-  gold:      {name:'黄金大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
-  goldFamous:{name:'黄金大师球', ball:'master', weights:[0,0,0,0,100], labels:['UR']},
+  base:      {name:'精灵球', ball:'poke'},
+  poke:      {name:'精灵球', ball:'poke'},
+  great:     {name:'超级球', ball:'great'},
+  ultra:     {name:'高级球', ball:'ultra'},
+  beast:     {name:'究极球', ball:'beast'},
+  master:    {name:'大师球', ball:'master'},
+  gold:      GOLD_MASTER_BALL,
+  goldFamous:GOLD_MASTER_BALL,
   repeat:  {name:'重复球', ball:'repeat',  type:'normal'},
   lure:    {name:'诱饵球', ball:'lure',    type:'fire'},
   dive:    {name:'潜水球', ball:'dive',    type:'water'},
@@ -25,10 +28,10 @@ const PACK_CONF = {
   moon:    {name:'月亮球', ball:'moon',    type:'dark'},
   heavy:   {name:'沉重球', ball:'heavy',   type:'steel'},
   love:    {name:'甜蜜球', ball:'love',    type:'fairy'},
-  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,50,30,15,5,1], labels:['技能','道具']},
-  big:     {name:'大型组合包', englishName:'Big Pack', ball:'gsBlue', shelf:'blue', slots:[3,3,3,3,3,4,'mixed'], shelfWeight:60},
-  huge:    {name:'豪华组合包', englishName:'Huge Pack', ball:'gsGold', shelf:'purple', slots:[3,3,3,3,3,3,4,4,'mixed','mixed'], shelfWeight:20},
-  megaPack:{name:'超大组合包', englishName:'Mega Pack', ball:'gsViolet', shelf:'gold', slots:[3,3,3,3,3,3,3,4,4,4,4,'mixed','mixed','mixed','mixed'], shelfWeight:15},
+  candy:   {name:'神奇糖果', ball:'candy', kind:'candy', weights:[0,50,30,15,5]},
+  big:     {name:'大型组合包', englishName:'Big Pack', ball:'gsBlue', shelf:'blue', slots:[2,2,2,2,2,3,'mixed'], shelfWeight:60},
+  huge:    {name:'豪华组合包', englishName:'Huge Pack', ball:'gsGold', shelf:'purple', slots:[2,2,2,2,2,2,3,3,'mixed','mixed'], shelfWeight:20},
+  megaPack:{name:'超大组合包', englishName:'Mega Pack', ball:'gsViolet', shelf:'gold', slots:[2,2,2,2,2,2,2,3,3,3,3,'mixed','mixed','mixed','mixed'], shelfWeight:15},
   selected:{name:'精选组合包', englishName:'Select Pack', ball:'gsGreen', shelf:'gold', slots:['selected','selected','selected'], shelfWeight:5}
 };
 

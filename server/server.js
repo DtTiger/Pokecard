@@ -17,7 +17,7 @@ const BATTLE_STATS_FILE = process.env.BATTLE_STATS_FILE || path.join(path.dirnam
 const PORT = Number(process.argv[2] || process.env.PORT || 8788);
 const TICK = 250;
 const MATCH_TIMEOUT = 8000;
-const MAX_ENHANCEMENT = 100;
+const MAX_POKEMON_LEVEL = 100;
 const MAX_LEVEL = 1000;
 const normalizeLevel = (value, fallback = 1) => Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(value) || fallback)));
 const VERSION_URL = new URL(process.env.POKECARD_VERSION_URL || 'https://dttiger.github.io/Pokecard/version.json');
@@ -329,7 +329,7 @@ function saveBoard(){
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = 0; writeBoard(); }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],evolutions:string[],megaKeys:string[][],enhancements:Record<string,number>|null,build:string}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],pokemonLevels:Record<string,number>|null,build:string}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -419,11 +419,11 @@ function safeSkillSets(list){
     return [...new Set(keys.filter(key => typeof key === 'string' && /^3\d{4}:0$/.test(key)))];
   });
 }
-function safeEnhancements(levels, lineup){
+function safePokemonLevels(levels, lineup){
   if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return null;
   return Object.fromEntries(lineup.filter(Boolean).flatMap(key => {
     const level = levels[key];
-    return Number.isInteger(level) && level > 0 && level <= MAX_ENHANCEMENT ? [[key, level]] : [];
+    return Number.isInteger(level) && level >= 1 && level <= MAX_POKEMON_LEVEL ? [[key, level]] : [];
   }));
 }
 function boardList(){
@@ -554,7 +554,7 @@ function sendBattle(a,b){
   const result = battle.simulate(a.cards,b.cards,a.level,b.level,a.id <= b.id ? 'me' : 'foe',seed);
   const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
     name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
-    skills:foe.skills,items:foe.items,evolutions:foe.evolutions,megaKeys:foe.megaKeys,enhancements:foe.enhancements || {},bot:!!foe.bot}});
+    skills:foe.skills,items:foe.items,pokemonLevels:foe.pokemonLevels || {},bot:!!foe.bot}});
   if (!settleRankSeason()){
     const error = {t:'error',code:'reward-unavailable',msg:'排行榜正在结算，请稍后重试。'};
     a.client.send(error);
@@ -734,18 +734,15 @@ server.on('upgrade', (req, socket) => {
       if (!lineup.some(Boolean)){ client.send({t: 'error', msg: '阵容为空'}); return; }
       const skills = safeSkillSets(msg.skills);
       const items = safeSlotCards(msg.items, 40000, 49999).map((key, i) => lineup[i] ? key : '');
-      const evolutions = safeSlotCards(msg.evolutions, 10001, 29999).map((key, i) => lineup[i] && items[i] === '40008:0' ? key : '');
-      const megaKeys = lineup.map((key,i) => key && Array.isArray(msg.megaKeys?.[i])
-        ? msg.megaKeys[i].slice(0,8).map(key=>safeCardKey(key,10001,29999)).filter(Boolean) : []);
-      const enhancements = safeEnhancements(msg.enhancements,[...lineup,...evolutions,...megaKeys.flat()]);
+      const pokemonLevels = safePokemonLevels(msg.pokemonLevels,lineup);
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, skills, items, evolutions, megaKeys, enhancements, build:msg.build,
+        lineup, skills, items, pokemonLevels, build:msg.build,
         deadline:Date.now()+MATCH_TIMEOUT
       };
       me.cards = battle.roster(me);
       if (!me.cards){
-        client.send({t:'error',code:'bad-lineup',msg:'需要三只合法宝可梦，种族值总和不能超过 1800。进化奇石、Mega进化石和Z之石需要装配给符合条件的宝可梦。'});
+        client.send({t:'error',code:'bad-lineup',msg:'需要三只可上阵的宝可梦，种族值总和不能超过 1800。'});
         return;
       }
       me.skills = me.cards.map(card => card.skillKey);

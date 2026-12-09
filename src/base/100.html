@@ -1272,13 +1272,9 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏档案" aria-pressed="false"></button></div>
     <p class="past-line" id="pastLine" hidden></p>
     <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article>
-      <nav class="binder-nature-nav notr" id="binderNatureNav" aria-label="已持有的性格" hidden>
-        <button type="button" data-nature-step="-1" aria-label="上一个性格" data-icon="back"></button>
-        <button type="button" data-nature-step="1" aria-label="下一个性格" data-icon="arrow"></button>
-      </nav>
+
     </div>
     <div id="binderAbility" class="binder-ability" hidden></div>
-    <progress class="binder-nature-progress" id="binderNatureProgress" aria-label="性格浏览进度" hidden></progress>
     <p class="reveal-enhancement" id="revealEnhancement" role="status" hidden></p>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
   </section>
@@ -1299,6 +1295,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     </div>
     <div class="binder-controls" id="binderControls"><div class="tier-filter" id="tierFilter"></div></div>
     <p id="binderCount"></p>
+    <p class="binder-experience-points" id="binderExperiencePoints" hidden></p>
     <div id="binderList" class="binder-list"></div>
     <nav class="pager" id="binderPager" hidden aria-label="翻页"></nav>
   </section>
@@ -8506,7 +8503,7 @@ function miniLoop(now){
     else{
       rendered++;if(!miniPack.tried)initMiniPack();
       if(miniPack.ok&&!miniPack.gl.isContextLost()){drawMini(item,(item.phase*1.3+.6)*1000);item.fallback=false;}
-      else{const img=new Image(),key=item.key,h=Math.round(c.clientHeight*2);item.fallback=true;img.onload=()=>{if(c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
+      else{const img=new Image(),key=item.key,lang=LANG,h=Math.round(c.clientHeight*2);item.fallback=true;img.onload=()=>{if(c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback&&lang===LANG){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
     }
     item.drawnAt=w;
   }
@@ -8959,7 +8956,12 @@ for(const [key,name,region] of [
     shelf:gold?'gold':'purple',famous:gold?{regularTiers:[3],urChance:.05}:FAMOUS_PACK_ODDS};
 }
 const packKind=key=>PACK_KINDS[String(key).split(':')[0]]??PACK_KINDS.base;
-const packCards=key=>Number(String(key).split(':')[1])||1;
+const localizedPackName=key=>tr(packKind(key).name);
+const packCards=key=>{
+  const [kind,size]=String(key).split(':');
+  return (typeof PACK_CONF==='undefined'?null:PACK_CONF[kind]?.fixedSize)||(Number(size)||1);
+};
+const packDrawRules=()=>typeof PACK_DRAW_RULES==='undefined'?1:PACK_DRAW_RULES;
 function packTiers(key){
   const kind=packKind(key);
   return kind.famous?[...kind.famous.regularTiers,4].map(tier=>RARITIES[tier].key):
@@ -9455,8 +9457,6 @@ function validPack(keys){
   return Array.isArray(keys)&&[1,5].includes(keys.length)&&keys.every(validKey);
 }
 const BASE_START=10;
-const MAX_ENHANCEMENT=100;
-const enhancementLevel=value=>Number.isInteger(value)&&value>0&&value<=MAX_ENHANCEMENT?value:0;
 // a pity that was never saved belongs to a player who started before it existed: off
 const readPity=(p,cap,keys)=>p&&typeof p==='object'&&!p.off?{off:false,boost:Math.max(0,Math.min(cap,Number(p.boost)||0))}:{off:p?true:keys.length>0,boost:0};
 function readUrPity(value,keys,gifted){
@@ -9465,14 +9465,16 @@ function readUrPity(value,keys,gifted){
   return keys.some(key=>!gifts.has(key)&&loadPerson(key).tier===4)?-1:0;
 }
 function load(){
-  const fresh={keys:[],enhancements:{},favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],trophy:null,level:{lv:1,charge:0},parked:{}};
+  const fresh={keys:[],pokemonExp:{},pokemonExpPoints:0,favorites:[],pending:null,draws:0,sound:true,guideSeen:false,wishHistory:[],cardWishes:{},drama:dramaState(),packs:{'base:1':BASE_START},baseLimited:true,chests:0,pity:{off:false,boost:0},pitySR:{off:false,boost:0},urPity:0,currentPack:'base:1',market:null,gifted:[],pastLives:{},nameOverrides:{},freeUsed:[],trophy:null,level:{lv:1,charge:0},parked:{}};
   try{
     const raw=JSON.parse(localStorage.getItem(STORE));
     if(!raw)return fresh;
     const keys=Array.isArray(raw.keys)?[...new Set(raw.keys.filter(validKey))]:[];
     const present=new Set(keys);
-    const enhancements=Object.fromEntries(Object.entries(raw.enhancements??{}).filter(([key,level])=>present.has(key)&&enhancementLevel(level)));
-    const favorites=Array.isArray(raw.favorites)?[...new Set(raw.favorites.filter(key=>present.has(key)))]:[];
+    const pokemonExp=raw.pokemonExp&&typeof raw.pokemonExp==='object'
+      ?Object.fromEntries(Object.entries(raw.pokemonExp).filter(([key,xp])=>present.has(key)&&Number.isSafeInteger(xp)&&xp>0)):null;
+    const pokemonExpPoints=Number.isSafeInteger(raw.pokemonExpPoints)&&raw.pokemonExpPoints>=0?raw.pokemonExpPoints:0;
+    const favorites=Array.isArray(raw.favorites)?[...new Set(raw.favorites.filter(validKey))]:[];
     const validWish=id=>Number.isInteger(id)&&id>=0&&id<WISH_BY_ID.length;
     const cardWishes=Object.fromEntries(Object.entries(raw.cardWishes??{}).filter(([key,id])=>present.has(key)&&validWish(id)&&id>0));
     const wishHistory=Array.isArray(raw.wishHistory)?raw.wishHistory.slice(-RECENT_WISH_LIMIT).map(id=>validWish(id)?id:0):
@@ -9500,11 +9502,11 @@ function load(){
     const urPity=readUrPity(raw.urPity,keys,gifted);
     // a pre-drawn pack keeps all of its cards, so neither a reload nor a detour can redraw it
     const readPending=p=>{
-      if(!validPack(p?.cards))return null;
+      if(!validPack(p?.cards)||(p.rules??1)!==packDrawRules())return null;
       const pack=validPackKey(p.pack)?p.pack:'base:1';
       const rest=Array.isArray(p.rest)&&p.rest.length<packCards(pack)&&p.rest.every(c=>c&&validPack([c.key])&&Number.isInteger(c.tier))
         ?p.rest.map(c=>({key:c.key,wishId:c.wishId,queue:validDramaQueue(c.queue),tier:c.tier})):undefined;
-      return {cards:p.cards.slice(0,1),queue:validDramaQueue(p.queue),name:typeof p.name==='string'?p.name.slice(0,20):undefined,wishId:p.wishId,pack,rest};
+      return {cards:p.cards.slice(0,1),queue:validDramaQueue(p.queue),name:typeof p.name==='string'?p.name.slice(0,20):undefined,wishId:p.wishId,pack,rest,rules:packDrawRules()};
     };
     let pending=readPending(raw.pending);
     const parked=Object.fromEntries(Object.entries(raw.parked&&typeof raw.parked==='object'?raw.parked:{}).filter(([k])=>validPackKey(k)).map(([k,p])=>[k,readPending(p)]).filter(([,p])=>p).slice(0,80));
@@ -9523,7 +9525,7 @@ function load(){
     const rankRewardReceipts=Array.isArray(raw.rankRewardReceipts)?raw.rankRewardReceipts.filter(id=>typeof id==='string'&&/^.{1,32}:[1-9][0-9]*$/.test(id)):[];
     const rankRewardNotices=Array.isArray(raw.rankRewardNotices)?raw.rankRewardNotices.filter(rank=>Number.isInteger(rank)&&rank>=1&&rank<=10):[];
     const comboLoginGiftDay=typeof raw.comboLoginGiftDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raw.comboLoginGiftDay)?raw.comboLoginGiftDay:undefined;
-    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,comboLoginGiftDay,enhancements,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
+    return {keys,equipmentCounts,battleReceipts,rankRewardReceipts,rankRewardNotices,comboLoginGiftDay,pokemonExp,pokemonExpPoints,favorites,wishHistory,cardWishes,pending,draws:Number.isSafeInteger(raw.draws)&&raw.draws>=0?raw.draws:0,sound:raw.sound!==false,guideSeen:raw.guideSeen===true,drama,packs,currentPack,market,gifted,pastLives,nameOverrides,freeUsed,trophy,level,parked,baseLimited:true,chests:Number.isSafeInteger(raw.chests)&&raw.chests>=0?raw.chests:0,pity:readPity(raw.pity,.8,keys),pitySR:readPity(raw.pitySR,.5,keys),urPity};
   }catch{
     storageIssue=true;
     return fresh;
@@ -11858,9 +11860,9 @@ function birthLabel(p){
   return calendar(p.birth)+(hist.birthDetail?hist.birthDetail+'月'+(hist.birthDay?hist.birthDay+'日':''):'');
 }
 const badge=tier=>tier?`<span class="rarity ${RARITIES[tier].key}">${RARITIES[tier].key}</span>`:'';
-function cardGrade({tier,score},key=''){
+function cardGrade({tier,score},key='',label=RARITIES[tier].key){
   const grade=RARITIES[tier].key;
-  return `<button type="button" class="rarity card-grade ${grade}" data-score-rank="${key}" aria-label="${grade} ${score}，查看卡片排名">${grade}<strong>${score}</strong></button>`;
+  return `<button type="button" class="rarity card-grade ${grade}${label===grade?'':' dex-form-grade'}" data-score-rank="${key}" aria-label="${label} ${score}，查看卡片排名">${label}<strong>${score}</strong></button>`;
 }
 const serial=p=>`<span class="serial">NO. ${String(p.id).padStart(11,'0')}</span>`;
 const views={home:byId('homeView'),result:byId('resultView'),binder:byId('binderView'),market:byId('marketView'),trophy:byId('trophyView')};
@@ -12267,7 +12269,7 @@ function drawPackRest(first,queue,packKey){
 // Every light shown while a pack opens follows its best card.
 // Name packs. Past-life: the same name always leads to the same person, for every player. Namesake: a random person who carries the name.
 const NAME_PACKS={past:['前世回忆包','测一测你的前世是谁'],namesake:['同名之缘包','随机找到一个历史上和你同名同姓的人']};
-const namePackKind=()=>(k=>NAME_PACKS[k]?k:null)(save.currentPack.split(':')[0]);
+const namePackKind=()=>typeof PACK_DRAW_RULES==='undefined'?(k=>NAME_PACKS[k]?k:null)(save.currentPack.split(':')[0]):null;
 const isPastPack=()=>namePackKind()==='past';
 let pastName=save.pending?.name??'';
 function pastLife(name){
@@ -12376,17 +12378,17 @@ function createPending(){
   }
   if(isPastPack()){
     pending=pastLife(pastName);
-    save.pending={cards:[personKey(pending)],queue:save.drama.queue.slice(),wishId:pending.wishId,pack:save.currentPack,name:pastName,rest:[]};
+    save.pending={rules:packDrawRules(),cards:[personKey(pending)],queue:save.drama.queue.slice(),wishId:pending.wishId,pack:save.currentPack,name:pastName,rest:[]};
     storeSave();counters();return;
   }
   if(namePackKind()==='namesake'){
     pending=namesake(pastName);
-    save.pending={cards:[personKey(pending)],queue:save.drama.queue.slice(),wishId:pending.wishId,pack:save.currentPack,name:pastName,rest:[]};
+    save.pending={rules:packDrawRules(),cards:[personKey(pending)],queue:save.drama.queue.slice(),wishId:pending.wishId,pack:save.currentPack,name:pastName,rest:[]};
     storeSave();counters();return;
   }
   let next=drawFromPack(save.currentPack);
   pending=next.person;
-  save.pending={cards:[personKey(pending)],queue:next.queue,wishId:pending.wishId,pack:save.currentPack};
+  save.pending={rules:packDrawRules(),cards:[personKey(pending)],queue:next.queue,wishId:pending.wishId,pack:save.currentPack};
   if(namePackKind()==='namesake')save.pending.name=pastName;
   save.pending.rest=drawPackRest(pending,next.queue,save.currentPack);
   storeSave();
@@ -12566,7 +12568,7 @@ function finishPack(batch){
   const rest=(save.pending?.rest??[]).concat(batch?.parked??[]);
   const batchCollection=batch?{keys:new Set(save.keys)}:null;
   const collect=(who,queue)=>{
-    collectCard(who,queue,true,batchCollection);
+    collectCard(who,queue,true,batchCollection,pityProgress.lv);
     advancePackPity(pityProgress,who.tier);
   };
   if(save.pending?.name&&packKey.split(':')[0]==='past'){(save.pastLives??={})[personKey(person)]=save.pending.name;pastName='';}
@@ -12638,11 +12640,10 @@ function renderBinder(visibleKeys=save.keys,buildRows=keys=>keys.slice().reverse
   const people=pageRows.map(({key})=>loadCollectedPerson(key));
   list.innerHTML=people.map((p,i)=>{
     const key=personKey(p),active=favored.has(key);
-    const count=pageRows[i].count||0;
     const label=active?'取消收藏':'收藏档案';
-    return `<div class="binder-cell${count>1?' is-stacked':''}${count>2?' is-deep':''}"><article class="binder-card rarity-frame ${RARITIES[p.tier].key}" style="--i:${Math.min(i,12)}">
+    return `<div class="binder-cell"><article class="binder-card rarity-frame ${RARITIES[p.tier].key}" style="--i:${Math.min(i,12)}">
       <button type="button" class="binder-open" data-person="${key}">
-        <span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas>${count?`<span class="binder-nature-count" aria-label="已持有 ${count} 种性格" title="已持有 ${count} 种性格">×${count}</span>`:''}</span>
+        <span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas></span>
         <span class="binder-meta"><strong>${safe(nameOf(p))}</strong><small>${safe(p.place)} · ${Math.floor(p.age/12)||p.age}${p.age>=12?'岁':'个月'}</small></span>
       </button>
       <div class="portrait-meta binder-portrait-meta">${serial(p)}${cardGrade(p,key)}</div>
@@ -12653,7 +12654,6 @@ function renderBinder(visibleKeys=save.keys,buildRows=keys=>keys.slice().reverse
   return keys.length;
 }
 let openBinderCard=key=>renderPerson(loadCollectedPerson(key),'binder');
-let binderSwipeEnabled=()=>false,stepBinderNature=()=>false;
 function showBinder(){
   renderBinder();show('binder');
 }
@@ -12812,7 +12812,6 @@ byId('againButton').addEventListener('click',()=>advanceResult());
     if(horizontal||horizontalRelease&&Math.abs(dx)>50)blockClickUntil=performance.now()+400;
     if(horizontalRelease&&Math.abs(dx)>50){
       if(canAdvanceResult()){advanceResult(Math.sign(dx));return;}
-      if(binderSwipeEnabled()&&stepBinderNature(-Math.sign(dx)))return;
     }
     resetCardSwipe(horizontal);
   };
@@ -13020,7 +13019,7 @@ function tickMarket(){
   if(byId('marketGrid').dataset.slot!==m.slot){renderMarket(m);return;}
   const shelfEnd=(shelfSlot(now)+1)*SHELF_INTERVAL;
   const pad=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');
-  byId('marketTimer').innerHTML=`货架重置 <b>${pad(Math.ceil((shelfEnd-now)/1000))}</b>`;
+  byId('marketTimer').innerHTML=`${tr('货架重置')} <b>${pad(Math.ceil((shelfEnd-now)/1000))}</b>`;
   const comboTimer=byId('marketComboProgress');
   comboTimer.hidden=m.comboSlot==null||save.level.lv<2;
   if(!comboTimer.hidden){
@@ -13030,31 +13029,32 @@ function tickMarket(){
   }
   const left=baseLeft(m),box=byId('baseOffer');
   if(box&&box.classList.contains('taken')!==(left>0))renderBaseOffer();
-  else if(left)byId('baseTimer').innerHTML=`重置 <b>${pad(Math.ceil(left/1000))}</b>`;
+  const baseTimer=byId('baseTimer');
+  if(left&&baseTimer)baseTimer.innerHTML=`${tr('重置')} <b>${pad(Math.ceil(left/1000))}</b>`;
   updateMarketDot(m);
 }
 const MARKET_FREE='goldFamous:1';
-const FREE_CLAIM_LABEL='免费领取<i class="entry-badge" aria-hidden="true">1</i>';
+const freeClaimLabel=()=>`${tr('免费领取')}<i class="entry-badge" aria-hidden="true">1</i>`;
 function renderBaseOffer(){
   const left=baseLeft(marketState());let box=byId('baseOffer');
   if(!box){box=document.createElement('div');box.id='baseOffer';byId('marketFree').after(box);}
   const oldCanvas=box.querySelector('canvas');
   if(oldCanvas)unmountMiniPack(oldCanvas);
   box.className='offer free base'+(left?' taken':'');
-  box.innerHTML=`<div class="offer-pack"><canvas data-mini="${BASE_PACK}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${packKind(BASE_PACK).name}<span> ×${BASE_OFFER_COUNT}</span></div><p class="market-timer free-timer" id="baseTimer">${left?'':'&nbsp;'}</p><button type="button" class="claim" data-base ${left?'disabled':''}>${left?'已领取':FREE_CLAIM_LABEL}</button></div>`;
+  box.innerHTML=`<div class="offer-pack"><canvas data-mini="${BASE_PACK}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${localizedPackName(BASE_PACK)}<span> ×${BASE_OFFER_COUNT}</span></div><p class="market-timer free-timer" id="baseTimer">${left?'':'&nbsp;'}</p><button type="button" class="claim" data-base ${left?'disabled':''}>${left?tr('已领取'):freeClaimLabel()}</button></div>`;
   mountMiniPack(box.querySelector('canvas'),BASE_PACK,1.1,.05);
 }
 function renderMarket(state=marketState()){
   const gold=goldTaken(state),free=byId('marketFree'),grid=byId('marketGrid');
   free.querySelectorAll('canvas').forEach(unmountMiniPack);
   grid.querySelectorAll('canvas').forEach(unmountMiniPack);
-  free.innerHTML=`<div class="offer free famous-offer${gold?' locked':''}"><div class="offer-pack"><canvas data-mini="${MARKET_FREE}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${packKind(MARKET_FREE).name}</div><p class="market-timer free-timer" id="freeTimer">${goldNeed(state)}级可免费领取</p><button type="button" class="claim" data-free ${gold?'disabled':''}>${FREE_CLAIM_LABEL}</button></div></div>`;
+  free.innerHTML=`<div class="offer free famous-offer${gold?' locked':''}"><div class="offer-pack"><canvas data-mini="${MARKET_FREE}" aria-hidden="true"></canvas></div><div class="free-side"><div class="offer-name">${localizedPackName(MARKET_FREE)}</div><p class="market-timer free-timer" id="freeTimer">${tr(goldNeed(state)+'级可免费领取')}</p><button type="button" class="claim" data-free ${gold?'disabled':''}>${freeClaimLabel()}</button></div></div>`;
   mountMiniPack(free.querySelector('canvas'),MARKET_FREE,.4,-.05);
   renderBaseOffer();
   grid.dataset.slot=state.slot;
   grid.innerHTML=state.offers.map((key,i)=>{
     const taken=state.claimed.includes(i),kind=packKind(key);
-    return `<div class="offer shelf-${shelfOf(key)}${kind.famous?' famous-offer':''}${taken?' taken':''}" style="--i:${i}"><div class="offer-pack"><canvas data-mini="${key}" aria-hidden="true"></canvas></div><div class="offer-name">${kind.name}</div><button type="button" class="claim" data-claim="${i}" ${taken?'disabled':''}>${taken?'已领取':'领取'}</button></div>`;
+    return `<div class="offer shelf-${shelfOf(key)}${kind.famous?' famous-offer':''}${taken?' taken':''}" style="--i:${i}"><div class="offer-pack"><canvas data-mini="${key}" aria-hidden="true"></canvas></div><div class="offer-name">${localizedPackName(key)}</div><button type="button" class="claim" data-claim="${i}" ${taken?'disabled':''}>${tr(taken?'已领取':'领取')}</button></div>`;
   }).join('');
   grid.querySelectorAll('[data-mini]').forEach((c,i)=>mountMiniPack(c,c.dataset.mini,i*1.3,i%2?.06:-.06));
   tickMarket();
@@ -13073,7 +13073,7 @@ function claimGoldPack(button,state){
   storeSave();sfx('claim');trophyBump('market');
   const offer=animateMarketClaim(button,SHELF_TIER.gold);
   button.disabled=true;
-  byId('freeTimer').textContent=goldNeed(state)+'级可免费领取';
+  byId('freeTimer').textContent=tr(goldNeed(state)+'级可免费领取');
   setTimeout(()=>{
     offer.classList.remove('claiming');
     const locked=goldTaken(state);
@@ -13097,7 +13097,7 @@ byId('marketView').addEventListener('click',event=>{
     state.baseAt=Date.now();save.packs[BASE_PACK]=(save.packs[BASE_PACK]??0)+BASE_OFFER_COUNT;
     storeSave();sfx('claim');trophyBump('market');
     const offer=animateMarketClaim(button,0);
-    button.disabled=true;button.textContent='已领取';
+    button.disabled=true;button.textContent=tr('已领取');
     setTimeout(()=>{offer.classList.add('taken');tickMarket();},520);
     updateMarketDot();return;
   }
@@ -13116,7 +13116,7 @@ byId('marketView').addEventListener('click',event=>{
   save.packs[key]=(save.packs[key]??0)+1;
   storeSave();sfx('claim');trophyBump('market');
   const offer=animateMarketClaim(button,SHELF_TIER[shelfOf(key)]??0);
-  button.disabled=true;button.textContent='已领取';setTimeout(()=>offer.classList.add('taken'),520);
+  button.disabled=true;button.textContent=tr('已领取');setTimeout(()=>offer.classList.add('taken'),520);
   if(packKind(key).ad==='first')byId('marketGrid').querySelectorAll('[data-claim]').forEach(b=>{if(!b.disabled&&state.offers[b.dataset.claim].split(':')[0]===k)b.innerHTML=claimLabel(state.offers[b.dataset.claim]);});
   updateMarketDot();
 });
@@ -13173,7 +13173,7 @@ function renderTray(){
     if(slot.dataset.pack!==key)setTrayPack(slot,key);
     const count=slot.querySelector('.tray-count'),label=packCountLabel(key),visibility=shownGroupCount(key)?'':'hidden';
     if(count.textContent!==label)count.textContent=label;
-    slot.setAttribute('aria-label',packKind(key).name+' '+label);
+    slot.setAttribute('aria-label',localizedPackName(key)+' '+label);
     if(slot.style.visibility!==visibility)slot.style.visibility=visibility;
   }
   // No warming/texture upload/thumbnail reconstruction just because the player returns home.
@@ -13211,7 +13211,7 @@ tray.addEventListener('click',event=>{
   setTrayPack(item,old);
   const label=packCountLabel(old);
   item.querySelector('.tray-count').textContent=label;
-  item.setAttribute('aria-label',packKind(old).name+' '+label);
+  item.setAttribute('aria-label',localizedPackName(old)+' '+label);
   kickMini();
   pack3d.packKey=key;paintPackTextures();wakePack();renderPile();
   const toMini=fromMini;
@@ -13573,7 +13573,7 @@ function chestLoopFrame(now){
   if(L){const {gl,canvas}=L;gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}
   for(const f of chestFx.flights.slice()){
     const p=chestFly.forceP??Math.min(1,Math.max(0,(now-f.start)/CHEST_T)),to=chestTarget(f.key),goal=to.pose(t);
-    if(p>=1){chestFx.flights.splice(chestFx.flights.indexOf(f),1);chestReleaseFlight(f);chestLand(f.key,to,f.tier);continue;}
+    if(p>=1){chestFx.flights.splice(chestFx.flights.indexOf(f),1);chestReleaseFlight(f);chestLand(f,to);continue;}
     let r,aspect=.75;
     if(p<.32)r=lerpBox(f.from,f.mid,chestOut(p/.32));
     else if(p<.5){r={...f.mid,y:f.mid.y-Math.sin((p-.32)/.18*Math.PI)*6};if(!f.peak){f.peak=true;if(f.tier){chestWithFx(f,()=>chestBurst(r.x+r.w/2,r.y+r.h/2,f.tier,true));sfx('reveal',Math.min(4,f.tier+1));if(f.tier>=3){flash.className='flash '+RARITIES[3].key;void flash.offsetWidth;flash.classList.add('go');}}}}
@@ -13587,24 +13587,31 @@ function chestLoopFrame(now){
   if(chestFx.flights.length)chestFx.raf=requestAnimationFrame(chestLoop);
   else chestIdle();
 }
-function chestLand(key,to,tier){
-  chestIncoming[key]=Math.max(0,(chestIncoming[key]??0)-1);
-  if(to.slot){const c=to.slot.querySelector('.tray-count');c.textContent=packCountLabel(key);to.slot.style.visibility='';to.slot.classList.remove('landed');void to.slot.offsetWidth;to.slot.classList.add('landed');}
+function releaseChestBatch(batch){
+  for(const [key,count] of batch.stock){
+    const remaining=(chestIncoming[key]??0)-count;
+    if(remaining>0)chestIncoming[key]=remaining;else delete chestIncoming[key];
+  }
+}
+function chestLand(flight,to){
+  const {key,tier}=flight;
+  releaseChestBatch(flight);
+  if(to.slot){const label=packCountLabel(key);to.slot.querySelector('.tray-count').textContent=label;to.slot.setAttribute('aria-label',localizedPackName(key)+' '+label);to.slot.style.visibility='';to.slot.classList.remove('landed');void to.slot.offsetWidth;to.slot.classList.add('landed');}
   else{if(pack3d.packKey!==save.currentPack)syncCurrentPack();else renderPile();}
   chestBurst(to.rect.x+to.rect.w/2,to.rect.y+to.rect.h/2,tier,!!to.big);
   sfx('flip');
 }
 function setChestLock(on){chestBusy=on;document.body.classList.toggle('chest-collecting',on);if(on)levelChest.setAttribute('aria-busy','true');else levelChest.removeAttribute('aria-busy');}
 function chestIdle(){if(chestFx.flights.length||chestFx.queue.length||chestFx.timer)return;chestFx.nextAt=0;chestUnlaunched=0;if(chestBusy){setChestLock(false);renderChest();}}
-// One batch scheduler: every queued pack starts 500ms after the previous launch.
+// Each stock group launches once. All packs in it appear in the tray together.
 function chestSchedule(){
   if(chestFx.timer||!chestFx.queue.length)return;
   const next=chestFx.queue[0],at=Math.max(next.earliest,chestFx.nextAt),wait=at-performance.now();
   if(wait>0){chestFx.timer=setTimeout(()=>{chestFx.timer=0;chestSchedule();},Math.ceil(wait));return;}
-  chestFx.queue.shift();chestUnlaunched=Math.max(0,chestUnlaunched-1);
-  try{renderChest();chestLaunch(next.key);}
+  chestFx.queue.shift();chestUnlaunched=Math.max(0,chestUnlaunched-next.count);
+  try{renderChest();chestLaunch(next);}
   catch(e){console.warn('Chest launch interrupted',e);cancelChestFlights();return;}
-  chestFx.nextAt=performance.now()+CHEST_GAP;chestSchedule();chestIdle();
+  chestFx.nextAt=performance.now()+(motion.matches?0:CHEST_GAP);chestSchedule();chestIdle();
 }
 function cancelChestFlights(){
   if(!chestBusy&&!chestFx.flights.length&&!chestFx.queue.length)return;
@@ -13616,18 +13623,19 @@ function cancelChestFlights(){
   // All accepted rewards were already committed to the existing save before animation.
   renderTray();renderPile();renderChest();
 }
-function chestLaunch(key){
-  if(screen!=='home'){chestIncoming[key]=Math.max(0,(chestIncoming[key]??0)-1);renderTray();renderPile();chestIdle();return;}
+function chestLaunch(batch){
+  const {key}=batch;
+  if(screen!=='home'){releaseChestBatch(batch);renderTray();renderPile();chestIdle();return;}
   const tier=chestTier(key),cr=levelChest.getBoundingClientRect(),cx=cr.x+cr.width/2,from={x:cx-11,y:cr.y+2,w:22,h:29};
   levelChest.classList.remove('pop');void levelChest.offsetWidth;levelChest.classList.add('pop');clearTimeout(chestLaunch.lid);chestLaunch.lid=setTimeout(()=>levelChest.classList.remove('pop'),500);
   sfx('claim');
-  const flight={key,tier,halo:null,img:null,tex:null,start:performance.now(),from};
+  const flight={...batch,tier,halo:null,img:null,tex:null,start:performance.now(),from};
   chestWithFx(flight,()=>{emit(cx,cr.y+cr.height*.4,20+tier*14,{colors:DOT_COLORS[tier],angle:-Math.PI/2,spread:1.6,speed:[60,240+tier*60],life:[.5,1.1],size:[1.2,3.2],gravity:260,drag:1.8});
   if(tier)ripples(cx,cr.y+cr.height/2,TIER_COLORS[tier],tier,30+tier*12,.6,.1);});
   const group=packStockGroup(key);
   if(group!==packStockGroup(save.currentPack)&&!tray.querySelector(`[data-stock-group="${CSS.escape(group)}"]`))renderTray(); // a new kind gets its (still empty) slot now
   const L=motion.matches?null:chestLayer();
-  if(motion.matches){chestReleaseFlight(flight);chestLand(key,chestTarget(key),tier);chestIdle();return;}
+  if(motion.matches){chestReleaseFlight(flight);chestLand(flight,chestTarget(key));chestIdle();return;}
   if(L){const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);if(L.canvas.width!==w||L.canvas.height!==h){L.canvas.width=w;L.canvas.height=h;}L.canvas.style.filter=swapShadow(1);L.canvas.hidden=false;}
   let img=null;if(!L){img=document.createElement('img');img.className='chest-flight';img.alt='';img.src=packThumb(key);document.body.appendChild(img);}
   const n=chestFx.flights.length,mw=Math.min(170,innerWidth*.44),off=(n%3-1)*mw*.35; // packs in the air at once spread out a little
@@ -13642,10 +13650,17 @@ function openChest(){
   const count=chestShown(),requestedAt=performance.now();
   setChestLock(true);chestUnlaunched=count;
   // Commit the full batch once, before animating, so a reload/background interruption cannot lose rewards.
+  const batches=new Map();
   for(let i=0;i<count;i++){
-    const key=chestPack();save.chests--;save.packs[key]=(save.packs[key]??0)+1;
-    chestIncoming[key]=(chestIncoming[key]??0)+1;chestFx.queue.push({key,earliest:requestedAt});
+    const key=chestPack(), group=packStockGroup(key);
+    save.chests--;save.packs[key]=(save.packs[key]??0)+1;
+    chestIncoming[key]=(chestIncoming[key]??0)+1;
+    if(!batches.has(group))batches.set(group,{key,count:0,stock:new Map(),earliest:requestedAt});
+    const batch=batches.get(group);
+    batch.count++;
+    batch.stock.set(key,(batch.stock.get(key)??0)+1);
   }
+  chestFx.queue.push(...batches.values());
   storeSave();
   try{renderChest();if(pack3d.packKey!==save.currentPack||!save.packs[save.currentPack])syncCurrentPack();else renderPile();chestSchedule();}
   catch(e){console.warn('Chest batch interrupted',e);cancelChestFlights();}
@@ -13811,7 +13826,6 @@ byId('trophyButton').addEventListener('click',showTrophies);
 document.body.dataset.screen??=screen;
 trophyReady=true;
 checkTrophies(trophyFirstRun);
-if(!save.draws&&!save.keys.length&&pending&&pending.tier>0&&!packKind(save.currentPack).famous){pending=null;save.pending=null;createPending();}
 if(!save.sound){save.sound=true;storeSave();}
 document.addEventListener('keydown',event=>{if(event.key==='Tab')document.body.classList.add('kbd');});document.addEventListener('pointerdown',()=>document.body.classList.remove('kbd'));
 

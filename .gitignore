@@ -24,3 +24,13 @@ desktop.ini
 .tmp/
 /.wrangler/
 /outputs/
+/.local-chrome-test/
+
+# 本地测试构建，按文件名排除，便于提交正式构建
+/assets/game.2082f70bb92644dc.js
+/assets/game.5359d094cffac1ea.js
+/assets/game.6169683a26c9a6e2.js
+/assets/game.9b988c545cabfede.js
+/assets/game.a80d66b39a825ee6.js
+/assets/game.b59ab140b6da6d1f.js
+/assets/game.e3527e666973b372.js

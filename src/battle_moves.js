@@ -402,8 +402,11 @@
       targets.push(...defender.units.filter(unit => unit !== d && (move.target === 'all' || Math.abs(unit.i - d.i) === 1)).slice(0,move.extraTargets));
       if (move.friendlyArea) targets.push(...attacker.units.filter(unit=>unit !== a && Math.abs(unit.i-a.i) === 1));
     }
-    const powers = targets.map((target,i) => move ? targetPower(move,a,target,attacker,round) * (i ? move.extraPower : 1) : 0);
-    const totalPower = powers.reduce((sum,power) => sum+power,0) * (move?.fixedCrit ? 1.5 : 1);
+    const powers = targets.map(target => move ? targetPower(move,a,target,attacker,round) : 0);
+    // The existing extra-target power weights determine cooldown and secondary-effect odds.
+    const totalPower = powers.reduce((sum,power,i) => sum + power * (i ? move.extraPower : 1),0)
+      * (move?.fixedCrit ? 1.5 : 1);
+    const extraDamageMultiplier = move?.target === 'all' ? 0.50 : 0.30;
     const continues = move?.id === 200 && !forcedRepeat;
     if (continues) a.locked = {round:round+1,move};
     else if (move?.maxMove) a.maxReadyRound = round + move.cooldown + 1;
@@ -413,11 +416,12 @@
     for (const effect of a.effects) effect.usedThisCast = false;
     a.attackBonusApplied = false;
     const first = move && !a.skillHit;
+    const castState = {lifeOrbRecoil:false};
     for (let i=0; i<targets.length; i++){
       const target = targets[i];
       if (!teams[target.side].hp) continue;
       const ev = attackEvent(round,act,target,attacker,teams[target.side],target.side === a.side ? 0 : protection[target.side],random,
-        {power:powers[i],totalPower,main:i===0,area:targets.length>1,first,teams});
+        {power:powers[i],totalPower,damageMultiplier:i ? extraDamageMultiplier : 1,main:i===0,area:targets.length>1,first,teams,castState});
       if (!events.length) Object.assign(ev,cast);
       events.push(ev);
     }

@@ -3,7 +3,7 @@
 一个开源的、非官方的宝可梦主题卡牌收集网页小游戏：开卡包、补全图鉴、组建阵容、实时对战。
 
 - 直接双击 `index.html` 即可玩（同级目录保留 `art/` 和 `assets/`）
-- 卡池 1025 种宝可梦 × 36 个版本 × 25 种性格，稀有度按种族值分档
+- 卡池涵盖 1025 种宝可梦。同种宝可梦每世代一张卡，重复获得时按原作成长曲线累积经验，最高 Lv.100
 - 图鉴支持编号查找、稀有度筛选与排序（编号 / 等级 / 种族值）
 - 对战：3 只上阵（UR 最多 2 只）、竖版战场、属性克制、实时匹配（服务端在 `server/`）
 
@@ -13,7 +13,7 @@
 | --- | --- |
 | `index.html` | 构建产物，用浏览器直接打开 |
 | `src/base/100.html` | 原版外壳（开包动画、卡面骨架、图鉴、市场、等级） |
-| `src/patch_logic.js` | 改造层：卡池、卡包、性格、图鉴、每日礼物等 |
+| `src/patch_logic.js` | 改造层：卡池、卡包、宝可梦等级、图鉴、每日礼物等 |
 | `src/battle_ui.js` | 对战、阵型、排行榜、对战奖励 |
 | `src/pack_config.js` | 卡包配置 |
 | `src/load_game.js` | 游戏脚本加载、GitHub 回退与离线缓存 |
@@ -53,5 +53,7 @@ npx wrangler pages deploy ../pokecard-cloudflare-upload --project-name dttiger-p
 - 若权利人认为本项目的任何内容侵犯了其权益，请发送邮件至 [ws1234561959@outlook.com](mailto:ws1234561959@outlook.com)，我们将立即删除相关内容。
 
 ## 数据来源
+
+- 宝可梦升级所需的累计经验取自 [PokéAPI growth-rate](https://pokeapi.github.io/pokeapi.co/v2/openapi/operations/growth_rate_retrieve/)。
 
 图鉴数值与版本名录来自 [PokeAPI](https://pokeapi.co/)，精灵图来自 [PokeAPI/sprites](https://github.com/PokeAPI/sprites)（固定提交 `c0542f7c`）。感谢原作者的开放数据。

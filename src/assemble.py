@@ -75,6 +75,7 @@ item_copy = json.loads((Path(ROOT) / 'data' / 'item_copy.json').read_text(encodi
 assert {item['effectType'] for item in held_items} <= item_copy.keys(), 'missing bilingual item description'
 
 mon = []
+experience = json.loads((Path(ROOT) / 'data' / 'experience.json').read_text(encoding='utf-8'))
 stats_by_generation = defaultdict(dict)
 for key in sorted(pokedex, key=lambda k: int(k)):
     sp = pokedex[key]
@@ -91,7 +92,7 @@ for key in sorted(pokedex, key=lambda k: int(k)):
     mon.append([
         id_, sp['name'], sp['types'], base,
         bst, sp['generation'],
-        'L' if sp.get('legendary') else ('M' if sp.get('mythical') else '')
+        'L' if sp.get('legendary') else ('M' if sp.get('mythical') else ''), sp['growthRate']
     ])
 
 vers = [{'id': v[0], 'name': v[1], 'gen': v[2], 'year': v[3], 'dex': v[4], 'set': v[5], 'color': v[6]} for v in VERS]
@@ -103,7 +104,7 @@ art = {
 }
 
 data_js = 'window.__POKE_PATCH__=' + json.dumps(
-    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art, 'statsByGen': stats_by_generation,
+    {'mon': mon, 'vers': vers, 'roster': rosters, 'art': art, 'statsByGen': stats_by_generation, 'experience': experience,
      'specialVers': [
          {'id': 'za', 'name': '传说 Z-A', 'gen': 9, 'year': 2025, 'set': 'home', 'color': '#329266'},
          {'id': 'lgp', 'name': "Let's Go! 皮卡丘", 'gen': 7, 'year': 2018, 'dex': 'kanto', 'set': 'home', 'color': '#f2c53d'},
@@ -114,6 +115,9 @@ data_js = 'window.__POKE_PATCH__=' + json.dumps(
     ensure_ascii=False, separators=(',', ':')
 ) + ';\n'
 logic = open(os.path.join(ROOT, 'patch_logic.js'), encoding='utf-8').read()
+pokemon_progress = (Path(ROOT) / 'pokemon_progress.js').read_text(encoding='utf-8')
+assert {str(monster[7]) for monster in mon} <= experience.keys(), 'missing Pokémon experience table'
+logic = logic.replace('/*__POKEMON_PROGRESS__*/', pokemon_progress, 1)
 learnset_rules = (Path(ROOT) / 'battle_learnsets.js').read_text(encoding='utf-8')
 logic = logic.replace('/*__BATTLE_LEARNSETS__*/', learnset_rules, 1)
 special_lookup = (Path(ROOT) / 'battle_special_lookup.js').read_text(encoding='utf-8')
@@ -230,14 +234,14 @@ gold_taken_old = 'const goldTaken=m=>save.level.lv<goldNeed(m);'
 assert html.count(gold_taken_old) == 1, 'goldTaken anchor not unique'
 html = html.replace(gold_taken_old,
     'const goldTaken=m=>(window.__pkGoldTaken?window.__pkGoldTaken(m):save.level.lv<goldNeed(m));', 1)
-timer_old = '${goldNeed(state)}级可免费领取'
+timer_old = "${tr(goldNeed(state)+'级可免费领取')}"
 assert html.count(timer_old) == 1, 'free timer anchor not unique'
 html = html.replace(timer_old,
-    '${window.__pkExpNeed?window.__pkExpNeed(state):goldNeed(state)+\'级可免费领取\'}', 1)
-timer_old2 = "byId('freeTimer').textContent=goldNeed(state)+'级可免费领取';"
+    "${window.__pkExpNeed?window.__pkExpNeed(state):tr(goldNeed(state)+'级可免费领取')}", 1)
+timer_old2 = "byId('freeTimer').textContent=tr(goldNeed(state)+'级可免费领取');"
 assert html.count(timer_old2) == 1, 'free timer anchor2 not unique'
 html = html.replace(timer_old2,
-    "byId('freeTimer').textContent=window.__pkExpNeed?window.__pkExpNeed(state):goldNeed(state)+'级可免费领取';", 1)
+    "byId('freeTimer').textContent=window.__pkExpNeed?window.__pkExpNeed(state):tr(goldNeed(state)+'级可免费领取');", 1)
 # 存档里加上经验进度字段
 html = html.replace("goldClaimLevel:0,baseAt:0}", "goldClaimLevel:0,goldClaimExp:0,baseAt:0}", 1)
 old_market_field = "goldClaimLevel:readGoldClaimLevel(rm),baseAt:"
@@ -250,16 +254,6 @@ rar_new = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分�
            "  {key:'DR', threshold:1, label:'钻石', rank:'钻石限定', short:'钻石'},\n];")
 assert html.count(rar_old) == 1, 'RARITIES anchor not unique'
 html = html.replace(rar_old, rar_new, 1)
-
-lc_old = 'LEVEL_CHARGE=[1,2,5,10,50]'
-lc_new = 'LEVEL_CHARGE=[1,2,5,10,50,100]'
-assert html.count(lc_old) == 1, 'LEVEL_CHARGE anchor not unique'
-html = html.replace(lc_old, lc_new, 1)
-
-en_old = "const EXP_NAMES=['普通卡','稀有卡','超稀有卡','SSR卡','UR卡'];"
-en_new = "const EXP_NAMES=['普通卡','稀有卡','超稀有卡','SSR卡','UR卡','钻石卡'];"
-assert html.count(en_old) == 1, 'EXP_NAMES anchor not unique'
-html = html.replace(en_old, en_new, 1)
 
 eb_old = "['#ff3d7f','#ff9f0a','#f5c400','#18c98f','#2f9bff','#a855f7']];"
 eb_new = "['#ff3d7f','#ff9f0a','#f5c400','#18c98f','#2f9bff','#a855f7'],['#e0faff','#7ce8ff','#b9d6ff','#e5b8ff','#ffffff','#4cc9f0']];"
@@ -334,18 +328,22 @@ locale = (Path(ROOT) / 'locale.js').read_text(encoding='utf-8')
 html = html.replace('/*__UI_LOCALE__*/', locale, 1)
 boot = (Path(ROOT) / 'load_game.js').read_text(encoding='utf-8').replace('/*__UI_LOCALE__*/', locale, 1)
 builder = Path(__file__).read_text(encoding='utf-8')
-build_id = hashlib.sha256((html + boot + cdn_url + builder + battle_engine + roster_adapter + relay_source).encode('utf-8')).hexdigest()[:16]
+# The public and private pages share a PvP build. Optional analytics are outside the game script.
+build_html = re.sub(r'(?ms)^<!-- Google Tag Manager -->\n.*?^<!-- End Google Tag Manager -->\n', '', html)
+build_html = re.sub(r'(?m)^<script\b[^\n]*\bsrc="https://static\.cloudflareinsights\.com/beacon\.min\.js/[^\n]*</script>\n', '', build_html)
+build_id = hashlib.sha256((build_html + boot + cdn_url + builder + battle_engine + roster_adapter + relay_source).encode('utf-8')).hexdigest()[:16]
 runtime_prelude = '\n'.join([
     "'use strict';",
     'const LV_MAX = 1000;',
     re.search(r'  const WIN_PTS = .*?MAX_ROUND = \d+;', battle).group(),
     data_js.replace('window.__POKE_PATCH__=', 'const DATA = ', 1),
     'const LEARNSETS = DATA.learnsets;',
+    pokemon_progress,
     learnset_rules,
     special_lookup,
     ability_lookup,
     'const randomFor = ' + html.split('const randomFor = ', 1)[1].split('\n};', 1)[0] + '\n};',
-    '  const STAT_CN =' + logic.split('  const STAT_CN =', 1)[1].split('  /* 每个版本', 1)[0],
+    re.search(r'  const STAT_CN = [^\n]+', logic).group(),
     '  const PROTECTION_LEVEL_CUTOFF' + battle.split('  const PROTECTION_LEVEL_CUTOFF', 1)[1].split('  const REDUCE', 1)[0],
     '  const CHART =' + battle.split('  const CHART =', 1)[1].split('  const emptyLineup', 1)[0],
     '  const HP_EARLY_LEVEL' + battle.split('  const HP_EARLY_LEVEL', 1)[1].split('  const nameplate', 1)[0],

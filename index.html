@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="tab-layout">
 <head>
-<meta name="pokecard-build" content="6581a5298b33f89b">
+<meta name="pokecard-build" content="01d13fa9f65af6bf">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070d">
@@ -1265,13 +1265,9 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏档案" aria-pressed="false"></button></div>
     <p class="past-line" id="pastLine" hidden></p>
     <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article>
-      <nav class="binder-nature-nav notr" id="binderNatureNav" aria-label="已持有的性格" hidden>
-        <button type="button" data-nature-step="-1" aria-label="上一个性格" data-icon="back"></button>
-        <button type="button" data-nature-step="1" aria-label="下一个性格" data-icon="arrow"></button>
-      </nav>
+
     </div>
     <div id="binderAbility" class="binder-ability" hidden></div>
-    <progress class="binder-nature-progress" id="binderNatureProgress" aria-label="性格浏览进度" hidden></progress>
     <p class="reveal-enhancement" id="revealEnhancement" role="status" hidden></p>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
   </section>
@@ -1292,6 +1288,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     </div>
     <div class="binder-controls" id="binderControls"><div class="tier-filter" id="tierFilter"></div></div>
     <p id="binderCount"></p>
+    <p class="binder-experience-points" id="binderExperiencePoints" hidden></p>
     <div id="binderList" class="binder-list"></div>
     <nav class="pager" id="binderPager" hidden aria-label="翻页"></nav>
   </section>
@@ -1358,7 +1355,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   return 'en';
 }
 
-  const {path, mirror, integrity} = {"path": "assets/game.6581a5298b33f89b.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-H6KoHL+Q/kxDAOlzru4fVxkdq+nqEqSdAeA99DOhVFiC0EIfnzMS2uYFk1MVj5+s"};
+  const {path, mirror, integrity} = {"path": "assets/game.01d13fa9f65af6bf.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-9X0UkluWEqSpoSDP/5Ui3er4JxX/lOlAYfI5pA3sXd5H+Y38MsdnKs87z00UMgsF"};
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
   const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';

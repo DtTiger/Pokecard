@@ -15,5 +15,5 @@
   {"id":725,"name":"月华飞溅落灵霄","pokemon":[792,10156],"type":"ghost","damageClass":"special","power":200,"ignoreAbility":true,"description":"无视可被忽略的目标特性。"},
   {"id":726,"name":"亲密无间大乱揍","pokemon":[778,10144,10145],"type":"fairy","damageClass":"physical","power":190},
   {"id":727,"name":"狼啸石牙飓风暴","pokemon":[745,10126,10152],"type":"rock","damageClass":"physical","power":190,"zEffect":"clearTerrain","description":"命中后清除现有场地。"},
-  {"id":728,"name":"炽魂热舞烈音爆","pokemon":[784,10146],"type":"dragon","damageClass":"special","power":185,"target":"all","extraTargets":2,"extraPower":0.5,"zEffect":"boost","statBoost":10,"description":"命中主目标及其余敌方，追加目标按50%威力结算。至少命中一只时，自身五项能力各提高10%，持续3回合。"}
+  {"id":728,"name":"炽魂热舞烈音爆","pokemon":[784,10146],"type":"dragon","damageClass":"special","power":185,"target":"all","extraTargets":2,"extraPower":0.5,"zEffect":"boost","statBoost":10,"description":"命中主目标及其余敌方，非主目标承受50%伤害。至少命中一只时，自身五项能力各提高10%，持续3回合。"}
 ]

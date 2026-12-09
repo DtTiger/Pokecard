@@ -1,6 +1,6 @@
 /* ================= 宝可梦扩展：阵型 / 排行榜 / 实时匹配对战 =================
    依赖外层作用域：save、levelShown、VERS、MON
-   性格与能力值统一走 window.__pokeMon（由补丁层提供），卡面 / 阵型 / 对战数字同源
+   等级与能力值统一走 window.__pokeMon，卡面、阵型和对战使用同一数据
    战斗：竖版战场（我方在下、对手在上）+ 出手顺序标记 + 属性克制
 */
 (function(){
@@ -23,18 +23,17 @@
   const TEAM_UNLOCK_HINT = '收集至少 3 只宝可梦后解锁对战';
   const TEAM_READY_HINT = '请上阵 3 只宝可梦后再开始匹配';
   const T_LUNGE = 400, T_GAP = 340;
-  const PROTECTION_LEVEL_CUTOFF = 50;
-  const LEVEL_GAP_LIMIT = 50;
+  const PROTECTION_LEVEL_CUTOFF = 120;
+  const LEVEL_GAP_LIMIT = 60;
   const PROTECTION_SCALE = 1000;
-  const PROTECTION_PER_LEVEL = 4;
   function levelProtection(attackerLevel, defenderLevel){
     if (defenderLevel >= PROTECTION_LEVEL_CUTOFF) return 0;
     const gap = Math.max(0, Math.min(LEVEL_GAP_LIMIT, attackerLevel - defenderLevel));
-    return gap * PROTECTION_PER_LEVEL;
+    return Math.round(gap * 4.5 * (1 - defenderLevel / PROTECTION_LEVEL_CUTOFF));
   }
   function defenseReduction(defense){
     const effectiveDefense = Math.max(0, defense);
-    return effectiveDefense / (3 * (effectiveDefense + 75));
+    return 0.7 * effectiveDefense / (effectiveDefense + 75);
   }
   const defenseMultiplier = defense => 1 - defenseReduction(defense);
   const percent = ratio => `${Math.round(ratio * 100)}%`;
@@ -78,7 +77,7 @@
   const slotKeys = list => emptyLineup().map((_, i) => Array.isArray(list) && typeof list[i] === 'string' ? list[i] : '');
   const LINEUP_PRESETS = 3;
   const normalizeLineup = (raw, index) => ({
-    lineup:slotKeys(raw?.lineup), skills:emptyLineup().map((_, i) => raw?.skills?.[i] || ''), items:slotKeys(raw?.items),
+    lineup:slotKeys(raw?.lineup).map(S.canonicalLineupKey), skills:emptyLineup().map((_, i) => raw?.skills?.[i] || ''), items:slotKeys(raw?.items),
     lineupInitialized: index !== 0 || raw?.lineupInitialized === true
   });
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -108,6 +107,7 @@
   const pvp = loadPvp();
   const activeLineup = () => pvp.presets[pvp.activePreset];
   const savePvp = () => { try { localStorage.setItem(PVP_KEY, JSON.stringify(pvp)); } catch (e){} };
+  if (legacyPokemonEditionKeys) savePvp();
 
   /* ---------------- 每日对战奖励 ---------------- */
   const dailyKey = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -150,7 +150,6 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   }[ch]));
-  const versions = () => S.CARD_VERS || S.VERS || window.__POKE_PATCH__?.vers || [];
   const keyId = key => typeof key === 'string' && /^\d{1,6}:\d{1,6}$/.test(key) ? Number(key.split(':')[0]) : 0;
   const isSpecialKey = key => keyId(key) >= 10001 && keyId(key) <= 29999
     && (typeof S.isSpecialKey !== 'function' || S.isSpecialKey(key));
@@ -172,42 +171,30 @@
   function fb(c){
     return `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
-  function cardOf(key, level, selection = '', itemKey = '', evolutionKey, megaKeys, levels){
+  function cardOf(key, level, selection = '', itemKey = ''){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
-    const m = S.info(key, level);
-    if (!m || Number(m.id) !== keyId(key) || !Array.isArray(m.stats) || !Array.isArray(m.types)) return null;
+    const canonical = canonicalPokemonKey(key);
+    const m = canonical && S.info(canonical,level);
+    if (!m || m.dexOnly || Number(m.id) !== keyId(key)) return null;
     const skillKey = S.firstMatchingSkill(selection,key => S.canLearn(m,moveInfo(key)));
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
-    const matchingForms = (keys, eligible) => keys.flatMap(key => {
-      const form = S.SPECIAL_BY_ID.get(keyId(key));
-      if (!eligible(form)) return [];
-      return [{...S.info(key,levels ? enhancementLevel(levels[key]) : undefined),key,formKey:form.key}];
-    });
-    let evolution = null;
-    if (item?.effectType === 'battleEvolution' && canBattleTransform(m)){
-      const keys = evolutionKey === undefined ? save.keys : [evolutionKey];
-      evolution = matchingForms(keys,form=>isDynamaxCandidate(m,form)).sort(compareTransformCards)[0] ?? null;
-    }
-    const skillMega = megaMoveForm(m, skill);
-    const megaChoices = canBattleTransform(m) && (skillMega || item?.effectType === 'megaEvolution') ? megaKeys ?? save.keys : [];
-    const megaForms = highestMegaForms(matchingForms(megaChoices,form=>isMegaCandidate(m,form)
-      && (!skillMega || form.id === skillMega)));
-    if (skillMega && !megaForms.length){
-      const key = `${skillMega}:${m.nat}`;
-      megaForms.push({...S.info(key,m.enhancement),key,formKey:S.SPECIAL_BY_ID.get(skillMega).key});
-    }
-    return {...m,key,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
+    const {mega,gmax} = battleFormOptions(m,item,skill);
+    const loadForm = form => {
+      const key = canonicalMonKey(form.id);
+      return {...S.info(key,m.level),key,formKey:form.key};
+    };
+    const evolution = gmax ? loadForm(gmax) : null;
+    const megaForms = mega.map(loadForm);
+    return {...m,key:canonical,skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
-  const teamHpBonus = mons => mons.reduce((sum, card) => sum + card.stats[0] - card.base[0], 0);
-  /* 200 级血量封顶，沿用 150 级达到 3 倍的成长曲线。 */
   const HP_EARLY_LEVEL = 150;
-  const battleHpStat = card => (card.stats?.[0] || 0) * (card.formType === 'gmax' ? 1.5 : 1);
+  const battleHpStat = card => card.stats?.[0] || 0;
   const teamHpStat = mons => mons.reduce((sum, card) => sum + battleHpStat(card), 0);
-  const hpScale = lv => 1 + 2 * Math.min(HP_EARLY_LEVEL, Math.max(1, lv)) / HP_EARLY_LEVEL;
+  const hpScale = lv => 1.45 + 0.80 * Math.min(HP_EARLY_LEVEL, lv) / HP_EARLY_LEVEL;
   const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
-  const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span>${enhancementBadge(c.enhancement)}</span>`;
+  const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span></span>`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
   const typeName = type => TYPE_CN[type] || type || '';
@@ -276,7 +263,7 @@
     .po-lineup-bst{color:var(--pmut);font-size:9px;font-weight:700;white-space:nowrap}
     .po-unit-meta{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;color:#514855;font-size:11px}
     .po-meta-divider{flex:none;color:#8b808b}
-    .po-unit-nature{flex:none;font-weight:650}
+    .po-unit-level{flex:none;font-weight:850}
     .po-unit-version{min-width:0;overflow-wrap:anywhere}
     .po-unit-meta .poke-ability-tag{min-width:0;flex:0 1 auto}
     .po-lineup-main > .po-unit-meta{margin-top:6px}
@@ -510,7 +497,7 @@
     .mt-match-summary img{width:34px;height:36px}
     .mt-match-summary .po-match-name{font-size:9.5px;padding:2px 3px}
     @media(max-width:360px){.mt-match-summary{grid-template-columns:30px minmax(0,1fr)}.mt-match-summary .mt-art{width:30px}.mt-match-summary img{width:28px}}
-    .mt-unit .nat{flex:none;font-size:7.6px;font-weight:800;padding:0 3px;border-radius:4px;background:#221b250f;color:#5c5566}
+    .mt-unit .mon-level{flex:none;font-size:8px;font-weight:850;color:#5c5566}
     .mt-unit .ord{position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:8px;background:#221b25;color:#f6e6bd;
       font-size:9px;font-weight:900;line-height:16px;text-align:center;opacity:0;transform:scale(.4);
       transition:transform .16s,opacity .16s;z-index:2}
@@ -865,14 +852,12 @@
     const attackLabel = isPhysical(c) ? '攻击' : '特攻';
     return `<span class="po-combat"><span>${attackLabel} <strong>${atkOf(c)}</strong></span><span>速度 <strong>${c.stats[5]}</strong></span></span>`;
   }
-  const FORM_NAMES = {mega: 'Mega', gmax: '极巨化', ultra: '究极', regional: '地区形态', variant: '其他特殊形态'};
-  const versionName = c => c.ver?.name || versions()[c.vi]?.name || (typeof c.ver === 'string' ? c.ver : '');
+  const FORM_NAMES = {ultra: '究极', regional: '地区形态', variant: '其他特殊形态'};
   const unitTypes = c => c.types.map(type => typeTag(type)).join('');
   const unitAbility = ability => ability?.name ? `<span class="poke-ability-tag">${esc(ability.name)}</span>` : '';
   function unitMeta(c){
-    const version = versionName(c);
-    const parts = [`<span class="po-unit-nature">${esc(c.nature)}</span>`,
-      version ? `<span class="po-unit-version">${esc(version)}</span>` : '', unitAbility(c.ability)];
+    const parts = ['<strong class="po-unit-level">Lv.' + c.level + '</strong>',
+      '<span class="po-unit-version">' + esc(S.pokemonVersionNames(c)) + '</span>', unitAbility(c.ability)];
     return `<span class="po-unit-meta">${parts.filter(Boolean).join('<span class="po-meta-divider" aria-hidden="true">·</span>')}</span>`;
   }
 
@@ -978,7 +963,7 @@
     ['def-desc', '防御 高→低'], ['def-asc', '防御 低→高'],
     ['spd-desc', '特防 高→低'], ['spd-asc', '特防 低→高'],
     ['spe-desc', '速度 高→低'], ['spe-asc', '速度 低→高'],
-    ['enhance-desc', '强化等级 高→低'], ['enhance-asc', '强化等级 低→高'],
+    ['enhance-desc', '等级 高→低'], ['enhance-asc', '等级 低→高'],
     ['id-desc', '编号 大→小'], ['id-asc', '编号 小→大']
   ];
   let pickerSort = 'default';
@@ -1050,14 +1035,13 @@
       <div class="po-pick-filters">
         ${pickerSelect('poPickKind', '类型', FORM_OPTIONS)}
         ${pickerSelect('poPickGen', '世代', Array.from({length: 9}, (_, i) => [String(i + 1), `第${i + 1}世代`]))}
-        ${pickerSelect('poPickVer', '版本', versions().map((ver, i) => [String(i), ver.name || ver]))}
         ${pickerSelect('poPickType', '属性', TYPE_OPTIONS)}
       </div>
       ${pickerSelect('poPickSort', '排序', PICKER_SORTS, false, pickerSort)}
       <p class="po-muted">第 ${slot + 1} 位 · 本槽种族值上限 ${Math.max(0, TEAM_BST_LIMIT - othersBst)}</p>
       ${pickerResults}`;
     const kind = body.querySelector('#poPickKind'), gen = body.querySelector('#poPickGen');
-    const ver = body.querySelector('#poPickVer'), type = body.querySelector('#poPickType');
+    const type = body.querySelector('#poPickType');
     const sort = body.querySelector('#poPickSort');
     sort.addEventListener('change', () => {
       pickerSort = sort.value;
@@ -1065,7 +1049,7 @@
     });
     const dex = c => c.baseId ?? c.id;
     const cards = ownedKeys().reverse().map(key => cardOf(key));
-    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.enhancement,
+    const sortFields = {bst: c => c.bst, atk: atkOf, id: dex, enhance: c => c.level,
       hp: c => c.stats[0], attack: c => c.stats[1], def: c => c.stats[2], spa: c => c.stats[3],
       spd: c => c.stats[4], spe: c => c.stats[5]};
     wirePicker(term => {
@@ -1073,7 +1057,6 @@
         && (!kind.value || kind.value === c.formType || (kind.value === 'diamond' && isDiamond(c))
           || (kind.value === 'regular' && !c.formType))
         && (!gen.value || Number(gen.value) === c.gen)
-        && (!ver.value || (c.vi == null ? versionName(c) === versions()[ver.value]?.name : Number(ver.value) === c.vi))
         && (!type.value || c.types.includes(type.value)));
       const [field, direction] = sort.value.split('-');
       const val = sortFields[field];
@@ -1082,11 +1065,11 @@
       return shown;
     }, c => {
       const used = lineup.includes(c.key) && c.key !== cur;
-      const status = used ? '已在阵容中' : c.nature;
+      const status = used ? '<span class="po-muted">已在阵容中</span>' : '<strong class="po-unit-level">Lv.' + c.level + '</strong>';
       return `<button type="button" class="po-line" data-pick="${esc(c.key)}"${used ? ' disabled' : ''}>
         <img src="${artOf(c)}" alt="" onerror="${fb(c)}" style="width:28px;height:28px;object-fit:contain;flex:none">
         <span class="po-picker-card">
-          <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span><span class="po-muted">${esc(status)}</span></span>
+          <span class="po-row"><span class="name">${nameplate(c, `No.${String(dex(c)).padStart(4, '0')} ${c.name}`)}${c.key === cur ? '（当前）' : ''}</span>${status}</span>
           <span class="po-row">${combatStats(c)}${isDiamond(c) ? '<span class="po-tag dia" title="钻石稀有度">DR</span>' : ''}
             ${c.types.map(t => typeTag(t)).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
@@ -1466,24 +1449,23 @@
         if (acceptRankSeason(m)) receiveRankRewards(m);
         else if (!m.season && Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
         if (!joinedMons){
-          const {lineup, enhancements, skills, evolutions, megaKeys} = payload;
+          const {lineup, pokemonLevels, skills} = payload;
           const items = payload.items.map((key,i)=>key === activeLineup().items[i] && S.equipmentCount(key) ? key : '');
-          joinedMons = lineup.map((key,i)=>cardOf(key,enhancements[key],skills[i],items[i],evolutions[i],megaKeys[i],enhancements));
-          send({t:'join',build:APP_BUILD,lineup,enhancements,skills,items,evolutions,megaKeys});
+          joinedMons = lineup.map((key,i)=>cardOf(key,pokemonLevels[key],skills[i],items[i]));
+          send({t:'join',build:APP_BUILD,lineup,pokemonLevels,skills,items});
           cb.onStatus('已连接服务器，正在排队…');
         }
       } else if (m.t === 'waiting'){
         cb.onStatus(m.count ? `队列 ${m.count} 人，等待对手…` : '已进入队列，等待对手…');
       } else if (m.t === 'matched'){
         const foe = m.foe || {};
-        if (!Array.isArray(foe.evolutions) || foe.evolutions.length !== TEAM_SIZE
+        if (!Array.isArray(foe.lineup) || foe.lineup.length !== TEAM_SIZE
             || !Array.isArray(m.combat?.rounds) || !m.reward || typeof m.room !== 'string'){
           return finish(cb.fail, Object.assign(new Error('对战服务需要更新'), {code:'relay-outdated'}));
         }
-        const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items), evolutions = slotKeys(foe.evolutions);
+        const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items);
         const mons = lineup.map((key, i) =>
-          cardOf(key, enhancementLevel(foe.enhancements?.[key]), skills[i], items[i], evolutions[i], foe.megaKeys?.[i] ?? [],
-            foe.enhancements ?? {})).filter(Boolean);
+          cardOf(key, normalizePokemonLevel(foe.pokemonLevels?.[key]), skills[i], items[i])).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
@@ -1521,7 +1503,7 @@
       <b>${nameplate(c)}</b>
       <div class="mt-unit-types">${unitTypes(c)}</div>
       ${matchPreview ? unitMeta(c) : `<div class="mt-unit-ability">${unitAbility(c.ability)}</div>`}
-      <div class="mt-sub">${matchPreview ? '' : `<span class="nat">${esc(c.nature)}</span>`}<span class="mt-unit-speed">速${c.stats[5]}</span></div>
+      <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong><span class="mt-unit-speed">速${c.stats[5]}</span></div>
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
   }
@@ -1642,10 +1624,10 @@
     if (LANG === 'en'){
       body.innerHTML = `<div class="po-card po-rule-page">
         <p>When the move slot is empty or the equipped move is cooling down, Pokémon use a basic physical or special attack. The attack uses whichever of the Pokémon’s own types deals more damage.</p>
-        <p>Same-type moves deal <b>115%</b> damage. Critical hits have a base chance of <b>5%</b>, with bonuses added up to <b>100%</b>, and deal <b>150%</b> damage. Range, stats, and type effectiveness are calculated for each target.</p>
-        <p>Defense reduces physical damage, and Sp. Def reduces special damage.</p>
-        <p>Team HP is the sum of the battle HP stats of its Pokémon, multiplied by the trainer’s level-based HP bonus.</p>
-        <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, you can take up to <b>${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)} less damage</b> based on the level difference.</p>
+        <p>Same-type moves deal <b>115%</b> damage. Critical hits have a base chance of <b>5%</b>, with bonuses added up to <b>100%</b>, and deal <b>150%</b> damage. Secondary targets take <b>30%</b> damage from multi-target moves or <b>50%</b> from moves that hit every foe. Stats and type effectiveness are calculated for each target.</p>
+        <p>Defense reduces physical damage, and Sp. Def reduces special damage. Higher values approach <b>70%</b> reduction.</p>
+        <p>Team HP is the sum of the battle HP stats of its Pokémon, multiplied by a level-based factor that reaches <b>2.25×</b> at level <b>${HP_EARLY_LEVEL}</b>.</p>
+        <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, protection against higher-level attackers depends on the defender’s level and a level difference capped at <b>${LEVEL_GAP_LIMIT}</b>.</p>
         <p>Multi-turn moves begin their cooldown after their final phase. A battle without a winner after <b>${MAX_ROUND} turns</b> is a draw. Player battles award <b>${WIN_PTS}</b> points for a win, <b>${DRAW_PTS}</b> for a draw, and <b>0</b> for a loss. AI battles award double packs and no points.</p>
         <p>Each battle has a <b>20%</b> chance to award a Sitrus Berry.</p>
         <p>Each of the first <b>${DAILY_BATTLES}</b> battles per day awards one extra special pack. Every battle also has a chance to award a random special pack.</p>
@@ -1654,10 +1636,10 @@
     }
     body.innerHTML = `<div class="po-card po-rule-page">
       <p>技能槽为空或招式正在冷却时，宝可梦会使用普通攻击/特攻，该次攻击会使用对敌伤害更高的自身属性。</p>
-      <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。攻击范围、攻防和属性克制按各相互目标结算。</p>
-      <p>防御降低物理伤害，特防降低特殊伤害。</p>
-      <p>血量由上阵宝可梦的战斗HP属性之和乘以训练家等级的血量倍率。</p>
-      <p>等级低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级，<b>最多可获得${protectionPercent(LEVEL_GAP_LIMIT * PROTECTION_PER_LEVEL)}额外减伤，由等级差值决定</b>。</p>
+      <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。多目标招式的非主目标承受<b>30%</b>伤害，全屏招式的非主目标承受<b>50%</b>，攻防和属性克制分别结算。</p>
+      <p>防御降低物理伤害，特防降低特殊伤害。数值越高，减伤越接近<b>70%</b>。</p>
+      <p>血量由上阵宝可梦的战斗HP属性之和乘以等级倍率，在<b>${HP_EARLY_LEVEL}</b>级达到<b>2.25 倍</b>。</p>
+      <p>低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级时，受到高等级对手攻击可获得额外减伤，具体数值取决于受击方等级与最多<b>${LEVEL_GAP_LIMIT}</b>级的等级差。</p>
       <p>多回合招式在最后一个施放阶段完成后开始冷却。<br>
         <b>${MAX_ROUND} 回合</b>未分胜负判平。真人对战胜 <b>${WIN_PTS}</b> 分、平 <b>${DRAW_PTS}</b> 分、负 <b>0</b> 分。人机对战不计积分，获得的奖励包总量翻倍。</p>
       <p>每场有<b>20%</b>概率获得文柚果。</p>
@@ -1667,7 +1649,7 @@
 
   function buildEntry(){
     const mons = lineupCards();
-    const lv = lvOf(), hpBonus = teamHpBonus(mons), bst = lineupBst();
+    const lv = lvOf(), bst = lineupBst();
     const remainDaily = Math.max(0, DAILY_BATTLES - dailyState().battles);
     const trainer = `<div class="po-trainer-head">
       <div class="po-trainer-id">
@@ -1708,7 +1690,7 @@
         <div class="po-mons">${mons.map(monRow).join('')}</div>
         <div class="po-hp-summary">
           <span class="po-hp-big"><small>队伍总生命</small>${hpFor(lv, mons)}</span>
-          <span class="po-hp-meta">HP ${teamHpStat(mons)} × ${hpScale(lv).toFixed(2)}（Lv.${lv}）${hpBonus ? ` · 强化+${hpBonus}` : ''}</span>
+          <span class="po-hp-meta">HP ${teamHpStat(mons)} × ${hpScale(lv).toFixed(2)}（Lv.${lv}）</span>
         </div>
       </section>
       <div class="po-entry-actions"><button type="button" class="po-btn" id="poMatch">开始匹配</button></div>
@@ -1731,11 +1713,9 @@
     const totalBst = mons.reduce((n, c) => n + c.bst, 0);
     if (totalBst > TEAM_BST_LIMIT){ pokeToast(`${BST_HINT}（现在 ${totalBst}），去阵型换一只`); return; }
     const level = Math.max(1, Math.min(LV_MAX, lvOf()));
-    const enhancable = mons.flatMap(card => [card,card.evolution,...card.megaForms]);
-    const enhancements = Object.fromEntries(enhancable.filter(c => c?.enhancement).map(c => [c.key,c.enhancement]));
-    const payload = {level, lineup: mons.map(c => c.key), enhancements,
-                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), evolutions: mons.map(c => c.evolution?.key || ''),
-                     megaKeys: mons.map(c => c.megaForms.map(form=>form.key))};
+    const pokemonLevels = Object.fromEntries(mons.map(card=>[card.key,card.level]));
+    const payload = {level, lineup: mons.map(c => c.key), pokemonLevels,
+                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey)};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -1909,7 +1889,7 @@
       if (form.active && !mega) dynamaxEnd.set(el,ev.round + form.remaining - 1);
       else dynamaxEnd.delete(el);
       const image = el.querySelector('.mt-art img');
-      const portrait = form.key ? S.info(form.key,form.enhancement ?? card.enhancement) : card;
+      const portrait = form.key ? S.info(form.key,form.level ?? card.level) : card;
       image.src = new URL(artOf(portrait || card),document.baseURI).href;
       image.onerror = () => { image.onerror = null; image.src = defaultArt(portrait || card); };
       el.querySelector('.poke-nameplate').outerHTML = nameplate(portrait || card,form.name);
@@ -1917,7 +1897,7 @@
       const statsCard = mega && portrait ? portrait : card;
       el.querySelector('.mt-unit-ability').innerHTML = unitAbility(statsCard.ability);
       el.querySelector('.mt-unit-speed').textContent = `速${(portrait || card).stats[5]}`;
-      el.querySelector('.mt-sub .nat').textContent = (portrait || card).nature;
+      el.querySelector('.mt-sub .mon-level').textContent = 'Lv.' + (portrait || card).level;
       el.classList.toggle('is-dynamax',form.active && !mega);
       el.classList.toggle('is-mega',form.active && mega);
       el.classList.add('form-shift');
@@ -2172,15 +2152,23 @@
     if (receipts.includes(foe.room)) return;
     const {season,points,totalPoints,packs,special,dailyPack,bonusPackQuantity = 1,daily,berry,consumedItems} = foe.reward;
     const team = activeLineup();
+    const refillItems = [];
     for (const {i,key,cardKey} of consumedItems || []){
       if (!S.consumeItem(key)) continue;
-      if (team.lineup[i] === cardKey && team.items[i] === key) team.items[i] = '';
+      if (team.lineup[i] === canonicalPokemonKey(cardKey) && team.items[i] === key){
+        team.items[i] = '';
+        refillItems.push({i,key});
+      }
     }
     save.packs[BASE_PACK] = (save.packs[BASE_PACK] ?? 0) + packs;
     for (const pack of [special,dailyPack]){
       if (pack && Object.hasOwn(PACK_CONF,pack.split(':')[0])) save.packs[pack] = (save.packs[pack] ?? 0) + bonusPackQuantity;
     }
     if (berry) S.awardItem('sitrus-berry');
+    for (const {i,key} of refillItems){
+      const equipped = team.items.filter(itemKey => itemKey === key).length;
+      if (equipped < S.equipmentCount(key)) team.items[i] = key;
+    }
     receipts.push(foe.room);
     save.battleReceipts = receipts.slice(-100);
     storeSave();
@@ -2222,7 +2210,7 @@
         </div>`;
       if (res.result === 'lose') body.querySelectorAll('.mt-unit.me').forEach(u => u.classList.add('down'));
       if (res.result === 'win') body.querySelectorAll('.mt-unit.foe').forEach(u => u.classList.add('down'));
-      if (special) pokeToast(uiText('获得特殊卡包：{0} ×{1}', localizedPackName(special), bonusPackQuantity), {duration: 2200});
+      if (special) pokeToast(uiText('获得特殊卡包：{0} ×{1}', localizedPackName(special), bonusPackQuantity), {duration: 2080});
       body.querySelector('#poAgain').addEventListener('click', startMatch);
       body.querySelector('#poBackEntry').addEventListener('click', () => popTo(1));
     }, {replace: true});
@@ -2322,7 +2310,7 @@
     pvp: () => pvp,
     setLineup(keys){
       const team = activeLineup();
-      team.lineup = slotKeys(keys);
+      team.lineup = slotKeys(keys).map(key=>canonicalPokemonKey(key));
       team.lineupInitialized = true;
       ensureLineup();
       savePvp();

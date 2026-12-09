@@ -103,7 +103,7 @@
       const name = unit.c.name;
       events.push({round,side:unit.side,i:unit.i,itemTriggers:[],...health(teams),
         maxHp:{me:teams.me.max,foe:teams.foe.max},
-        form:{active:!!form,name,key:form?.key || '',enhancement:form?.enhancement,type:mega ? 'mega' : 'gmax',
+        form:{active:!!form,name,key:form?.key || '',level:unit.c.level,type:mega ? 'mega' : 'gmax',
           remaining:dynamax ? DYNAMAX_TURNS : 0}});
     }
     return events;
@@ -218,7 +218,7 @@
     }
     const item = unit.item;
     consumeBerry(unit);
-    const amount = healTeam(team, fractionOf(team.max, itemValue(item, 0.25) * (ability === 247 ? 1.25 : 1)))
+    const amount = healTeam(team, fractionOf(unit.hpStat, itemValue(item, 0.25) * (ability === 247 ? 1.25 : 1)))
       + (ability === 167 && abilityUse(unit,'cheekPouch') ? healTeam(team,percentOf(unit.hpStat,8)) : 0);
     items.push({...trigger(unit, item, `回复 ${amount} HP · 树果已消耗`, 'heal'), consumed:true,i:unit.i});
     afterAbilityBerry(unit,round,amount);
@@ -324,6 +324,7 @@
     }
 
     if (move?.currentHpFraction) damage = defender.hp * move.currentHpFraction;
+    damage *= context.damageMultiplier;
     ev.theoreticalDamage = damage;
     let itemDefense = 1;
     let itemGuard = itemTriggers.some(t => t.side === d.side && t.kind === 'guard');
@@ -397,13 +398,14 @@
     if (ev.dmg > 0){
       const recoil = [69,98].includes(abilityId(a,round)) ? 0 : Number(move?.recoil) || 0;
       if (recoil > 0) ev.recoilDmg = damageTeam(attacker, fractionOf(ev.dmg, recoil / 100));
-      if (attackEffect === 'lifeOrb'){
+      if (attackEffect === 'lifeOrb' && !context.castState.lifeOrbRecoil){
+        context.castState.lifeOrbRecoil = true;
         const lost = damageTeam(attacker, fractionOf(attacker.max, 0.05));
         ev.recoilDmg += lost;
         if (lost) record(a, `损失 ${lost} HP`, 'recoil');
       }
       if (attackEffect === 'healDamageFraction' || attackEffect === 'drainHealMultiplier'){
-        const fraction = attackEffect === 'healDamageFraction' ? itemValue(a.item, 0.125) : 0.1;
+        const fraction = attackEffect === 'healDamageFraction' ? itemValue(a.item, 0.10) : 0.1;
         ev.healDmg = healTeam(attacker, fractionOf(ev.dmg, fraction));
         if (ev.healDmg) record(a, `回复 ${ev.healDmg} HP`, 'heal');
       }
@@ -506,7 +508,7 @@
     const signature = side => teams[side].units.map(({c, skill, item, boost}) => {
       const effectiveItem = item || boost?.item;
       const key = effectiveItem ? c.itemKey || effectiveItem.key || effectiveItem.id : undefined;
-      return [c.key || c.id || c.name, skill?.id, key, c.enhancement];
+      return [c.key || c.id || c.name, skill?.id, key, c.level];
     });
     const random = seededRandom(hashStr(JSON.stringify([seed ?? 0, signature(firstSide), signature(secondSide)])));
     teams.random = random;
