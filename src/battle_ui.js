@@ -11,7 +11,7 @@
   const STAT_CN = S.STAT_CN || ['HP', '攻击', '防御', '特攻', '特防', '速度'];
   const WIN_PTS = 3, DRAW_PTS = 1, MAX_ROUND = 10;
   const BATTLE_PACKS = {win: 4, draw: 2, lose: 1};
-  const TEAM_BST_LIMIT = 1800;
+  const TEAM_BST_LIMIT = 1650;
   const BST_HINT = `阵容种族值总和不能超过 ${TEAM_BST_LIMIT}`;
   /* 每日前 5 场：每场结算额外送 1 包，高级球 90% / 究极球 9% / 大师球 1%，大师球每天最多 1 张 */
   const DAILY_BATTLES = 5;
@@ -77,7 +77,7 @@
   const LINEUP_PRESETS = 3;
   const normalizeLineup = (raw, index) => ({
     lineup:slotKeys(raw?.lineup).map(S.canonicalLineupKey), skills:emptyLineup().map((_, i) => raw?.skills?.[i] || ''), items:slotKeys(raw?.items),
-    natures:slotNatures(raw?.natures),
+    natures:slotNatures(raw?.natures), megaChoices:slotKeys(raw?.megaChoices),
     lineupInitialized: index !== 0 || raw?.lineupInitialized === true
   });
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -88,6 +88,7 @@
       id: typeof raw.id === 'string' && raw.id ? raw.id : newId(),
       name: typeof raw.name === 'string' ? raw.name : '',
       nicknamePending: raw.nicknamePending === true,
+      formPreview: raw.formPreview === true,
       points: Number(raw.points) || 0,
       rankSeason: Number.isSafeInteger(raw.rankSeason) ? raw.rankSeason : 0,
       wins: Number(raw.wins) || 0,
@@ -171,7 +172,7 @@
   function fb(c){
     return `this.onerror=null;this.src='${defaultArt(c)}'`;
   }
-  function cardOf(key, level, selection = '', itemKey = '', natureIndex = DEFAULT_BATTLE_NATURE){
+  function cardOf(key, level, selection = '', itemKey = '', natureIndex = DEFAULT_BATTLE_NATURE, megaChoice = ''){
     if (!isMonKey(key) || typeof S.info !== 'function') return null;
     const canonical = canonicalPokemonKey(key);
     const m = canonical && S.info(canonical,level);
@@ -180,23 +181,21 @@
     const skillKey = S.firstMatchingSkill(selection,key => S.canLearn(m,moveInfo(key)));
     const skill = moveInfo(skillKey), item = itemInfo(itemKey);
     const {mega,gmax} = battleFormOptions(m,item,skill);
+    const card = {...m,key:canonical,stats:battleNatureStats(m.stats,natureIndex),natureIndex,
+      skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item};
     const loadForm = form => {
       const key = canonicalMonKey(form.id);
-      const meta = S.info(key,m.level);
-      return {...meta,key,formKey:form.key,stats:battleNatureStats(meta.stats,natureIndex)};
+      return battleFormStats(card,{...S.info(key,m.level),key,formKey:form.key});
     };
-    const evolution = gmax ? loadForm(gmax) : null;
     const megaForms = mega.map(loadForm);
-    return {...m,key:canonical,stats:battleNatureStats(m.stats,natureIndex),natureIndex,
-      skillKey,skill,itemKey:isItemKey(itemKey) ? itemKey : '',item,evolution,megaForms};
+    return {...card,evolution:gmax ? loadForm(gmax) : null,megaForms,megaChoice:preferredMegaForm(megaForms,megaChoice)?.key ?? ''};
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
-  const HP_EARLY_LEVEL = 150;
   const battleHpStat = card => card.stats?.[0] || 0;
   const teamHpStat = mons => mons.reduce((sum, card) => sum + battleHpStat(card), 0);
-  const hpScale = lv => 1.45 + 0.80 * Math.min(HP_EARLY_LEVEL, lv) / HP_EARLY_LEVEL;
-  const hpFor = (lv, mons = []) => Math.max(1, Math.round(teamHpStat(mons) * hpScale(lv)));
+  const trainerHpBonus = lv => Math.round((lv / 50 + 10) * 5);
+  const hpFor = (lv, mons = []) => Math.max(1, teamHpStat(mons) + trainerHpBonus(lv));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span></span>`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
@@ -227,7 +226,28 @@
     .po-bar .po-evolution-btn{min-height:38px;padding:0 10px;border-color:#dbc8df;background:#f5edf6;color:#50375d;white-space:nowrap}
     .po-bar .po-evolution-btn:hover{background:#ebdfef}
     .po-bar .po-evolution-btn:focus-visible{outline:2px solid #78468c;outline-offset:2px}
-    .po-bar .po-evolution-btn[hidden]{display:none}
+    .po-bar .po-evolution-btn[hidden],.po-form-preview-toggle[hidden]{display:none}
+    .po-form-preview-toggle{display:flex;align-items:center;gap:5px;flex:none;max-width:144px;
+      font-size:11px;font-weight:750;line-height:1.25;color:#50375d;cursor:pointer}
+    .po-form-preview-toggle span span{display:inline-block;white-space:nowrap}
+    .po-form-preview-toggle input{margin:0;accent-color:#78468c;flex:none}
+    .po-form-preview-toggle input:focus-visible{outline:2px solid #78468c;outline-offset:2px}
+    .po-form-preview-toggle.is-battle-home{min-height:34px;padding:4px 8px;
+      border:1px solid #dbc8df;border-radius:9px;background:#fff}
+    .po-form-preview-toggle.is-battle-home:has(input:checked){background:#f0e5f5;border-color:#b393bf}
+    @media(max-width:370px){.po-bar{padding-inline:8px;gap:5px}.po-bar h2{font-size:17px}
+      .po-bar .po-evolution-btn{padding-inline:5px}.po-form-preview-toggle{max-width:96px}}
+    .po-form-stats{display:grid;gap:3px;min-width:0;width:100%}
+    .po-form-title{display:block;color:#65367b;font-size:11px;font-weight:800;line-height:1.2}
+    .po-form-stats + .po-form-stats{margin-top:5px;padding-top:5px;border-top:1px solid var(--pline)}
+    .po-compact-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 5px;width:100%;
+      color:var(--pmut);font-size:10px;font-variant-numeric:tabular-nums}
+    .po-compact-stats span{display:flex;gap:2px;align-items:baseline;justify-content:space-between}
+    .po-compact-stats b{color:var(--ink);font-size:inherit}
+    .mt-unit .po-compact-stats span{flex-direction:column;align-items:center;gap:0}
+    .mt-unit .po-form-title{font-size:9px;text-align:center}
+    .po-stat-change{font-size:9px;font-weight:700;color:#276443}
+    .po-stat-change.down{color:#933a46}
     .po-body{flex:1;padding:12px 16px max(20px,env(safe-area-inset-bottom));max-width:520px;width:100%;margin:0 auto}
     .po-card{background:var(--pp);border:1px solid var(--pline);border-radius:14px;padding:12px}
     .po-row{display:flex;align-items:center;gap:8px}
@@ -304,8 +324,18 @@
     .po-nature-preview strong{white-space:nowrap}
     .po-nature-preview .po-nature-boost{color:#a22232}
     .po-nature-preview .po-nature-drop{color:#206745}
-    .po-swap-select{display:block;width:100%;min-height:42px;margin-top:10px;padding:6px 8px;border:1px solid #cbbacf;border-radius:8px;background:#fffaf4;color:#322438;font:inherit}
     .po-mini-btn{min-height:28px;padding:3px 9px;font-size:11px;font-weight:700}
+    .po-slot-menus{display:flex;gap:6px}
+    .po-slot-menu{position:relative}
+    .po-slot-menu summary{display:flex;align-items:center;gap:6px;white-space:nowrap;list-style:none}
+    .po-slot-menu summary::-webkit-details-marker{display:none}
+    .po-slot-menu summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-1px) rotate(45deg)}
+    .po-slot-menu[open] summary{background:#f3e9f8;border-color:#aa80b7}
+    .po-slot-menu-options{position:absolute;z-index:1;top:calc(100% + 4px);right:0;min-width:124px;width:max-content;max-width:160px;display:grid;gap:2px;padding:4px;border:1px solid #cbbacf;border-radius:10px;background:#fffdf8;box-shadow:0 6px 16px #3020372b}
+    .po-slot-menu-options button{min-height:32px;padding:4px 7px;border:0;border-radius:6px;text-align:left;background:transparent;color:#322438;font:inherit;font-size:11px;cursor:pointer}
+    .po-slot-menu-options button:hover{background:#f3e9f8}
+    .po-slot-menu-options button[aria-pressed="true"]{background:#eeddf6;color:#512060;font-weight:800}
+    .po-lineup-card:has(.po-slot-menu[open]){z-index:1}
     .po-type{box-shadow:inset 0 -2px var(--po-type-color,transparent)}
     .po-pick-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
     .po-line:disabled{opacity:.48}
@@ -652,7 +682,7 @@
   } catch (e){}
 
   /* ---------------- 覆盖层 + 页面栈 ---------------- */
-  let overlay = null, body = null, titleEl = null, evolutionButton = null;
+  let overlay = null, body = null, titleEl = null, evolutionButton = null, previewToggle = null;
   const stack = [];
 
   function ensureOverlay(){
@@ -662,14 +692,27 @@
     overlay.hidden = true;
     overlay.innerHTML = `<div class="po-bar"><button type="button" data-close>${icon('back')}返回</button><h2></h2>
       <button type="button" class="po-evolution-btn" id="poEvolutionGuide" aria-haspopup="dialog" hidden></button>
+      <label class="po-form-preview-toggle" hidden><input type="checkbox"><span></span></label>
       <button type="button" class="po-help" id="poHelp" aria-label="规则说明" title="规则说明">${icon('help')}</button></div>`
       + '<div class="po-body"></div>';
     document.body.appendChild(overlay);
     body = overlay.querySelector('.po-body');
     titleEl = overlay.querySelector('.po-bar h2');
     evolutionButton = overlay.querySelector('#poEvolutionGuide');
+    previewToggle = overlay.querySelector('.po-form-preview-toggle');
+    previewToggle.firstElementChild.addEventListener('change', event => {
+      pvp.formPreview = event.target.checked;
+      savePvp();
+      stack.at(-1).scroll = overlay.scrollTop;
+      paint();
+      previewToggle.firstElementChild.focus({preventScroll:true});
+    });
     evolutionButton.addEventListener('click',()=>openEvolutionGuide());
     overlay.querySelector('[data-close]').addEventListener('click', back);
+    overlay.addEventListener('pointerdown', event => {
+      const menu = body.querySelector('.po-slot-menu[open]');
+      if (menu && !menu.contains(event.target)) menu.open = false;
+    });
     overlay.querySelector('#poHelp').addEventListener('click', () => {
       const top = stack[stack.length - 1];
       if (top && top.title === '规则说明'){ back(); return; }
@@ -695,6 +738,12 @@
     document.documentElement.style.overflow = 'hidden';
     titleEl.textContent = top.title;
     evolutionButton.hidden = top.build !== buildEntry;
+    previewToggle.hidden = !(top.build === buildEntry || top.build === buildLineup || top.formPreview);
+    previewToggle.classList.toggle('is-battle-home', top.build === buildEntry);
+    previewToggle.firstElementChild.checked = pvp.formPreview;
+    previewToggle.lastElementChild.innerHTML = LANG === 'en'
+      ? '<span>Mega / G-Max</span> <span>stats</span>'
+      : '<span>Mega、极巨化</span><wbr><span>属性预览</span>';
     evolutionButton.textContent = LANG === 'en' ? 'How to evolve' : tr('进化方法');
     body.innerHTML = '';
     top.build();
@@ -708,7 +757,7 @@
     const cur = stack[stack.length - 1];
     if (cur) cur.scroll = overlay?.scrollTop || 0;
     if (opts && opts.replace && cur) stack.pop();
-    stack.push({title, build, scroll: 0});
+    stack.push({title, build, scroll: 0, formPreview:opts?.formPreview});
     paint();
   }
   function back(){
@@ -753,9 +802,9 @@
         initialized = true;
       }
     }
-    // 种族值总和超限：每次挑最贵的一只，换成背包里更便宜且没上阵的；换不动就空出槽位
+    // 只调整自动生成的初始阵容，已保存的阵容在匹配时校验上限。
     let guard = 0;
-    while (lineupBst(next) > TEAM_BST_LIMIT && guard++ < 12){
+    while (!team.lineupInitialized && lineupBst(next) > TEAM_BST_LIMIT && guard++ < 12){
       let worst = -1, worstBst = 0;
       next.forEach((k, i) => { const b = bstOfKey(k); if (b > worstBst){ worst = i; worstBst = b; } });
       if (worst < 0) break;
@@ -781,18 +830,21 @@
       assignedItems.push(key);
       return key;
     });
-    const natures = next.map((key,i)=>key && key === team.lineup[i] ? normalizeBattleNature(team.natures[i]) : DEFAULT_BATTLE_NATURE);
+    const sameSlot = (key,i) => key && key === team.lineup[i];
+    const natures = next.map((key,i)=>sameSlot(key,i) ? normalizeBattleNature(team.natures[i]) : DEFAULT_BATTLE_NATURE);
+    const megaChoices = next.map((key,i)=>sameSlot(key,i) ? team.megaChoices[i] : '');
     const changed = (list, before) => list.some((key, i) => key !== before?.[i]);
     if (initialized !== team.lineupInitialized || changed(next, team.lineup)
-        || changed(skills, team.skills) || changed(items, team.items) || changed(natures, team.natures)){
-      Object.assign(team, {lineup: next, lineupInitialized: initialized, skills, items, natures});
+        || changed(skills, team.skills) || changed(items, team.items) || changed(natures, team.natures)
+        || changed(megaChoices, team.megaChoices)){
+      Object.assign(team, {lineup: next, lineupInitialized: initialized, skills, items, natures, megaChoices});
       savePvp();
     }
     return next;
   }
   const slotCard = (key, i) => {
-    const {skills, items, natures} = activeLineup();
-    return cardOf(key, undefined, skills[i], items[i], natures[i]);
+    const {skills, items, natures, megaChoices} = activeLineup();
+    return cardOf(key, undefined, skills[i], items[i], natures[i], megaChoices[i]);
   };
   const lineupCards = () => ensureLineup().map(slotCard).filter(Boolean);
   const equipment = {
@@ -849,20 +901,42 @@
     </div>`;
   }
 
-  function monRow(c){
+  function previewForms(cards, events, side){
+    const used = {};
+    return cards.map((card,i) => {
+      if (!pvp.formPreview) return [];
+      if (!events) return takeOpeningBattleForms(card,used);
+      const entry = events.find(event => event.side === side && event.i === i && event.form.active);
+      const form = entry && [card.evolution,...card.megaForms].find(option=>option?.key === entry.form.key);
+      return form ? [form] : [];
+    });
+  }
+  const previewCards = (cards,forms) => cards.map((card,i)=>forms[i]?.[0] ?? card);
+  function previewStatBlocks(card, forms, render){
+    if (!forms.length) return render(card);
+    return forms.map(form=>`<div class="po-form-stats"><strong class="po-form-title">${esc(tr(form.name))}</strong>${render(form,card)}</div>`).join('');
+  }
+  function compactStats(card){
+    const labels = LANG === 'en' ? ['HP','Atk','Def','SpA','SpD','Spe'] : ['HP','攻','防','特攻','特防','速'];
+    return `<div class="po-compact-stats">${labels.map((label,i)=>`<span>${label}<b>${card.stats[i]}</b></span>`).join('')}</div>`;
+  }
+
+  function monRow(c, forms){
     const gear = matchGear(c);
     return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}${gear ? ' has-gear' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
       <span class="po-nm"><b>${nameplate(c)}</b>${unitTypes(c)}${unitMeta(c,{showNature:true})}</span>
-      <span class="po-num"><span>HP <b>${c.stats[0]}</b> · 攻 ${c.stats[1]} · 特 ${c.stats[3]} · 速 ${c.stats[5]}</span></span>
+      <div class="po-num">${previewStatBlocks(c,forms,compactStats)}</div>
       ${gear}
     </div>`;
   }
-  function statBars(c){
+  function statBars(c, original){
     return [0, 1, 2, 3, 4, 5].map(i => {
       const pct = Math.min(100, c.stats[i] / 180 * 100);
+      const delta = original ? c.stats[i] - original.stats[i] : 0;
+      const change = delta ? ` <small class="po-stat-change${delta < 0 ? ' down' : ''}">${delta > 0 ? '+' : ''}${delta}</small>` : '';
       return `<span class="po-stat"><span>${STAT_CN[i]}</span><i><em style="width:${pct}%"></em></i>` +
-        `<b>${c.stats[i]}</b></span>`;
+        `<b>${c.stats[i]}${change}</b></span>`;
     }).join('');
   }
   function combatStats(c){
@@ -880,12 +954,28 @@
     return `<span class="po-unit-meta">${parts.filter(Boolean).join('<span class="po-meta-divider" aria-hidden="true">·</span>')}</span>`;
   }
 
-  function monTile(c, i){
+  function slotMenu(slot, kind, label, options, selected){
+    return `<details class="po-slot-menu" name="lineup-slot-options" data-slot-menu="${kind}" data-menu-slot="${slot}">
+      <summary class="po-mini-btn">${esc(label)}</summary>
+      <div class="po-slot-menu-options">${options.map(({value,label})=>
+        `<button type="button" data-slot-choice="${esc(value)}" aria-pressed="${value === selected}">${esc(label)}</button>`
+      ).join('')}</div>
+    </details>`;
+  }
+
+  function monTile(c, i, forms, swapOptions){
     if (!c) return `<button type="button" class="po-line po-slot-empty" data-slot="${i}">＋ 添加第 ${i + 1} 位出战宝可梦</button>`;
     const skill = c.skill, item = c.item, dia = isDiamond(c);
     const itemName = item ? tr(item.name) : '';
     const unusable = item && battleItemRestriction(c,item);
-    const physical = skill ? skill.damageClass === 'physical' : isPhysical(c);
+    const shown = forms[0] ?? c;
+    const physical = skill ? skill.damageClass === 'physical' : isPhysical(shown);
+    const megaOptions = c.item?.effectType === 'megaEvolution' && c.megaForms.length > 1
+      ? c.megaForms.map(form=>({value:form.key,label:tr(form.name)})) : [];
+    const selectedMega = c.megaForms.find(form=>form.key === c.megaChoice);
+    const megaVersion = selectedMega?.formKey?.match(/-mega-([xy])$/)?.[1].toUpperCase();
+    const swapMenu = swapOptions.length > 1 ? slotMenu(i,'swap',tr('换位'),swapOptions,String(i)) : '';
+    const megaMenu = megaOptions.length ? slotMenu(i,'mega',megaVersion ? 'Mega ' + megaVersion : tr(selectedMega.name),megaOptions,c.megaChoice) : '';
     return `<article class="po-card po-lineup-card${dia ? ' is-dia' : ''}" data-lineup-slot="${i}">
       <div class="po-lineup-main">
         <div class="po-lineup-head">
@@ -899,13 +989,13 @@
           </div>
         </div>
         ${unitMeta(c,{showNature:true})}
-        <div class="po-stats">${statBars(c)}</div>
-        <div class="po-combat"><span>${physical ? '攻击' : '特攻'} <strong>${c.stats[physical ? 1 : 3]}</strong></span>
-          <span>物理减伤 <strong>${defensePercent(c.stats[2])}</strong></span><span>特殊减伤 <strong>${defensePercent(c.stats[4])}</strong></span></div>
+        ${previewStatBlocks(c,forms,(card,original)=>`<div class="po-stats">${statBars(card,original)}</div>`)}
+        ${forms.length > 1 ? '' : `<div class="po-combat"><span>${physical ? '攻击' : '特攻'} <strong>${shown.stats[physical ? 1 : 3]}</strong></span>
+          <span>物理减伤 <strong>${defensePercent(shown.stats[2])}</strong></span><span>特殊减伤 <strong>${defensePercent(shown.stats[4])}</strong></span></div>`}
         <div class="po-unit-actions">
           <button type="button" class="po-mini-btn" data-slot="${i}">替换</button>
           <button type="button" class="po-mini-btn" data-remove="${i}" aria-label="移除第 ${i + 1} 位宝可梦">移除</button>
-          ${activeLineup().lineup.filter(Boolean).length > 1 ? `<button type="button" class="po-mini-btn" data-swap-slot="${i}">${tr('换位')}</button>` : ''}
+          ${swapMenu || megaMenu ? `<div class="po-slot-menus">${swapMenu}${megaMenu}</div>` : ''}
         </div>
       </div>
       <div class="po-equip-slots">
@@ -943,25 +1033,41 @@
     });
   }
 
-  function openSwapPicker(slot){
-    const team = activeLineup();
-    const others = ensureLineup().map((key,index)=>({key,index})).filter(row=>row.key && row.index !== slot);
-    if (!team.lineup[slot] || !others.length) return;
-    openDialog(tr('换位'),`<label>${tr('选择要对换的宝可梦')}
-      <select class="po-swap-select" id="poSwapTarget"><option value="">${tr('请选择')}</option>
-        ${others.map(({key,index})=>`<option value="${index}">${index + 1} · ${esc(tr(cardOf(key).name))}</option>`).join('')}
-      </select></label>`);
-    const select = byId('poSwapTarget');
-    select.addEventListener('change',()=>{
-      const target = select.value === '' ? -1 : Number(select.value);
-      if (team !== activeLineup() || !others.some(row=>row.index === target && row.key === team.lineup[target])) return;
-      for (const list of [team.lineup,team.skills,team.items,team.natures]) [list[slot],list[target]] = [list[target],list[slot]];
-      savePvp();
-      dialog.close();
-      paint();
-      body.querySelector(`[data-swap-slot="${target}"]`)?.focus({preventScroll:true});
+  function bindSlotMenus(){
+    body.querySelectorAll('.po-slot-menu').forEach(menu => {
+      const summary = menu.firstElementChild;
+      const close = () => {
+        menu.open = false;
+        summary.focus({preventScroll:true});
+      };
+      menu.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && menu.open){
+          event.stopPropagation();
+          close();
+        }
+      });
+      menu.querySelectorAll('[data-slot-choice]').forEach(button=>button.addEventListener('click',()=>{
+        if (button.getAttribute('aria-pressed') === 'true'){
+          close();
+          return;
+        }
+        const {slotMenu:kind,menuSlot} = menu.dataset;
+        const slot = Number(menuSlot), choice = button.dataset.slotChoice, team = activeLineup();
+        let target = slot;
+        if (kind === 'swap'){
+          target = Number(choice);
+          for (const list of [team.lineup,team.skills,team.items,team.natures,team.megaChoices]){
+            [list[slot],list[target]] = [list[target],list[slot]];
+          }
+        } else {
+          team.megaChoices[slot] = choice;
+        }
+        savePvp();
+        stack.at(-1).scroll = overlay.scrollTop;
+        paint();
+        body.querySelector(`[data-slot-menu="${kind}"][data-menu-slot="${target}"] summary`)?.focus({preventScroll:true});
+      }));
     });
-    select.focus();
   }
 
   function buildNaturePicker(slot){
@@ -990,6 +1096,8 @@
 
   function buildLineup(){
     const slots = ensureLineup().map(slotCard);
+    const swapOptions = slots.flatMap((card,i)=>card ? [{value:String(i),label:`${i + 1} · ${tr(card.name)}`}] : []);
+    const forms = previewForms(slots);
     const bst = lineupBst(), over = bst > TEAM_BST_LIMIT;
     const pct = Math.min(100, bst / TEAM_BST_LIMIT * 100);
     body.innerHTML = `${lineupControls()}<div class="po-card">
@@ -999,7 +1107,7 @@
         </div>
         <div class="po-bst-bar${over ? ' over' : ''}"><i style="width:${pct}%"></i></div>
       </div>
-      <div class="po-list">${slots.map(monTile).join('')}</div>`;
+      <div class="po-list">${slots.map((card,i)=>monTile(card,i,forms[i],swapOptions)).join('')}</div>`;
     bindLineupControls();
     body.querySelectorAll('[data-slot]').forEach(btn => btn.addEventListener('click', () => {
       go('选择宝可梦', () => buildPicker(Number(btn.dataset.slot)));
@@ -1007,7 +1115,7 @@
     body.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', () => {
       const slot = Number(btn.dataset.remove);
       const team = activeLineup();
-      team.lineup[slot] = team.items[slot] = '';
+      team.lineup[slot] = team.items[slot] = team.megaChoices[slot] = '';
       team.skills[slot] = '';
       team.natures[slot] = DEFAULT_BATTLE_NATURE;
       savePvp();
@@ -1022,7 +1130,7 @@
     body.querySelectorAll('[data-nature-slot]').forEach(btn => btn.addEventListener('click', () => {
       go('选择性格', () => buildNaturePicker(Number(btn.dataset.natureSlot)));
     }));
-    body.querySelectorAll('[data-swap-slot]').forEach(btn => btn.addEventListener('click',()=>openSwapPicker(Number(btn.dataset.swapSlot))));
+    bindSlotMenus();
   }
 
   /* 选卡列表排序：种族值 / 攻击·特攻 / 编号，各两向 */
@@ -1102,7 +1210,7 @@
     <button type="button" class="po-mini-btn" style="margin-top:8px" data-picker-more hidden>显示更多</button>`;
 
   function buildPicker(slot){
-    const {lineup} = activeLineup();
+    const {lineup,natures,megaChoices} = activeLineup();
     const cur = lineup[slot], othersBst = lineupBstExcept(slot);
     body.innerHTML = `${pickerSearch('poPickName', '按名称或编号查找')}
       <div class="po-pick-filters">
@@ -1147,7 +1255,10 @@
             ${c.types.map(t => typeTag(t)).join('')}</span>
         </span><span class="pts po-picker-score">${c.bst}<small>种族值</small></span></button>`;
     }, key => {
-      if (lineup[slot] !== key) activeLineup().natures[slot] = DEFAULT_BATTLE_NATURE;
+      if (lineup[slot] !== key){
+        natures[slot] = DEFAULT_BATTLE_NATURE;
+        megaChoices[slot] = '';
+      }
       lineup[slot] = key;
       savePvp();
       back();
@@ -1523,10 +1634,10 @@
         if (acceptRankSeason(m)) receiveRankRewards(m);
         else if (!m.season && Number.isFinite(m.points)){ pvp.points = m.points; savePvp(); }
         if (!joinedMons){
-          const {lineup, pokemonLevels, skills, natures} = payload;
+          const {lineup, pokemonLevels, skills, natures, megaChoices} = payload;
           const items = payload.items.map((key,i)=>key === activeLineup().items[i] && S.equipmentCount(key) ? key : '');
-          joinedMons = lineup.map((key,i)=>cardOf(key,pokemonLevels[key],skills[i],items[i],natures[i]));
-          send({t:'join',build:APP_BUILD,lineup,pokemonLevels,skills,items,natures});
+          joinedMons = lineup.map((key,i)=>cardOf(key,pokemonLevels[key],skills[i],items[i],natures[i],megaChoices[i]));
+          send({t:'join',build:APP_BUILD,lineup,pokemonLevels,skills,items,natures,megaChoices});
           cb.onStatus('已连接服务器，正在排队…');
         }
       } else if (m.t === 'waiting'){
@@ -1538,9 +1649,9 @@
           return finish(cb.fail, Object.assign(new Error('对战服务需要更新'), {code:'relay-outdated'}));
         }
         const lineup = slotKeys(foe.lineup), skills = slotKeys(foe.skills), items = slotKeys(foe.items);
-        const natures = slotNatures(foe.natures);
+        const natures = slotNatures(foe.natures), megaChoices = slotKeys(foe.megaChoices);
         const mons = lineup.map((key, i) =>
-          cardOf(key, normalizePokemonLevel(foe.pokemonLevels?.[key]), skills[i], items[i], natures[i])).filter(Boolean);
+          cardOf(key, normalizePokemonLevel(foe.pokemonLevels?.[key]), skills[i], items[i], natures[i], megaChoices[i])).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
         finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
@@ -1563,10 +1674,11 @@
     }, 1000);
   }
 
-  function unitCard(c, side, i, matchPreview){
+  function unitCard(c, side, i, matchPreview, forms = []){
     const gear = matchPreview ? matchGear(c) : '';
     const restricted = c.item && battleItemRestriction(c,c.item);
-    const portrait = `<div class="mt-art"><img src="${artOf(c)}" alt="" onerror="${fb(c)}"></div>`;
+    const shown = forms[0] ?? c;
+    const portrait = `<div class="mt-art"><img src="${artOf(shown)}" alt="" onerror="${fb(shown)}"></div>`;
     const eq = matchPreview ? '' : [
       c.skill ? `<span class="mt-eq-dot" title="${esc(c.skill.name)}">技</span>` : '',
       c.item ? `<span class="mt-eq-dot it${restricted ? ' unavailable' : ''}" title="${esc(restricted ? itemEffect(c.item,c) : c.item.name)}">具</span>` : ''
@@ -1575,24 +1687,26 @@
       <span class="ord"></span>
       ${matchPreview ? '' : '<span class="mt-dynamax-timer" hidden></span><span class="mt-status-list"></span>'}
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
-      <b>${nameplate(c)}</b>
-      <div class="mt-unit-types">${unitTypes(c)}</div>
+      <b>${nameplate(shown)}</b>
+      <div class="mt-unit-types">${unitTypes(shown)}</div>
       <div class="mt-unit-info">${unitMeta(c,{showLevel:false,showNature:matchPreview})}</div>
-      <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong><span class="mt-unit-speed">速${c.stats[5]}</span></div>
+      <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong>${matchPreview ? '' : `<span class="mt-unit-speed">速${c.stats[5]}</span>`}</div>
+      ${matchPreview ? compactStats(shown) : ''}
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
   }
-  function stageHTML(myMons, foeMons, banner, matchPreview = false){
+  function stageHTML(myMons, foeMons, banner, matchPreview = false, forms = {}){
     return `<div class="mt-stage" data-stage>
       <div class="mt-banner" data-banner>${banner || ''}</div>
       ${matchPreview ? '' : '<div class="mt-skill-banner" data-skill-banner hidden aria-hidden="true"></div>'}
-      <div class="mt-row foe">${foeMons.map((c, i) => unitCard(c, 'foe', i, matchPreview)).join('')}</div>
+      <div class="mt-row foe">${foeMons.map((c, i) => unitCard(c, 'foe', i, matchPreview, forms.foe?.[i])).join('')}</div>
       <div class="mt-mid">VS</div>
-      <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i, matchPreview)).join('')}</div>
+      <div class="mt-row me">${myMons.map((c, i) => unitCard(c, 'me', i, matchPreview, forms.me?.[i])).join('')}</div>
     </div>`;
   }
-  function topBars(myMons, foe, myLv){
-    const myHp = hpFor(myLv, myMons), foeHp = hpFor(foe.level, foe.mons);
+  function topBars(myMons, foe, myLv, forms = {}){
+    const myHp = hpFor(myLv,previewCards(myMons,forms.me ?? []));
+    const foeHp = hpFor(foe.level,previewCards(foe.mons,forms.foe ?? []));
     return `<div class="mt-top">
       <div>
         <div class="mt-who"><span${pvp.name ? ' class="notr"' : ''}>${esc(nameOf())}</span><small>Lv.${myLv}</small></div>
@@ -1698,7 +1812,7 @@
         <p>When the move slot is empty or the equipped move is cooling down, Pokémon use a basic physical or special attack. The attack uses whichever of the Pokémon’s own types deals more damage.</p>
         <p>Same-type moves deal <b>115%</b> damage. Critical hits have a base chance of <b>5%</b>, with bonuses added up to <b>100%</b>, and deal <b>150%</b> damage. Secondary targets take <b>30%</b> damage from multi-target moves or <b>50%</b> from moves that hit every foe. Stats and type effectiveness are calculated for each target.</p>
         <p>Defense reduces physical damage, and Sp. Def reduces special damage. Higher values approach <b>70%</b> reduction.</p>
-        <p>Team HP is the sum of the battle HP stats of its Pokémon, multiplied by a level-based factor that reaches <b>2.25×</b> at level <b>${HP_EARLY_LEVEL}</b>.</p>
+        <p>Team HP is the sum of the battle HP stats of its Pokémon plus the trainer bonus <b>(Lv. / 50 + 10) × 5</b>, rounded to the nearest whole HP.</p>
         <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, protection against higher-level attackers depends on the defender’s level and a level difference capped at <b>${LEVEL_GAP_LIMIT}</b>.</p>
         <p>Multi-turn moves begin their cooldown after their final phase. A battle without a winner after <b>${MAX_ROUND} turns</b> is a draw. Player battles award <b>${WIN_PTS}</b> points for a win, <b>${DRAW_PTS}</b> for a draw, and <b>0</b> for a loss. AI battles award double packs and no points.</p>
         <p>Each battle has a <b>20%</b> chance to award one Berry. Sitrus and all 18 resistance Berries have equal odds.</p>
@@ -1710,7 +1824,7 @@
       <p>技能槽为空或招式正在冷却时，宝可梦会使用普通攻击/特攻，该次攻击会使用对敌伤害更高的自身属性。</p>
       <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。多目标招式的非主目标承受<b>30%</b>伤害，全屏招式的非主目标承受<b>50%</b>，攻防和属性克制分别结算。</p>
       <p>防御降低物理伤害，特防降低特殊伤害。数值越高，减伤越接近<b>70%</b>。</p>
-      <p>血量由上阵宝可梦的战斗HP属性之和乘以等级倍率，在<b>${HP_EARLY_LEVEL}</b>级达到<b>2.25 倍</b>。</p>
+      <p>队伍共享血量等于上阵宝可梦的战斗 HP 之和，加上训练家等级奖励 <b>（Lv. / 50 + 10）× 5</b>，奖励四舍五入为整数。</p>
       <p>低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级时，受到高等级对手攻击可获得额外减伤，具体数值取决于受击方等级与最多<b>${LEVEL_GAP_LIMIT}</b>级的等级差。</p>
       <p>多回合招式在最后一个施放阶段完成后开始冷却。<br>
         <b>${MAX_ROUND} 回合</b>未分胜负判平。真人对战胜 <b>${WIN_PTS}</b> 分、平 <b>${DRAW_PTS}</b> 分、负 <b>0</b> 分。人机对战不计积分，获得的奖励包总量翻倍。</p>
@@ -1721,7 +1835,9 @@
 
   function buildEntry(){
     const mons = lineupCards();
+    const ready = mons.length === TEAM_SIZE;
     const lv = lvOf(), bst = lineupBst();
+    const forms = previewForms(mons), shown = previewCards(mons,forms);
     const remainDaily = Math.max(0, DAILY_BATTLES - dailyState().battles);
     const trainer = `<div class="po-trainer-head">
       <div class="po-trainer-id">
@@ -1744,38 +1860,29 @@
       <p class="po-name-rule">昵称不得包含涉政敏感、色情低俗、血腥暴力及其它不健康内容，违反将无法保存。</p>
       <p class="po-muted" id="poNameMsg" role="status"></p>
     </form>`;
-    if (mons.length < TEAM_SIZE){
-      body.innerHTML = `<div class="po-card po-trainer-card">${trainer}</div>${lineupControls()}
-        <div class="po-card"><p class="po-muted">${TEAM_READY_HINT}</p></div>
-        <div class="po-actions po-entry-actions"><button type="button" class="po-btn" id="poToLineup2">去阵型</button></div>`;
-      bindNameEditor();
-      bindLineupControls();
-      body.querySelector('#poToLineup2').addEventListener('click', openLineup);
-      return;
-    }
     body.innerHTML = `<div class="po-card po-trainer-card">${trainer}</div>${lineupControls()}
       <section class="po-card po-team-sheet" aria-labelledby="poTeamTitle">
         <div class="po-team-head">
           <h3 id="poTeamTitle">出战阵容</h3>
           <span class="po-bst-pill${bst > TEAM_BST_LIMIT ? ' over' : ''}">种族值 ${bst} / ${TEAM_BST_LIMIT}</span>
         </div>
-        <div class="po-mons">${mons.map(monRow).join('')}</div>
-        <div class="po-hp-summary">
-          <span class="po-hp-big"><small>队伍总生命</small>${hpFor(lv, mons)}</span>
-          <span class="po-hp-meta">HP ${teamHpStat(mons)} × ${hpScale(lv).toFixed(2)}（Lv.${lv}）</span>
-        </div>
+        <div class="po-mons">${mons.map((card,i)=>monRow(card,forms[i])).join('')}</div>
+        ${ready ? `<div class="po-hp-summary">
+          <span class="po-hp-big"><small>队伍总生命</small>${hpFor(lv, shown)}</span>
+          <span class="po-hp-meta">HP ${teamHpStat(shown)} + ${trainerHpBonus(lv)}（Lv.${lv}）</span>
+        </div>` : `<p class="po-muted">${TEAM_READY_HINT}</p>`}
       </section>
-      <div class="po-entry-actions"><button type="button" class="po-btn" id="poMatch">开始匹配</button></div>
+      ${ready ? `<div class="po-entry-actions"><button type="button" class="po-btn" id="poMatch">开始匹配</button></div>
       ${entryRewardLine()}
       <div class="po-actions">
         <button type="button" class="po-btn ghost" id="poToLineup">调整阵型</button>
         <button type="button" class="po-btn ghost" id="poToRank">排行榜</button>
-      </div>`;
+      </div>` : `<div class="po-actions po-entry-actions"><button type="button" class="po-btn" id="poToLineup">去布阵</button></div>`}`;
     bindNameEditor();
     bindLineupControls();
-    body.querySelector('#poMatch').addEventListener('click', startMatch);
+    body.querySelector('#poMatch')?.addEventListener('click', startMatch);
     body.querySelector('#poToLineup').addEventListener('click', openLineup);
-    body.querySelector('#poToRank').addEventListener('click', openRank);
+    body.querySelector('#poToRank')?.addEventListener('click', openRank);
   }
 
   function startMatch(){
@@ -1787,7 +1894,8 @@
     const level = Math.max(1, Math.min(LV_MAX, lvOf()));
     const pokemonLevels = Object.fromEntries(mons.map(card=>[card.key,card.level]));
     const payload = {level, lineup: mons.map(c => c.key), pokemonLevels,
-                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), natures:mons.map(c => c.natureIndex)};
+                     skills: mons.map(c => c.skillKey), items: mons.map(c => c.itemKey), natures:mons.map(c => c.natureIndex),
+                     megaChoices: mons.map(c => c.megaChoice)};
     const setStatus = t => { const el = body.querySelector('#poStatus'); if (el) el.textContent = t; };
 
     go('匹配中', () => {
@@ -1804,7 +1912,7 @@
       receiveBattleResult(foe);
       const myMons = foe.myMons || mons;
       const note = foe.bot ? '8 秒内未匹配到玩家，服务器已安排练习对手' : '';
-      go('匹配成功', () => buildMatchSuccess(myMons, foe, note, level), {replace: true});
+      go('匹配成功', () => buildMatchSuccess(myMons, foe, note, level), {replace:true, formPreview:true});
       pokeToast('匹配成功', {duration: 1000, animate: false});
       const confirmation = stack.at(-1);
       matchTimer = setTimeout(() => {
@@ -1842,7 +1950,9 @@
   function buildMatchSuccess(myMons, foe, note, myLevel){
     const protection = levelProtection(Math.max(myLevel, foe.level), Math.min(myLevel, foe.level));
     const levelNote = protection ? `${myLevel < foe.level ? '我方' : '对手'}获得 ${protectionPercent(protection)} 等级免伤。` : '';
-    body.innerHTML = `${topBars(myMons, foe, myLevel)}${stageHTML(myMons, foe.mons, '', true)}
+    const events = foe.combat.rounds[0]?.forms ?? [];
+    const forms = {me:previewForms(myMons,events,'me'),foe:previewForms(foe.mons,events,'foe')};
+    body.innerHTML = `${topBars(myMons, foe, myLevel, forms)}${stageHTML(myMons, foe.mons, '', true, forms)}
       <p class="po-rule" role="status">${note ? `<span>${esc(note)}</span> ` : ''}${levelNote ? `<span>${levelNote}</span> ` : ''}<span>1 秒后自动开始对战。</span></p>`;
     body.querySelector('[data-foe-name]').textContent = foe.name;
   }
@@ -2383,7 +2493,9 @@
     pvp: () => pvp,
     setLineup(keys){
       const team = activeLineup();
-      team.lineup = slotKeys(keys).map(key=>canonicalPokemonKey(key));
+      const lineup = slotKeys(keys).map(key=>canonicalPokemonKey(key));
+      team.megaChoices = lineup.map((key,i)=>key === team.lineup[i] ? team.megaChoices[i] : '');
+      team.lineup = lineup;
       team.lineupInitialized = true;
       ensureLineup();
       savePvp();

@@ -208,7 +208,7 @@
     const ver = VERS[vi];
     level = level === undefined ? savedPokemonLevel(m[0],key) : normalizePokemonLevel(level);
     const base = monBase(m, ver.gen), bst = monBst(m, ver.gen), tier = tierOf(bst);
-    const stats = leveledPokemonStats(base,level,m[0]);
+    const stats = leveledPokemonStats(base,level,m[0],ver.gen);
     return {
       id: m[0], name: m[1], female: false,
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
@@ -226,7 +226,7 @@
     const key = canonicalMonKey(sp.id);
     const dexOnly = dexOnlyForm(sp);
     level = level === undefined ? (dexOnly ? 1 : savedPokemonLevel(sp.id,key)) : normalizePokemonLevel(level);
-    const stats = leveledPokemonStats(sp.stats,level,sp.id);
+    const stats = leveledPokemonStats(sp.stats,level,sp.id,ver.gen);
     const tier = specialTier(sp), isDiamond = tier === DIAMOND_TIER;
     return {
       id: sp.id, name: sp.name, female: false,
@@ -413,10 +413,11 @@
 
   const uniquePokemon = PACK_GRADES.map(()=>new Map());
   VPOOL.forEach((buckets,vi)=>buckets.forEach((ids,grade)=>ids.forEach(id=>{
-    const form = SPECIAL_BY_ID.get(id), key = canonicalMonKey(id,vi);
+    const form = SPECIAL_BY_ID.get(id), mon = MON_BY_ID.get(id), key = canonicalMonKey(id,vi);
     if (!key || uniquePokemon[grade].has(key)) return;
     const edition = form ? specialVersion(form) : Number(key.split(':')[1]) / CARD_EDITION_STRIDE;
-    uniquePokemon[grade].set(key,{id,vi:edition,dex:form?.baseId ?? id,types:form?.types ?? MON_BY_ID.get(id)[2]});
+    const bst = form?.bst ?? monBst(mon,VERS[edition].gen);
+    uniquePokemon[grade].set(key,{id,vi:edition,dex:form?.baseId ?? id,types:form?.types ?? mon[2],bst});
   })));
   const pokemonByTier = uniquePokemon.map(pool=>[...pool.values()]);
   const dexKeysByGeneration = new Map();
@@ -461,7 +462,7 @@
   for (const [key,conf] of Object.entries(PACK_CONF)) PACK_KINDS[key].weights = packOdds(conf);
 
   function drawPackPokemon(pool){
-    const {id,vi} = pick(pool);
+    const {id,vi} = weighted(pool.map(card=>[1 / card.bst,card]),Math.random);
     return monCard(id,vi);
   }
 
@@ -940,7 +941,7 @@
       '<p><b>种族值</b>　' + base + '</p>' +
       '<p><b>实际能力</b>　' + actual + '　<strong>' + levelText + '</strong></p>' +
       '<p><b>第 ' + gen + ' 世代图鉴排名</b>　第 ' + statRank(index, base, gen) + ' 名 / ' + dexSize + ' 种</p>' +
-      (gen === 1 ? '<p>第一世代共用「特殊」，计入种族值总和一次。</p>' : ''));
+      (gen === 1 ? '<p>第一世代采用第二世代的特攻和特防，种族值总和按六项计算。</p>' : ''));
   };
 
   /* 供战斗模块复用等级、能力值与图鉴数据 */
@@ -1061,7 +1062,7 @@
     if (field === 'enhance') return level;
     const index = STAT_SORT_INDEX[field];
     if (index === undefined) return meta[field];
-    return meta.base ? leveledPokemonStats(meta.base,level,meta.id)[index] : null;
+    return meta.base ? leveledPokemonStats(meta.base,level,meta.id,meta.gen)[index] : null;
   }
   function sortBinderKeys(keys, mode){
     const [field,direction] = mode.split('-');

@@ -34,12 +34,11 @@ shape_versions = special_version_overrides(stat_history)
 def stats_for_generation(id_, base, generation):
     stats = list(base)
     for end_gen, stat_id, value in past_stats.get(id_, ()):
-        if generation <= end_gen and 1 <= stat_id <= 6:
+        # Use Gen II's split special stats for Gen I cards.
+        stat_generation = 2 if generation == 1 and stat_id in (4, 5) else generation
+        if stat_generation <= end_gen and 1 <= stat_id <= 6:
             stats[stat_id - 1] = value
-        elif generation == 1 and stat_id == 9:
-            stats[3] = stats[4] = value
-    # Gen I had one Special stat. Both battle stat slots use it, but BST counts it once.
-    return stats, sum(stats) - (stats[4] if generation == 1 else 0)
+    return stats, sum(stats)
 
 
 for form in special_forms:
@@ -336,6 +335,7 @@ runtime_prelude = '\n'.join([
     "'use strict';",
     'const LV_MAX = 1000;',
     re.search(r'  const WIN_PTS = .*?MAX_ROUND = \d+;', battle).group(),
+    re.search(r'  const TEAM_BST_LIMIT = \d+;', battle).group(),
     data_js.replace('window.__POKE_PATCH__=', 'const DATA = ', 1),
     'const LEARNSETS = DATA.learnsets;',
     pokemon_progress,
@@ -346,11 +346,11 @@ runtime_prelude = '\n'.join([
     re.search(r'  const STAT_CN = [^\n]+', logic).group(),
     '  const PROTECTION_LEVEL_CUTOFF' + battle.split('  const PROTECTION_LEVEL_CUTOFF', 1)[1].split('  const REDUCE', 1)[0],
     '  const CHART =' + battle.split('  const CHART =', 1)[1].split('  const emptyLineup', 1)[0],
-    '  const HP_EARLY_LEVEL' + battle.split('  const HP_EARLY_LEVEL', 1)[1].split('  const nameplate', 1)[0],
+    '  const battleHpStat' + battle.split('  const battleHpStat', 1)[1].split('  const nameplate', 1)[0],
     battle_engine,
     roster_adapter,
     "const rewardBerries = DATA.items.filter(item => item.obtainable && isBerry(item)).map(item => item.key);",
-    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, rewardBerries, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND}};",
+    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND}};",
 ])
 (Path(REPO) / 'server' / 'battle-runtime.cjs').write_text(runtime_prelude + '\n', encoding='utf-8', newline='\n')
 assert html.count(build_marker) == 1, 'service worker build marker not unique'

@@ -19,6 +19,8 @@ const TICK = 250;
 const MATCH_TIMEOUT = 8000;
 const MAX_POKEMON_LEVEL = 100;
 const MAX_LEVEL = 1000;
+const LINEUP_HISTORY_LIMIT = 100;
+let recentBattleLineups = [];
 const normalizeLevel = (value, fallback = 1) => Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(value) || fallback)));
 const VERSION_URL = new URL(process.env.POKECARD_VERSION_URL || 'https://dttiger.github.io/Pokecard/version.json');
 const VERSION_TTL = 15000;
@@ -268,6 +270,9 @@ function loadBoard(){
         throw new Error('榜单赛季格式无效');
       }
       rankSeason = season;
+      if (Array.isArray(snapshot.recentBattleLineups)){
+        recentBattleLineups = snapshot.recentBattleLineups.slice(-LINEUP_HISTORY_LIMIT).filter(Array.isArray);
+      }
     }
     let changed = legacy;
     for (const p of records){
@@ -314,10 +319,10 @@ function loadBoard(){
     console.log('[board] 还没有存档，从空榜单开始');
   }
 }
-function writeBoard(records = players.values(), season = rankSeason){
+function writeBoard(records = players.values(), season = rankSeason, lineups = recentBattleLineups){
   const staged = BOARD_FILE + '.tmp';
   try {
-    fs.writeFileSync(staged, JSON.stringify({season, players:[...records]}), 'utf8');
+    fs.writeFileSync(staged, JSON.stringify({season, players:[...records], recentBattleLineups:lineups}), 'utf8');
     fs.renameSync(staged, BOARD_FILE);
     return true;
   } catch (e){
@@ -515,7 +520,7 @@ function grantBattleResult(player, room, result, consumedItems, bot){
   const day = battleDay.format(new Date());
   rec.daily = rec.daily?.day === day ? {...rec.daily} : {day,battles:0,masters:0};
   if (bot){
-    rec.lastBotIndex = bot.index;
+    if (Number.isInteger(bot.index)) rec.lastBotIndex = bot.index;
     rec.daily.botMatches = (Number(rec.daily.botMatches) || 0) + 1;
   }
   let dailyPack = '';
@@ -549,6 +554,40 @@ function perspective(result){
     start:swapHp(result.start),max:swapHp(result.max),consumedItems:swapHp(result.consumedItems)};
 }
 
+function playerLineupSnapshot({level,cards}){
+  return {
+    level,
+    lineup:cards.map(card=>card.key),
+    pokemonLevels:Object.fromEntries(cards.map(card=>[card.key,card.level])),
+    skills:cards.map(card=>card.skillKey),
+    items:cards.map(card=>card.itemKey),
+    natures:cards.map(card=>card.natureIndex),
+    megaChoices:cards.map(card=>card.megaChoice)
+  };
+}
+
+function createRecentLineupBot(){
+  const matches = recentBattleLineups.slice();
+  while (matches.length){
+    const [lineups] = matches.splice(crypto.randomInt(matches.length),1);
+    const candidates = [];
+    for (const lineup of lineups){
+      if (!Number.isInteger(lineup?.level) || lineup.level < 1 || lineup.level > MAX_LEVEL) continue;
+      const cards = battle.roster(lineup);
+      if (!cards?.every((card,i) => card.level === lineup.pokemonLevels?.[card.key]
+          && card.skillKey === lineup.skills?.[i] && card.itemKey === lineup.items?.[i]
+          && card.natureIndex === lineup.natures?.[i]
+          && (lineup.megaChoices?.[i] == null || card.megaChoice === lineup.megaChoices[i]))) continue;
+      candidates.push({cards, ...playerLineupSnapshot({level:lineup.level,cards})});
+    }
+    if (candidates.length){
+      const lineup = candidates[crypto.randomInt(candidates.length)];
+      return {...lineup,id:'bot-replay-' + crypto.randomUUID(),name:'人机',points:0,bot:true};
+    }
+  }
+  return null;
+}
+
 function sendBattle(a,b){
   const room = crypto.randomUUID();
   const seed = crypto.randomBytes(4).readUInt32BE();
@@ -556,7 +595,7 @@ function sendBattle(a,b){
   const pack = (foe,combat,reward) => ({t:'matched',room,combat,reward,foe:{id:foe.id,
     name:players.get(foe.id)?.name ?? foe.name,level:foe.level,points:foe.points,lineup:foe.lineup,
     skills:foe.skills,items:foe.items,natures:foe.natures || foe.cards.map(card => card.natureIndex),
-    pokemonLevels:foe.pokemonLevels || {},bot:!!foe.bot}});
+    pokemonLevels:foe.pokemonLevels || {},megaChoices:foe.cards.map(card=>card.megaChoice),bot:!!foe.bot}});
   if (!settleRankSeason()){
     const error = {t:'error',code:'reward-unavailable',msg:'排行榜正在结算，请稍后重试。'};
     a.client.send(error);
@@ -569,12 +608,15 @@ function sendBattle(a,b){
   const settlements = settlementB ? [settlementA,settlementB] : [settlementA];
   const committed = new Map(players);
   for (const {record} of settlements) committed.set(record.id,record);
-  if (!writeBoard(committed.values())){
+  const lineups = [a,b].filter(player=>!player.bot).map(playerLineupSnapshot);
+  const nextHistory = [...recentBattleLineups,lineups].slice(-LINEUP_HISTORY_LIMIT);
+  if (!writeBoard(committed.values(),rankSeason,nextHistory)){
     const error = {t:'error',code:'reward-unavailable',msg:'服务器暂时无法保存本场奖励，请取消后重试。'};
     a.client.send(error);
     b.client?.send(error);
     return;
   }
+  recentBattleLineups = nextHistory;
   for (const {record} of settlements) Object.assign(players.get(record.id),record);
   trackSkillUse(result,b.bot);
   a.client.send(pack(b,result,settlementA.reward));
@@ -606,6 +648,11 @@ function tryMatch(){
   const expired = queue.filter(player => now >= player.deadline);
   if (expired.length) queue = queue.filter(player => now < player.deadline);
   for (const a of expired){
+    const replay = createRecentLineupBot();
+    if (replay){
+      sendBattle(a,replay);
+      continue;
+    }
     const rec = players.get(a.id);
     const hard = rec.daily?.day === battleDay.format(new Date()) && rec.daily.botMatches >= 50;
     const bot = battle.createBot(a.level,hard,crypto.randomBytes(4).readUInt32BE(),rec.lastBotIndex);
@@ -740,12 +787,12 @@ server.on('upgrade', (req, socket) => {
       const natures = Array.isArray(msg.natures) ? msg.natures.slice(0,lineup.length) : [];
       const me = {
         client, id: p.id, name: p.name, level: p.level, points: p.points,
-        lineup, skills, items, natures, pokemonLevels, build:msg.build,
+        lineup, skills, items, natures, megaChoices:safeLineup(msg.megaChoices), pokemonLevels, build:msg.build,
         deadline:Date.now()+MATCH_TIMEOUT
       };
       me.cards = battle.roster(me);
       if (!me.cards){
-        client.send({t:'error',code:'bad-lineup',msg:'需要三只可上阵的宝可梦，种族值总和不能超过 1800。'});
+        client.send({t:'error',code:'bad-lineup',msg:`需要三只可上阵的宝可梦，种族值总和不能超过 ${battle.TEAM_BST_LIMIT}。`});
         return;
       }
       me.skills = me.cards.map(card => card.skillKey);

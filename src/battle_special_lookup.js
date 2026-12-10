@@ -23,6 +23,43 @@ function battleFormOptions(card, item, skill){
     ? forms.filter(form=>isDynamaxCandidate(card,form)).sort((a,b)=>b.bst-a.bst || a.id-b.id)[0] : null;
   return {mega,gmax};
 }
+
+function battleFormStats(card, form){
+  if (form.formType === 'gmax'){
+    const stats = card.stats.slice();
+    stats[0] *= 2;
+    return {...form,base:card.base,stats,types:card.types};
+  }
+  // Take the original Mega stat changes from the form's era and apply them to this card.
+  const original = specialBattleData.statsByGen[form.gen]?.[card.id]?.[0] ?? pokemonSpecies.get(card.id)[3];
+  const base = card.base.map((value,i) => i === 0 ? value : Math.max(1,value + form.base[i] - original[i]));
+  const stats = battleNatureStats(leveledPokemonStats(base,card.level,card.id,card.gen),card.natureIndex);
+  stats[0] = card.stats[0];
+  return {...form,base,stats};
+}
+
+function preferredMegaForm(forms, key){
+  return forms.find(form=>form.key === key)
+    ?? forms.find(form=>form.formKey?.endsWith('-mega-x'))
+    ?? forms[0];
+}
+
+function takeOpeningBattleForms(card, team, itemEffect = card?.item?.effectType, skill = card?.skill){
+  if (!canBattleTransform(card)) return [];
+  const requiredMega = megaMoveForm(card,skill);
+  if (!team.megaUsed && (requiredMega || itemEffect === 'megaEvolution')){
+    const forms = card.megaForms.filter(form=>isMegaCandidate(card,form) && (!requiredMega || form.id === requiredMega));
+    if (forms.length){
+      team.megaUsed = true;
+      return [preferredMegaForm(forms,card.megaChoice)];
+    }
+  }
+  if (!team.dynamaxUsed && itemEffect === 'battleEvolution' && isDynamaxCandidate(card,card.evolution)){
+    team.dynamaxUsed = true;
+    return [card.evolution];
+  }
+  return [];
+}
 const zMoveFor = card => !card || isMegaOrGigantamax(card) ? undefined
   : specialBattleData.zMoves.find(move => move.pokemon.includes(card.id));
 const battleMechanicItem = item => ['battleEvolution','megaEvolution','zMove'].includes(item?.effectType);

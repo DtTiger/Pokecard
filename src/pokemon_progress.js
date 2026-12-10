@@ -88,11 +88,17 @@ function generationDexLevel(collected,total){
 const duplicatePokemonExperience = (trainerLevel,dexLevel = 1) => Math.ceil(80 * dexLevel * (100 + trainerLevel) / 100);
 const capPokemonExperience = (id, value) => Math.min(pokemonExperienceTable(id)[MAX_POKEMON_LEVEL - 1], value);
 
-function leveledPokemonStats(base, level, id){
-  // Shedinja always has one HP. Redistribute its unrounded share before rounding each stat.
-  const fixedHp = (pokemonForms.get(id)?.baseId ?? id) === 292;
-  const upgrades = normalizePokemonLevel(level) - 1;
-  return base.map((value,index) => fixedHp && index === 0 ? value : value + upgrades * Math.ceil(
-    fixedHp ? (value * 5 + base[0]) * 2 / 500 : value * 2 / 100
-  ));
+function leveledPokemonStats(base, level, id, generation){
+  const form = pokemonForms.get(id);
+  const fixedHp = (form?.baseId ?? id) === 292;
+  const gen = form?.versions?.length ? generation : (form?.gen ?? generation);
+  const lv = normalizePokemonLevel(level);
+  // The original games' maximum DV/IV and training add 93 or 94 at Lv.100.
+  const trainingBonus = gen <= 2 ? 93 : 94;
+  return base.map((value,index) => {
+    if (fixedHp && index === 0) return 1;
+    const final = 2 * value + trainingBonus + (index === 0 ? 110 : 5);
+    // Start at the base stat and round the accumulated growth, so Lv.100 hits the target.
+    return value + Math.floor((lv - 1) * (final - value) / (MAX_POKEMON_LEVEL - 1));
+  });
 }

@@ -63,7 +63,7 @@ Object.assign(I18N.en.words, {
   '招式战斗说明': 'Move effect', '按该招式威力和属性结算伤害。': 'Deals damage based on the move’s power and type.',
   '按招式属性和对应攻防结算伤害。': 'Deals damage based on the move type and relevant attack and defense stats.',
   '自身特性生效期间': 'While this Pokémon’s Ability is active', '本特性生效时': 'While this Ability is active',
-  '第一世代共用「特殊」，计入种族值总和一次。': 'Generation I uses one Special stat, counted once in the base stat total.',
+  '第一世代采用第二世代的特攻和特防，种族值总和按六项计算。': 'Generation I cards use Generation II Special Attack and Special Defense. Both count toward the base stat total.',
   '常规宝可梦': 'Standard Pokémon', '钻石宝可梦': 'Diamond Pokémon', '特殊形态': 'Special form',
   '地区形态': 'Regional form', '其他特殊形态': 'Other special forms', 'Mega 超级进化': 'Mega Evolution',
   'Mega进化': 'Mega Evolution', '超级进化': 'Mega Evolution', '极巨化': 'Dynamax', '超极巨化': 'Gigantamax',
