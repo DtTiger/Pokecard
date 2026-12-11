@@ -346,11 +346,11 @@ runtime_prelude = '\n'.join([
     re.search(r'  const STAT_CN = [^\n]+', logic).group(),
     '  const PROTECTION_LEVEL_CUTOFF' + battle.split('  const PROTECTION_LEVEL_CUTOFF', 1)[1].split('  const REDUCE', 1)[0],
     '  const CHART =' + battle.split('  const CHART =', 1)[1].split('  const emptyLineup', 1)[0],
-    '  const battleHpStat' + battle.split('  const battleHpStat', 1)[1].split('  const nameplate', 1)[0],
+    '  const HP_EARLY_LEVEL' + battle.split('  const HP_EARLY_LEVEL', 1)[1].split('  const nameplate', 1)[0],
     battle_engine,
     roster_adapter,
     "const rewardBerries = DATA.items.filter(item => item.obtainable && isBerry(item)).map(item => item.key);",
-    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND}};",
+    f"module.exports = {{build:'{build_id}', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, MAX_ROUND}};",
 ])
 (Path(REPO) / 'server' / 'battle-runtime.cjs').write_text(runtime_prelude + '\n', encoding='utf-8', newline='\n')
 assert html.count(build_marker) == 1, 'service worker build marker not unique'

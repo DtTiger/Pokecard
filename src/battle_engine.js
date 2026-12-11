@@ -52,7 +52,6 @@
   /*__BATTLE_ABILITIES__*/
   function combatTeam(mons, level, side){
     const max = hpFor(level, mons);
-    const hpBonus = trainerHpBonus(level);
     const units = mons.map((c, i) => {
       const skill = c.skill || moveInfo(c.skillKey);
       const heldItem = c.item || itemInfo(c.itemKey);
@@ -68,7 +67,7 @@
       unit.zMove = {target:'foe',tier:5,zMove:true,...move};
       break;
     }
-    return {max, hp:max, hpBonus, units, effects:[]};
+    return {max, hp:max, level, units, effects:[]};
   }
 
   function formChanges(round, units, teams){
@@ -94,7 +93,7 @@
         unit.c = base;
       }
       unit.hpStat = battleHpStat(unit.c);
-      team.max = Math.max(1,team.hpBonus + team.units.reduce((sum,member)=>sum + member.hpStat,0));
+      team.max = scaledTeamHp(team.level,team.units.reduce((sum,member)=>sum + member.hpStat,0));
       team.hp = form ? Math.max(1,team.hp + team.max - previousMax)
         : Math.max(1,Math.round(team.hp * team.max / previousMax));
       const name = unit.c.name;

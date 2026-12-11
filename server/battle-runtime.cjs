@@ -276,10 +276,12 @@ const randomFor = (id, salt = 0) => {
 
   /* ---------------- 存档 ---------------- */
 
+  const HP_EARLY_LEVEL = 150;
   const battleHpStat = card => card.stats?.[0] || 0;
   const teamHpStat = mons => mons.reduce((sum, card) => sum + battleHpStat(card), 0);
-  const trainerHpBonus = lv => Math.round((lv / 50 + 10) * 5);
-  const hpFor = (lv, mons = []) => Math.max(1, teamHpStat(mons) + trainerHpBonus(lv));
+  const hpScale = lv => 1.45 + 0.80 * Math.min(HP_EARLY_LEVEL, lv) / HP_EARLY_LEVEL;
+  const scaledTeamHp = (lv, hp) => Math.max(1, Math.round(hp * hpScale(lv)));
+  const hpFor = (lv, mons = []) => scaledTeamHp(lv, teamHpStat(mons));
 
   /* ---- 战斗模拟 ---- */
   function seededRandom(seed){
@@ -1824,7 +1826,6 @@ const randomFor = (id, salt = 0) => {
 
   function combatTeam(mons, level, side){
     const max = hpFor(level, mons);
-    const hpBonus = trainerHpBonus(level);
     const units = mons.map((c, i) => {
       const skill = c.skill || moveInfo(c.skillKey);
       const heldItem = c.item || itemInfo(c.itemKey);
@@ -1840,7 +1841,7 @@ const randomFor = (id, salt = 0) => {
       unit.zMove = {target:'foe',tier:5,zMove:true,...move};
       break;
     }
-    return {max, hp:max, hpBonus, units, effects:[]};
+    return {max, hp:max, level, units, effects:[]};
   }
 
   function formChanges(round, units, teams){
@@ -1866,7 +1867,7 @@ const randomFor = (id, salt = 0) => {
         unit.c = base;
       }
       unit.hpStat = battleHpStat(unit.c);
-      team.max = Math.max(1,team.hpBonus + team.units.reduce((sum,member)=>sum + member.hpStat,0));
+      team.max = scaledTeamHp(team.level,team.units.reduce((sum,member)=>sum + member.hpStat,0));
       team.hp = form ? Math.max(1,team.hp + team.max - previousMax)
         : Math.max(1,Math.round(team.hp * team.max / previousMax));
       const name = unit.c.name;
@@ -2397,29 +2398,21 @@ function roster(player, cap = TEAM_BST_LIMIT){
   return cards;
 }
 
-const BOT_TEAM_LIMIT = 2000;
-const HARD_BOT_TEAM_LIMIT = 2080;
+const BOT_TEAM_LIMIT = 1850;
+const BOT_LEVEL_OFFSETS = [0, 3, 5, 10];
 const BOT_PRESETS = [
-  {name:'小林', slots:[[150,94,'life-orb'],[249,143,'leftovers'],[445,434,'sitrus-berry']]},
-  {name:'阿彻', slots:[[383,619,'soft-sand'],[250,257,'leftovers'],[149,200,'sitrus-berry']]},
-  {name:'小满', slots:[[382,323,'mystic-water'],[384,200,'sharp-beak'],[376,418,'sitrus-berry']]},
-  {name:'晴川', slots:[[483,874,'metal-coat'],[484,57,'leftovers'],[248,444,'hard-stone']]},
-  {name:'小岚', slots:[[643,315,'charcoal'],[644,435,'magnet'],[635,817,'sitrus-berry']]},
-  {name:'子墨', slots:[[716,601,'leftovers'],[717,280,'sitrus-berry'],[373,566,'scope-lens']]},
-  {name:'阿澈', slots:[[791,430,'metal-coat'],[792,825,'spell-tag'],[887,784,'sitrus-berry']]},
-  {name:'晓月', slots:[[888,442,'metal-coat'],[889,776,'black-belt'],[998,824,'never-melt-ice']]},
-  {name:'千夜', slots:[[1007,370,'black-belt'],[1008,85,'magnet'],[983,874,'leftovers']]},
-  {name:'霜见', slots:[[646,824,'never-melt-ice'],[800,473,'twisted-spoon'],[134,676,'sitrus-berry']]}
+  {name:'小刚', slots:[[150,94,'life-orb'],[984,89,'leftovers'],[445,434,'sitrus-berry']]},
+  {name:'夏伯', slots:[[383,619,'soft-sand'],[994,53,'charcoal'],[149,200,'sitrus-berry']]},
+  {name:'小霞', slots:[[382,323,'mystic-water'],[991,58,'never-melt-ice'],[376,418,'sitrus-berry']]},
+  {name:'娜姿', slots:[[483,874,'metal-coat'],[987,247,'spell-tag'],[248,444,'hard-stone']]},
+  {name:'马志士', slots:[[995,85,'hard-stone'],[644,435,'magnet'],[635,817,'sitrus-berry']]},
+  {name:'莉佳', slots:[[716,601,'leftovers'],[986,412,'miracle-seed'],[373,566,'scope-lens']]},
+  {name:'阿桔', slots:[[804,482,'life-orb'],[792,825,'spell-tag'],[887,784,'sitrus-berry']]},
+  {name:'坂木', slots:[[888,442,'metal-coat'],[990,89,'soft-sand'],[998,824,'never-melt-ice']]},
+  {name:'阿渡', slots:[[1007,370,'black-belt'],[706,406,'leftovers'],[983,874,'sitrus-berry']]},
+  {name:'科拿', slots:[[646,824,'never-melt-ice'],[800,473,'twisted-spoon'],[134,676,'sitrus-berry']]}
 ];
-const HARD_BOT_PRESETS = [
-  {name:'小林',slots:[[493,63,'life-orb'],[150,94,'twisted-spoon'],[249,143,'sitrus-berry']]},
-  {name:'阿彻',slots:[[493,76,'scope-lens'],[250,221,'charcoal'],[384,620,'sharp-beak']]},
-  {name:'小满',slots:[[493,434,'life-orb'],[483,430,'metal-coat'],[484,57,'mystic-water']]},
-  {name:'晴川',slots:[[493,63,'life-orb'],[487,247,'spell-tag'],[484,434,'mystic-water']]},
-  {name:'小岚',slots:[[493,416,'life-orb'],[150,94,'twisted-spoon'],[384,620,'sharp-beak']]},
-  {name:'阿澈',slots:[[493,63,'assault-vest'],[249,143,'sharp-beak'],[250,221,'leftovers']]}
-];
-function prepareBot(preset,index,hard){
+function prepareBot(preset,index){
   const lineup = preset.slots.map(([id]) => {
     const vi = DATA.vers.findLastIndex(version => DATA.roster[version.dex]?.includes(id));
     const key = canonicalMonKey(id,vi);
@@ -2435,24 +2428,26 @@ function prepareBot(preset,index,hard){
   });
   const items = preset.slots.map((slot) => `${itemsBySlug.get(slot[2])?.cardId || itemsBySlug.get('sitrus-berry').cardId}:0`);
   const bot = {id:`bot-${index}`,index,name:preset.name,lineup,skills,items};
-  const cards = roster(bot,hard ? HARD_BOT_TEAM_LIMIT : BOT_TEAM_LIMIT);
-  if (!cards || cards.some(card=>!card.skill || !card.item)
-      || (hard && cards.reduce((sum,card)=>sum + card.bst,0) !== HARD_BOT_TEAM_LIMIT)) throw new Error(`Invalid preset: ${preset.name}`);
+  const cards = roster(bot,BOT_TEAM_LIMIT);
+  if (!cards || cards.some(card=>!card.skill || !card.item)) throw new Error(`Invalid preset: ${preset.name}`);
   return bot;
 }
-const preparedBots = BOT_PRESETS.map((preset,index)=>prepareBot(preset,index,false));
-const preparedHardBots = HARD_BOT_PRESETS.map((preset,index)=>prepareBot(preset,index + preparedBots.length,true));
+const preparedBots = BOT_PRESETS.map(prepareBot);
 
-function createBot(level,hard,seed,previousIndex){
-  const pool = hard ? preparedHardBots : preparedBots;
-  let index = seed % pool.length;
-  if (pool[index].index === previousIndex) index = (index + 1) % pool.length;
-  const bot = pool[index];
-  const average = hard ? 10 + Math.floor(seed / pool.length) % 41 : 0;
-  const spread = Math.min(5,average - 10,50 - average);
-  const levels = hard ? [average-spread,average,average+spread] : [1,1,1];
-  return {...bot,level,points:0,bot:true,pokemonLevels:Object.fromEntries(bot.lineup.map((key,i)=>[key,levels[(i+index) % 3]]))};
+function createBot(level,playerAverage,seed,previousIndex){
+  const random = seededRandom(seed);
+  const pool = preparedBots.filter(bot => bot.index !== previousIndex);
+  const bot = pool[Math.floor(random() * pool.length)];
+  const offsets = BOT_LEVEL_OFFSETS.filter(offset => playerAverage + offset <= MAX_POKEMON_LEVEL);
+  const average = playerAverage + offsets[Math.floor(random() * offsets.length)];
+  const maxSpread = Math.min(10,average - 1,MAX_POKEMON_LEVEL - average);
+  const spread = Math.floor(random() * (maxSpread + 1));
+  const levels = [average - spread,average,average + spread];
+  const shift = Math.floor(random() * levels.length);
+  const pokemonLevels = Object.fromEntries(bot.lineup.map((key,i) => [key,levels[(i + shift) % levels.length]]));
+  const opponent = {...bot,level,points:0,bot:true,pokemonLevels};
+  return {...opponent,cards:roster(opponent,BOT_TEAM_LIMIT)};
 }
 
 const rewardBerries = DATA.items.filter(item => item.obtainable && isBerry(item)).map(item => item.key);
-module.exports = {build:'514e3842ba669296', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, HARD_BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'6cabeb84088fcbea', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, MAX_ROUND};

@@ -120,11 +120,6 @@
     return pvp.daily;
   }
   /*__NICKNAME_POLICY__*/
-  function displayName(raw){
-    if (isResetName(raw)) return raw;
-    const result = validateName(raw);
-    return result.ok ? result.name : '训练家';
-  }
   const nameOf = () => displayName(pvp.name);
   function acceptServerName(message, submitted){
     if (message.id !== pvp.id || pvp.name !== submitted) return;
@@ -192,10 +187,12 @@
   }
 
   const lvOf = () => (levelShown.lv || save.level.lv || 1);
+  const HP_EARLY_LEVEL = 150;
   const battleHpStat = card => card.stats?.[0] || 0;
   const teamHpStat = mons => mons.reduce((sum, card) => sum + battleHpStat(card), 0);
-  const trainerHpBonus = lv => Math.round((lv / 50 + 10) * 5);
-  const hpFor = (lv, mons = []) => Math.max(1, teamHpStat(mons) + trainerHpBonus(lv));
+  const hpScale = lv => 1.45 + 0.80 * Math.min(HP_EARLY_LEVEL, lv) / HP_EARLY_LEVEL;
+  const scaledTeamHp = (lv, hp) => Math.max(1, Math.round(hp * hpScale(lv)));
+  const hpFor = (lv, mons = []) => scaledTeamHp(lv, teamHpStat(mons));
   const nameplate = (c, name = c.name) => `<span class="poke-nameplate"><span class="poke-name">${esc(name)}</span></span>`;
   const atkOf = c => Math.max(c.stats[1], c.stats[3]);
   const isPhysical = c => c.stats[1] >= c.stats[3];
@@ -1653,7 +1650,9 @@
         const mons = lineup.map((key, i) =>
           cardOf(key, normalizePokemonLevel(foe.pokemonLevels?.[key]), skills[i], items[i], natures[i], megaChoices[i])).filter(Boolean);
         if (!mons.length) return finish(cb.fail, new Error('bad-foe'));
-        finish(cb.ok, {id:String(foe.id || ''), name:displayName(foe.name),
+        const name = foe.bot === true && typeof foe.name === 'string' && foe.name.startsWith(LINEUP_CLONE_NAME_PREFIX)
+          ? LINEUP_CLONE_NAME_PREFIX + displayName(foe.name.slice(LINEUP_CLONE_NAME_PREFIX.length)) : displayName(foe.name);
+        finish(cb.ok, {id:String(foe.id || ''), name,
                        level: Number(foe.level) || payload.level, mons, skills, items, points: Number(foe.points) || 0,
                        bot:foe.bot === true, combat:m.combat, reward:m.reward, room:m.room, myMons:joinedMons});
       } else if (m.t === 'board' && Array.isArray(m.list)){
@@ -1707,6 +1706,7 @@
   function topBars(myMons, foe, myLv, forms = {}){
     const myHp = hpFor(myLv,previewCards(myMons,forms.me ?? []));
     const foeHp = hpFor(foe.level,previewCards(foe.mons,forms.foe ?? []));
+    const keepName = foe.name.startsWith(LINEUP_CLONE_NAME_PREFIX) || (!foe.bot && foe.name !== '训练家');
     return `<div class="mt-top">
       <div>
         <div class="mt-who"><span${pvp.name ? ' class="notr"' : ''}>${esc(nameOf())}</span><small>Lv.${myLv}</small></div>
@@ -1715,7 +1715,7 @@
       </div>
       <div class="mt-vsbadge">VS</div>
       <div>
-        <div class="mt-who r"><small>Lv.${foe.level}</small><span data-foe-name${!foe.bot && foe.name !== '训练家' ? ' class="notr"' : ''}>对手</span></div>
+        <div class="mt-who r"><small>Lv.${foe.level}</small><span data-foe-name${keepName ? ' class="notr"' : ''}>对手</span></div>
         <div class="mt-hp foe" data-hp="foe"><span class="mt-hp-lag"></span><i style="transform:scaleX(1)"></i></div>
         <div class="mt-num r" data-num="foe">HP ${foeHp} / ${foeHp}</div>
       </div>
@@ -1809,10 +1809,11 @@
   function buildRulesPage(){
     if (LANG === 'en'){
       body.innerHTML = `<div class="po-card po-rule-page">
+        <p>Player matchmaking rounds each lineup’s average Pokémon level down and pairs lineups less than <b>10 levels</b> apart. After <b>8 seconds</b> without a compatible player, you face an AI opponent.</p>
         <p>When the move slot is empty or the equipped move is cooling down, Pokémon use a basic physical or special attack. The attack uses whichever of the Pokémon’s own types deals more damage.</p>
         <p>Same-type moves deal <b>115%</b> damage. Critical hits have a base chance of <b>5%</b>, with bonuses added up to <b>100%</b>, and deal <b>150%</b> damage. Secondary targets take <b>30%</b> damage from multi-target moves or <b>50%</b> from moves that hit every foe. Stats and type effectiveness are calculated for each target.</p>
         <p>Defense reduces physical damage, and Sp. Def reduces special damage. Higher values approach <b>70%</b> reduction.</p>
-        <p>Team HP is the sum of the battle HP stats of its Pokémon plus the trainer bonus <b>(Lv. / 50 + 10) × 5</b>, rounded to the nearest whole HP.</p>
+        <p>Team HP is the sum of the Pokémon’s battle HP multiplied by a trainer-level factor and rounded to the nearest whole HP. The factor reaches <b>2.25×</b> at trainer Lv.<b>${HP_EARLY_LEVEL}</b>.</p>
         <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, protection against higher-level attackers depends on the defender’s level and a level difference capped at <b>${LEVEL_GAP_LIMIT}</b>.</p>
         <p>Multi-turn moves begin their cooldown after their final phase. A battle without a winner after <b>${MAX_ROUND} turns</b> is a draw. Player battles award <b>${WIN_PTS}</b> points for a win, <b>${DRAW_PTS}</b> for a draw, and <b>0</b> for a loss. AI battles award double packs and no points.</p>
         <p>Each battle has a <b>20%</b> chance to award one Berry. Sitrus and all 18 resistance Berries have equal odds.</p>
@@ -1821,10 +1822,11 @@
       return;
     }
     body.innerHTML = `<div class="po-card po-rule-page">
+      <p>真人匹配将双方上阵宝可梦的平均等级分别向下取整，差值小于 <b>10 级</b>才能配对。<b>8 秒</b>内没有符合条件的玩家时，转为人机对战。</p>
       <p>技能槽为空或招式正在冷却时，宝可梦会使用普通攻击/特攻，该次攻击会使用对敌伤害更高的自身属性。</p>
       <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。多目标招式的非主目标承受<b>30%</b>伤害，全屏招式的非主目标承受<b>50%</b>，攻防和属性克制分别结算。</p>
       <p>防御降低物理伤害，特防降低特殊伤害。数值越高，减伤越接近<b>70%</b>。</p>
-      <p>队伍共享血量等于上阵宝可梦的战斗 HP 之和，加上训练家等级奖励 <b>（Lv. / 50 + 10）× 5</b>，奖励四舍五入为整数。</p>
+      <p>队伍共享血量为上阵宝可梦的战斗 HP 之和乘以训练家等级倍率，四舍五入为整数。倍率在训练家 <b>Lv.${HP_EARLY_LEVEL}</b> 达到上限 <b>2.25 倍</b>。</p>
       <p>低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级时，受到高等级对手攻击可获得额外减伤，具体数值取决于受击方等级与最多<b>${LEVEL_GAP_LIMIT}</b>级的等级差。</p>
       <p>多回合招式在最后一个施放阶段完成后开始冷却。<br>
         <b>${MAX_ROUND} 回合</b>未分胜负判平。真人对战胜 <b>${WIN_PTS}</b> 分、平 <b>${DRAW_PTS}</b> 分、负 <b>0</b> 分。人机对战不计积分，获得的奖励包总量翻倍。</p>
@@ -1869,7 +1871,7 @@
         <div class="po-mons">${mons.map((card,i)=>monRow(card,forms[i])).join('')}</div>
         ${ready ? `<div class="po-hp-summary">
           <span class="po-hp-big"><small>队伍总生命</small>${hpFor(lv, shown)}</span>
-          <span class="po-hp-meta">HP ${teamHpStat(shown)} + ${trainerHpBonus(lv)}（Lv.${lv}）</span>
+          <span class="po-hp-meta">HP ${teamHpStat(shown)} × ${hpScale(lv).toFixed(2)}（Lv.${lv}）</span>
         </div>` : `<p class="po-muted">${TEAM_READY_HINT}</p>`}
       </section>
       ${ready ? `<div class="po-entry-actions"><button type="button" class="po-btn" id="poMatch">开始匹配</button></div>
@@ -1901,7 +1903,7 @@
     go('匹配中', () => {
       body.innerHTML = `<div class="po-search"><div class="po-spin"></div>
         <b style="font-size:14px;letter-spacing:.12em">正在匹配对手…</b>
-        <p class="po-muted" id="poStatus" role="status">${MATCH_URL ? '正在连接对战服务…' : '正在安排同等级练习对手…'}</p>
+        <p class="po-muted" id="poStatus" role="status">${MATCH_URL ? '正在连接对战服务…' : '正在安排练习对手…'}</p>
         <button type="button" class="po-btn ghost" id="poCancel" style="width:150px;height:38px;font-size:12px">取消</button></div>`;
       body.querySelector('#poCancel').addEventListener('click', back);
     });

@@ -17,6 +17,7 @@ const BATTLE_STATS_FILE = process.env.BATTLE_STATS_FILE || path.join(path.dirnam
 const PORT = Number(process.argv[2] || process.env.PORT || 8788);
 const TICK = 250;
 const MATCH_TIMEOUT = 8000;
+const PLAYER_LEVEL_GAP_LIMIT = 10;
 const MAX_POKEMON_LEVEL = 100;
 const MAX_LEVEL = 1000;
 const LINEUP_HISTORY_LIMIT = 100;
@@ -129,6 +130,7 @@ function attachSocket(socket){
 /* BEGIN SHARED NICKNAME POLICY */
 const RESET_NAME_PREFIX = '违规昵称';
 const isResetName = name => typeof name === 'string' && /^违规昵称[0-9]{4,16}$/.test(name);
+const LINEUP_CLONE_NAME_PREFIX = '分身-';
 const NICKNAME_FOLD = {
   違:'违', 規:'规', 稱:'称', 賣:'卖', 掛:'挂', 號:'号', 練:'练', 賬:'账', 帳:'账', 統:'统', 總:'总',
   記:'记', 縣:'县', 軍:'军', 黨:'党', 長:'长', 筆:'笔', 腦:'脑', 種:'种', 媽:'妈', 黃:'黄', 賭:'赌',
@@ -164,6 +166,12 @@ function validateName(raw){
     return {ok: false, msg: '昵称含不当内容，请换一个'};
   }
   return {ok: true, name};
+}
+
+function displayName(raw){
+  if (isResetName(raw)) return raw;
+  const result = validateName(raw);
+  return result.ok ? result.name : '训练家';
 }
 /* END SHARED NICKNAME POLICY */
 
@@ -334,7 +342,7 @@ function saveBoard(){
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = 0; writeBoard(); }, 800);
 }
-/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],natures:number[],pokemonLevels:Record<string,number>|null,build:string}>} */
+/** @type {Array<{client:any,id:string,name:string,level:number,points:number,lineup:string[],skills:string[],items:string[],natures:number[],pokemonLevels:Record<string,number>|null,build:string,deadline:number,averagePokemonLevel:number}>} */
 let queue = [];
 let roomSeq = 1;
 
@@ -519,10 +527,7 @@ function grantBattleResult(player, room, result, consumedItems, bot){
   const special = crypto.randomInt(100) < 50 ? SPECIAL_PACKS[crypto.randomInt(SPECIAL_PACKS.length)] + ':1' : '';
   const day = battleDay.format(new Date());
   rec.daily = rec.daily?.day === day ? {...rec.daily} : {day,battles:0,masters:0};
-  if (bot){
-    if (Number.isInteger(bot.index)) rec.lastBotIndex = bot.index;
-    rec.daily.botMatches = (Number(rec.daily.botMatches) || 0) + 1;
-  }
+  if (Number.isInteger(bot?.index)) rec.lastBotIndex = bot.index;
   let dailyPack = '';
   if (rec.daily.battles < 5){
     rec.daily.battles++;
@@ -566,23 +571,25 @@ function playerLineupSnapshot({level,cards}){
   };
 }
 
-function createRecentLineupBot(){
+function createRecentLineupBot(player){
   const matches = recentBattleLineups.slice();
   while (matches.length){
     const [lineups] = matches.splice(crypto.randomInt(matches.length),1);
     const candidates = [];
     for (const lineup of lineups){
-      if (!Number.isInteger(lineup?.level) || lineup.level < 1 || lineup.level > MAX_LEVEL) continue;
-      const cards = battle.roster(lineup);
-      if (!cards?.every((card,i) => card.level === lineup.pokemonLevels?.[card.key]
-          && card.skillKey === lineup.skills?.[i] && card.itemKey === lineup.items?.[i]
+      if (!Number.isInteger(lineup?.level) || lineup.level < 1 || lineup.level > MAX_LEVEL
+          || !Array.isArray(lineup.lineup)) continue;
+      const pokemonLevels = Object.fromEntries(player.cards.map((card,i) => [lineup.lineup[i],card.level]));
+      const cards = battle.roster({...lineup,pokemonLevels});
+      if (!cards?.every((card,i) => card.skillKey === lineup.skills?.[i] && card.itemKey === lineup.items?.[i]
           && card.natureIndex === lineup.natures?.[i]
           && (lineup.megaChoices?.[i] == null || card.megaChoice === lineup.megaChoices[i]))) continue;
-      candidates.push({cards, ...playerLineupSnapshot({level:lineup.level,cards})});
+      const name = LINEUP_CLONE_NAME_PREFIX + displayName(players.get(lineup.playerId)?.name);
+      candidates.push({cards,name,...playerLineupSnapshot({level:lineup.level,cards})});
     }
     if (candidates.length){
       const lineup = candidates[crypto.randomInt(candidates.length)];
-      return {...lineup,id:'bot-replay-' + crypto.randomUUID(),name:'人机',points:0,bot:true};
+      return {...lineup,id:'bot-replay-' + crypto.randomUUID(),points:0,bot:true};
     }
   }
   return null;
@@ -608,7 +615,7 @@ function sendBattle(a,b){
   const settlements = settlementB ? [settlementA,settlementB] : [settlementA];
   const committed = new Map(players);
   for (const {record} of settlements) committed.set(record.id,record);
-  const lineups = [a,b].filter(player=>!player.bot).map(playerLineupSnapshot);
+  const lineups = [a,b].filter(player=>!player.bot).map(player=>({playerId:player.id,...playerLineupSnapshot(player)}));
   const nextHistory = [...recentBattleLineups,lineups].slice(-LINEUP_HISTORY_LIMIT);
   if (!writeBoard(committed.values(),rankSeason,nextHistory)){
     const error = {t:'error',code:'reward-unavailable',msg:'服务器暂时无法保存本场奖励，请取消后重试。'};
@@ -636,27 +643,24 @@ function tryMatch(){
     requireUpdate(item.client);
     return false;
   });
-  for (let i = 0; i < queue.length; i++){
-    for (let j = i + 1; j < queue.length; j++){
-      const a = queue[i], b = queue[j];
-      if (a.id === b.id) continue;
-      queue = queue.filter(x => x !== a && x !== b);
-      sendBattle(a,b);
-      return;
-    }
-  }
   const expired = queue.filter(player => now >= player.deadline);
-  if (expired.length) queue = queue.filter(player => now < player.deadline);
-  for (const a of expired){
-    const replay = createRecentLineupBot();
-    if (replay){
-      sendBattle(a,replay);
+  queue = queue.filter(player => now < player.deadline);
+  for (let i = 0; i < queue.length;){
+    const a = queue[i];
+    const partner = queue.findIndex((b,j) => j > i && a.id !== b.id
+      && Math.abs(a.averagePokemonLevel - b.averagePokemonLevel) < PLAYER_LEVEL_GAP_LIMIT);
+    if (partner < 0){
+      i++;
       continue;
     }
-    const rec = players.get(a.id);
-    const hard = rec.daily?.day === battleDay.format(new Date()) && rec.daily.botMatches >= 50;
-    const bot = battle.createBot(a.level,hard,crypto.randomBytes(4).readUInt32BE(),rec.lastBotIndex);
-    bot.cards = battle.roster(bot,hard ? battle.HARD_BOT_TEAM_LIMIT : battle.BOT_TEAM_LIMIT);
+    const [b] = queue.splice(partner,1);
+    queue.splice(i,1);
+    sendBattle(a,b);
+  }
+  for (const a of expired){
+    const replay = crypto.randomInt(2) === 0 ? createRecentLineupBot(a) : null;
+    const bot = replay ?? battle.createBot(a.level,a.averagePokemonLevel,crypto.randomBytes(4).readUInt32BE(),
+      players.get(a.id).lastBotIndex);
     sendBattle(a,bot);
   }
 }
@@ -795,6 +799,7 @@ server.on('upgrade', (req, socket) => {
         client.send({t:'error',code:'bad-lineup',msg:`需要三只可上阵的宝可梦，种族值总和不能超过 ${battle.TEAM_BST_LIMIT}。`});
         return;
       }
+      me.averagePokemonLevel = Math.floor(me.cards.reduce((sum,card) => sum + card.level,0) / me.cards.length);
       me.skills = me.cards.map(card => card.skillKey);
       me.natures = me.cards.map(card => card.natureIndex);
       queue = queue.filter(x => x !== joined && x.id !== p.id);
