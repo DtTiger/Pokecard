@@ -1,6 +1,6 @@
 [
   {"id":460,"cardId":30460,"key":"spacial-rend","name":"亚空裂斩","type":"dragon","damageClass":"special","power":100,"gen":4,"target":"foe","description":"造成伤害，有25%概率暴击。","tier":3,"cooldown":1,"critChance":25},
-  {"id":601,"cardId":30601,"key":"geomancy","name":"大地掌控","type":"fairy","damageClass":"status","power":0,"gen":6,"target":"team","description":"施放者蓄力1回合，蓄力完成后的3回合内，己方全队特攻、特防各提高15%。","tier":3,"cooldown":5,"charge":true},
+  {"id":601,"cardId":30601,"key":"geomancy","name":"大地掌控","type":"fairy","damageClass":"status","power":0,"gen":6,"target":"team","description":"施放者蓄力1回合，蓄力完成后的3回合内，己方全队特攻、特防各提高15%。","tier":3,"cooldown":3,"charge":true},
   {"id":617,"cardId":30617,"key":"light-of-ruin","name":"破灭之光","type":"fairy","damageClass":"special","power":140,"gen":6,"target":"foe","description":"造成伤害，施放者按实际伤害的40%扣减己方血池。","tier":4,"cooldown":2,"recoil":40},
   {"id":619,"cardId":30619,"key":"precipice-blades","name":"断崖之剑","type":"ground","damageClass":"physical","power":115,"gen":6,"target":"adjacent","description":"攻击主目标及相邻敌人。非主目标承受30%伤害。分别按各目标的防御和属性克制结算。","tier":4,"cooldown":1,"extraPower":0.34782608695652173,"extraTargets":2},
   {"id":709,"cardId":30709,"key":"accelerock","name":"冲岩","type":"rock","damageClass":"physical","power":45,"gen":7,"target":"foe","description":"本回合行动排序时，施放者速度提高10%。对单体造成物理伤害。","tier":1,"cooldown":0,"speedBonus":10},

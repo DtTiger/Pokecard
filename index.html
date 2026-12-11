@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" class="tab-layout">
 <head>
-<meta name="pokecard-build" content="1a12287a5cf5aca6">
+<meta name="pokecard-build" content="5717f516e388494a">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#07070d">
@@ -1261,9 +1261,8 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
     </div>
     <div class="tray-wrap" id="trayWrap" hidden><div class="tray-shell"><div class="tray" id="tray" role="list" aria-label="我的卡包"></div></div></div>
   </section>
-  <section class="result" id="resultView" hidden aria-label="抽到的人生档案">
+  <section class="result" id="resultView" hidden aria-label="开包结果">
     <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏档案" aria-pressed="false"></button></div>
-    <p class="past-line" id="pastLine" hidden></p>
     <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article>
 
     </div>
@@ -1355,7 +1354,7 @@ html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12p
   return 'en';
 }
 
-  const {path, mirror, integrity} = {"path": "assets/game.1a12287a5cf5aca6.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-VA4PXO5ut2YtDizdkZ2I8Iu9i19fEvXJ/9w4y+w6GSSNrmN9sy9HWC1oiNgFI4Wk"};
+  const {path, mirror, integrity} = {"path": "assets/game.5717f516e388494a.js", "mirror": "https://dttiger-pokecard-assets.pages.dev/", "integrity": "sha384-paFB0IaFLBrX5D6AO1e/qS8mw4lyvY+6V4Gn/k9jlku8jfedB+2nCDF3HwYkTTAP"};
   const boot = document.getElementById('gameBoot');
   const local = new URL(path, location.href);
   const BUILD = (document.querySelector('meta[name="pokecard-build"]') || {}).content || '';

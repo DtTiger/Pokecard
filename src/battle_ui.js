@@ -224,8 +224,7 @@
     .po-bar .po-evolution-btn:focus-visible{outline:2px solid #78468c;outline-offset:2px}
     .po-bar .po-evolution-btn[hidden],.po-form-preview-toggle[hidden]{display:none}
     .po-form-preview-toggle{display:flex;align-items:center;gap:5px;flex:none;max-width:144px;
-      font-size:11px;font-weight:750;line-height:1.25;color:#50375d;cursor:pointer}
-    .po-form-preview-toggle span span{display:inline-block;white-space:nowrap}
+      font-size:11px;font-weight:750;line-height:1.25;color:#50375d;cursor:pointer;white-space:nowrap}
     .po-form-preview-toggle input{margin:0;accent-color:#78468c;flex:none}
     .po-form-preview-toggle input:focus-visible{outline:2px solid #78468c;outline-offset:2px}
     .po-form-preview-toggle.is-battle-home{min-height:34px;padding:4px 8px;
@@ -236,14 +235,6 @@
     .po-form-stats{display:grid;gap:3px;min-width:0;width:100%}
     .po-form-title{display:block;color:#65367b;font-size:11px;font-weight:800;line-height:1.2}
     .po-form-stats + .po-form-stats{margin-top:5px;padding-top:5px;border-top:1px solid var(--pline)}
-    .po-compact-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 5px;width:100%;
-      color:var(--pmut);font-size:10px;font-variant-numeric:tabular-nums}
-    .po-compact-stats span{display:flex;gap:2px;align-items:baseline;justify-content:space-between}
-    .po-compact-stats b{color:var(--ink);font-size:inherit}
-    .mt-unit .po-compact-stats span{flex-direction:column;align-items:center;gap:0}
-    .mt-unit .po-form-title{font-size:9px;text-align:center}
-    .po-stat-change{font-size:9px;font-weight:700;color:#276443}
-    .po-stat-change.down{color:#933a46}
     .po-body{flex:1;padding:12px 16px max(20px,env(safe-area-inset-bottom));max-width:520px;width:100%;margin:0 auto}
     .po-card{background:var(--pp);border:1px solid var(--pline);border-radius:14px;padding:12px}
     .po-row{display:flex;align-items:center;gap:8px}
@@ -265,37 +256,43 @@
     .po-bst-bar{height:5px;border-radius:3px;background:#221b2514;overflow:hidden;margin-top:7px}
     .po-bst-bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#c5923d,#ebd088);transition:width .25s ease}
     .po-bst-bar.over i{background:linear-gradient(90deg,#c0392b,#eb7b6c)}
-    .po-lineup-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,31%);gap:10px;padding:12px 11px}
+    .po-lineup-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,31%);gap:2px 10px;padding:12px 11px}
     .po-lineup-card.is-dia{border-color:#78c8f599;background:linear-gradient(150deg,#fbfeff,#f1f7ff 48%,#f6f0ff);
       box-shadow:0 12px 24px -18px #3f8fe099,inset 0 1px 0 #fff}
     .po-slot-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;
       background:#221b25;color:#f6e6bd;font-size:10px;font-weight:900;flex:none;font-variant-numeric:tabular-nums}
     .po-slot-empty{min-height:82px;justify-content:center;border:1.5px dashed #b8873f66;background:#fffdf8a0;font-weight:800;color:#7a5b28;cursor:pointer}
     .po-slot-empty:hover{background:#fff8e6;border-color:#b8873faa}
-    .po-lineup-main{min-width:0}
+    .po-lineup-main{display:flex;flex-direction:column;min-width:0}
+    .po-lineup-stats{margin-top:auto;padding-top:7px}
     .po-lineup-head{display:flex;align-items:center;gap:9px}
+    .po-lineup-portrait{position:relative;flex:none}
     .po-lineup-main img{width:60px;height:60px;object-fit:contain;flex:none;border-radius:11px;padding:3px;box-sizing:border-box;
       background:radial-gradient(circle at 50% 42%,#fff,#efe6d5 85%);border:1px solid #221b2512}
     .po-lineup-card.is-dia .po-lineup-main img{background:radial-gradient(circle at 50% 40%,#fff,#dff2ff 82%);border-color:#6ec3f580}
-    .po-lineup-main .po-row{flex-wrap:wrap;gap:4px}
+    .po-lineup-portrait img{display:block}
+    .po-lineup-portrait .po-tag{position:absolute;right:2px;bottom:2px;padding:1px 3px;font-size:8px}
+    .po-lineup-identity{display:grid;gap:3px;flex:1;min-width:0}
+    .po-lineup-info-row{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
+    .po-lineup-info-row .po-type{flex:none;padding-inline:4px}
     .po-lineup-name{font-size:14px;font-weight:900;letter-spacing:.02em;color:#1d1522}
+    .po-lineup-name,.po-lineup-details .po-lineup-info-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .po-lineup-details{display:grid;gap:3px;margin-top:6px;color:#514855;font-size:11px}
     .po-lineup-bst{color:var(--pmut);font-size:9px;font-weight:700;white-space:nowrap}
     .po-unit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;min-width:0;max-width:100%;color:#514855;font-size:11px}
     .po-meta-divider{flex:none;color:#8b808b}
     .po-unit-level{flex:none;font-weight:850}
     .po-unit-generation,.po-unit-nature{min-width:0;overflow-wrap:anywhere}
     .po-unit-meta .poke-ability-tag{min-width:0;flex:0 1 auto}
-    .po-lineup-main > .po-unit-meta{margin-top:6px}
     .po-tag.dia{background:linear-gradient(120deg,#dff4ff,#efe4ff);color:#205b99;border:1px solid #80c9f588}
-    .po-unit-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-    .po-equip-slots{display:flex;flex-direction:column;gap:5px;margin-block:-2px}
+    .po-unit-actions{grid-column:1/-1;display:flex;align-items:stretch;flex-wrap:nowrap;gap:5px}
+    .po-unit-actions .po-mini-btn{min-width:0;padding-inline:clamp(5px,1.8vw,9px);white-space:nowrap}
+    .po-equip-slots{display:grid;align-content:start;grid-template-rows:auto auto auto;gap:5px}
     .po-equip-slot,.po-mini-btn{border:1px solid var(--pline);border-radius:10px;background:#fffdf8;color:inherit;cursor:pointer;transition:transform .14s ease,border-color .14s ease,background .14s ease}
-    .po-equip-slot{position:relative;display:flex;flex:1 0 auto;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:23px 8px 7px;text-align:left;min-width:0;min-height:44px}
+    .po-equip-slot{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:23px 8px 7px;text-align:left;min-width:0;min-height:44px}
     .po-equip-slot.skill,.po-equip-slot.nature{min-height:40px;padding:4px 6px;gap:2px}
     .po-equip-slot.skill .po-equip-label,.po-equip-slot.nature .po-equip-label{position:static}
     .po-equip-slot.nature{border-color:#8c6eab66;background:#f2ebf8}
-    .po-nature-name{display:inline-block;max-width:100%;padding:2px 5px;border-radius:5px;
-      background:#e3dcf6;color:#4a2a73;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
     .po-equip-slot.empty{border-style:dashed;border-color:#221b2530;background:#ffffff78;align-items:center;color:#7d7282}
     .po-equip-slot.item.filled{border-color:#c8933b66;background:linear-gradient(155deg,#fffdf6,#fbf1dc)}
     .po-equip-slot.item.filled .po-equip-name{background:#684432;color:#fff7ed}
@@ -314,12 +311,15 @@
     .po-equip-name{display:inline-block;max-width:100%;padding:3px 4px;border-radius:5px}
     .po-equip-label{position:absolute;top:7px;left:8px;font-size:9px;font-weight:900;line-height:1.2;letter-spacing:.08em;padding:1px 5px;border-radius:5px;background:#221b250e;color:#5c5566}
     .po-equip-slot.item.filled .po-equip-label{background:#b8873f1f;color:#8a5a12}
+    .po-lineup-card .po-equip-slots{gap:4px}
+    .po-lineup-card .po-equip-slot.item{padding:4px 6px;gap:2px}
+    .po-lineup-card .po-equip-slot.item .po-equip-label{position:static}
+    .po-lineup-card .po-equip-slot.item .po-row{gap:3px}
+    .po-lineup-card .po-equip-slot.item .po-item-icon{width:17px;height:17px}
+    .po-lineup-card .po-equip-slot.item .po-equip-name{padding:2px 3px}
     .po-equip-effect{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
     .po-nature-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 6px;font-variant-numeric:tabular-nums}
     .po-nature-preview span{min-width:0;overflow-wrap:anywhere}
-    .po-nature-preview strong{white-space:nowrap}
-    .po-nature-preview .po-nature-boost{color:#a22232}
-    .po-nature-preview .po-nature-drop{color:#206745}
     .po-mini-btn{min-height:28px;padding:3px 9px;font-size:11px;font-weight:700}
     .po-slot-menus{display:flex;gap:6px}
     .po-slot-menu{position:relative}
@@ -335,11 +335,14 @@
     .po-type{box-shadow:inset 0 -2px var(--po-type-color,transparent)}
     .po-pick-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
     .po-line:disabled{opacity:.48}
-    .po-lineup-card .po-combat{margin-top:7px}
+    .po-lineup-card .po-lineup-combat{grid-column:1/-1;flex-wrap:nowrap;gap:clamp(5px,2vw,12px);
+      padding:3px clamp(4px,1.5vw,8px);border-radius:7px;background:#ede4f3;color:#4d3659;
+      font-size:clamp(10px,2.6vw,11px);overflow-x:auto}
+    .po-lineup-combat + .po-unit-actions{margin-top:2px}
     #poNameEditor[hidden]{display:none}
     .po-name-rule{margin:6px 0 0;font-size:11px;line-height:1.6;color:#7d7282}
     .po-name-rule b{color:#b3541e;font-weight:800}
-    @media(max-width:390px){.po-lineup-card .po-stats{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:390px){.po-lineup-head{gap:6px}.po-lineup-portrait img{width:46px;height:46px}}
 
     /* ---------- 对战首页 ---------- */
     .po-trainer-card{margin-bottom:10px;background:var(--paper-tex,none),var(--pp)}
@@ -350,15 +353,17 @@
     .po-entry-actions .po-btn:not(.ghost){color:#fff2d0;background:linear-gradient(180deg,#3c304e,#231a31);
       box-shadow:inset 0 0 0 1px #d9b97a82,0 8px 14px -10px #271c388c}
     .po-trainer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-    .po-trainer-id{display:flex;align-items:center;gap:6px;min-width:0}
+    .po-trainer-id{display:flex;align-items:center;gap:6px;max-width:100%;white-space:nowrap}
     .po-trainer-name{font-size:17px;font-weight:900;letter-spacing:.02em;color:#1d1424}
     .po-lv-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:9px;
       background:linear-gradient(120deg,#2e2336,#483754);color:#f9e4ab;font-size:11.5px;font-weight:900;font-variant-numeric:tabular-nums}
     .po-edit-btn{width:28px;height:28px;padding:0;display:grid;place-items:center;border-radius:8px;font-size:13px;
       background:#ffffffd0;border-color:#c0934866;color:#7a5314}
     .po-kpi-strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-    .po-kpi{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:9px;font-size:11px;font-weight:700;
+    .po-kpi{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 9px;border-radius:9px;font-size:11px;font-weight:700;white-space:nowrap;
       background:#ffffffcc;border:1px solid #221b2514;color:#5c5566;font-variant-numeric:tabular-nums}
+    .po-record{flex-wrap:wrap}
+    .po-record b{display:flex;flex-wrap:wrap;gap:2px 4px;min-width:0}
     .po-kpi b{color:#1d1424;font-weight:900}
     .po-kpi.gold{background:linear-gradient(120deg,#fff6df,#fce9bc);border-color:#d8a34970;color:#7c4d0e}
     .po-kpi.gold b{color:#8a4300}
@@ -367,14 +372,31 @@
     .po-hp-big{font-size:15px;font-weight:900;color:#1d6e41;font-variant-numeric:tabular-nums;letter-spacing:.02em}
     .po-hp-big small{font-size:11px;font-weight:700;color:#5c5566;margin-right:4px}
     .po-hp-meta{font-size:10.5px;color:#706578;font-variant-numeric:tabular-nums}
+    .po-hp-summary>span,.po-team-head>*,.po-lineup-presets button{white-space:nowrap}
+    @media(max-width:440px){
+      .po-trainer-head,.po-trainer-id,.po-kpi-strip{gap:4px}
+      .po-trainer-name{font-size:15px}
+      .po-lv-badge,.po-kpi{padding-inline:5px}
+    }
     .po-combat{display:flex;flex-wrap:wrap;gap:2px 8px;color:#5c5566;font-size:11px;line-height:1.45}
     .po-combat span{white-space:nowrap}
     .po-combat strong{color:var(--pink);font-weight:800;font-variant-numeric:tabular-nums}
-    .po-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-top:9px}
-    .po-stat{display:grid;grid-template-columns:28px 1fr 34px;align-items:center;gap:6px;font-size:10px;color:#5c5566}
-    .po-stat>i{display:block;height:4px;border-radius:2px;background:#221b2514;position:relative;overflow:hidden}
-    .po-stat>i em{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#b8873f,#e8c87a);border-radius:2px}
+    .po-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+    .po-stat{display:grid;grid-template-columns:23px minmax(0,1fr) 4ch;align-items:center;gap:2px;
+      font-size:10px;color:#5c5566;white-space:nowrap;font-variant-numeric:tabular-nums}
     .po-stat b{font-weight:800;color:#221b25;text-align:right;font-variant-numeric:tabular-nums}
+    .po-stat-track{position:relative;display:block;height:15px;border-radius:3px;background:#221b2514;
+      overflow:hidden;container-type:inline-size}
+    .po-stat-fill,.po-stat-delta{position:absolute;top:0;bottom:0}
+    .po-stat-fill{left:0;width:var(--stat-common);background:linear-gradient(90deg,#b8873f,#e8c87a)}
+    .po-stat-track.gain{--stat-color:#65a981;--stat-label:#17492d;--stat-bg:#edf8f0}
+    .po-stat-track.loss{--stat-color:#cc6875;--stat-label:#762436;--stat-bg:#fceff0}
+    .po-stat-delta{left:var(--stat-common);width:var(--stat-delta);background:var(--stat-color)}
+    .po-stat-delta-value{position:absolute;top:1px;width:max-content;padding:0 1px;border-radius:2px;
+      left:clamp(min(13px,50%),calc(var(--stat-common) + var(--stat-delta) / 2),max(calc(100% - 13px),50%));
+      transform:translateX(-50%);
+      background:var(--stat-bg);color:var(--stat-label);font-size:9px;font-size:min(9px,35cqi);
+      font-weight:800;line-height:10px;font-variant-numeric:tabular-nums}
     .po-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
     .po-line{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#ffffffa8;
       border:1px solid var(--pline);font-size:12px;color:inherit;text-align:left;width:100%}
@@ -432,16 +454,22 @@
     .po-mon.is-dia .po-nm b{color:#3b346b}
     .po-mon img{width:46px;height:46px;object-fit:contain;grid-row:span 2;border-radius:9px;padding:2px;box-sizing:border-box;
       background:radial-gradient(circle at 50% 42%,#fff,#efe7d7 86%)}
-    .po-mon .po-nm{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}
-    .po-mon .po-nm b{font-size:13px;font-weight:900;color:#1d1522;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .po-mon .po-nm .po-unit-meta{flex-basis:100%}
-    .po-mon .po-num{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;font-size:11px;color:#52485c;font-variant-numeric:tabular-nums}
+    .po-mon .po-nm{display:grid;gap:3px;min-width:0}
+    .po-mon-heading{display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;min-width:0}
+    .po-mon-heading b{min-width:0;font-size:13px;font-weight:900;color:#1d1522;overflow-wrap:anywhere}
+    .po-mon-heading .poke-name{white-space:normal;overflow-wrap:anywhere}
+    .po-mon .po-unit-meta>span,.po-mon .po-unit-meta>strong{white-space:nowrap}
+    .po-mon .po-num{grid-column:2;min-width:0}
     .po-mon .po-match-gear{grid-column:3;grid-row:1 / span 2}
     .po-match-gear{display:grid;grid-template-rows:repeat(2,minmax(14px,auto));justify-items:end;align-content:center;gap:3px;min-width:0}
     .po-match-gear .po-match-name{max-width:100%;border-radius:5px;padding:2px 5px;font-size:10.5px;font-weight:800;
       line-height:1.2;text-align:right;overflow-wrap:anywhere}
     .po-match-gear .item{grid-row:1;color:#fff7ed;background:#684432}
     .po-match-gear .skill{grid-row:2;color:#251c22;background:#e5d9cb;background:color-mix(in srgb,var(--po-type-color,#a8a878) 42%,#fff9f0)}
+    @media(max-width:440px){
+      .po-mon.has-gear{grid-template-columns:46px minmax(0,1fr)}
+      .po-mon .po-match-gear{grid-column:2;grid-row:auto;display:flex;flex-wrap:wrap;justify-content:flex-start}
+    }
     .po-log{margin-top:10px;max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.5}
     .po-log div{padding:5px 9px;border-radius:8px;background:#ffffffb0;border:1px solid #221b2510}
     .po-log div.me{border-color:#3fae6a4d;background:#f2fbf5}
@@ -524,7 +552,8 @@
       background:radial-gradient(circle at 50% 38%,#ffffff,#efe7d6 80%)}
     .mt-unit.is-dia .mt-art{background:radial-gradient(circle at 50% 38%,#fff,#dcf1ff 84%)}
     .mt-unit img{width:44px;height:44px;object-fit:contain}
-    .mt-unit b{max-width:100%;font-size:10.5px;font-weight:900;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mt-unit>b{max-width:100%;font-size:10.5px;font-weight:900;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mt-unit .po-stats{width:100%;grid-template-columns:minmax(0,1fr);gap:2px}
     .mt-unit .mt-sub{max-width:100%;display:flex;gap:3px;align-items:center;justify-content:center;
       font-size:8.5px;color:var(--pmut);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
     .mt-unit-types{display:flex;align-items:center;justify-content:center;gap:2px;min-height:15px;max-width:100%}
@@ -658,6 +687,7 @@
       background:#8a5a12;color:#ffeec2}
     .po-reward .rw-line{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-wrap:nowrap;gap:3px;
       overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;font-size:10px;font-weight:800;color:#5c4525}
+    .po-entry-actions + .po-reward .rw-line{flex-wrap:wrap;overflow:visible}
     .po-reward .rw-cell{flex:none;padding:1px 4px;border-radius:7px;background:#ffffffb0;border:1px solid #e0b35e40;color:#6b5124;white-space:nowrap}
     .po-reward .rw-cell.hit{background:#ffeec4;border-color:#d8a03a;color:#8a3f00}
     .po-reward .rw-cell.miss{color:#a3957c;background:#ffffff70;border-style:dashed}
@@ -709,6 +739,10 @@
       const menu = body.querySelector('.po-slot-menu[open]');
       if (menu && !menu.contains(event.target)) menu.open = false;
     });
+    window.addEventListener('resize', () => {
+      const menu = body.querySelector('.po-unit-actions-up .po-slot-menu[open]');
+      if (!overlay.hidden && menu) fitSlotMenu(menu);
+    });
     overlay.querySelector('#poHelp').addEventListener('click', () => {
       const top = stack[stack.length - 1];
       if (top && top.title === '规则说明'){ back(); return; }
@@ -737,9 +771,7 @@
     previewToggle.hidden = !(top.build === buildEntry || top.build === buildLineup || top.formPreview);
     previewToggle.classList.toggle('is-battle-home', top.build === buildEntry);
     previewToggle.firstElementChild.checked = pvp.formPreview;
-    previewToggle.lastElementChild.innerHTML = LANG === 'en'
-      ? '<span>Mega / G-Max</span> <span>stats</span>'
-      : '<span>Mega、极巨化</span><wbr><span>属性预览</span>';
+    previewToggle.lastElementChild.textContent = tr('进化预览');
     evolutionButton.textContent = LANG === 'en' ? 'How to evolve' : tr('进化方法');
     body.innerHTML = '';
     top.build();
@@ -908,32 +940,36 @@
     });
   }
   const previewCards = (cards,forms) => cards.map((card,i)=>forms[i]?.[0] ?? card);
-  function previewStatBlocks(card, forms, render){
-    if (!forms.length) return render(card);
-    return forms.map(form=>`<div class="po-form-stats"><strong class="po-form-title">${esc(tr(form.name))}</strong>${render(form,card)}</div>`).join('');
-  }
-  function compactStats(card){
-    const labels = LANG === 'en' ? ['HP','Atk','Def','SpA','SpD','Spe'] : ['HP','攻','防','特攻','特防','速'];
-    return `<div class="po-compact-stats">${labels.map((label,i)=>`<span>${label}<b>${card.stats[i]}</b></span>`).join('')}</div>`;
+  function previewStatBlocks(card, forms){
+    if (!forms.length) return statBars(card);
+    return forms.map(form=>`<div class="po-form-stats"><strong class="po-form-title">${esc(tr(form.name))}</strong>${statBars(card,form)}</div>`).join('');
   }
 
   function monRow(c, forms){
     const gear = matchGear(c);
     return `<div class="po-mon${isDiamond(c) ? ' is-dia' : ''}${gear ? ' has-gear' : ''}">
       <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-      <span class="po-nm"><b>${nameplate(c)}</b>${unitTypes(c)}${unitMeta(c,{showNature:true})}</span>
-      <div class="po-num">${previewStatBlocks(c,forms,compactStats)}</div>
+      <div class="po-nm"><div class="po-mon-heading"><b>${nameplate(c)}</b>${unitTypes(c)}</div>${unitMeta(c)}</div>
+      <div class="po-num">${previewStatBlocks(c,forms)}</div>
       ${gear}
     </div>`;
   }
-  function statBars(c, original){
-    return [0, 1, 2, 3, 4, 5].map(i => {
-      const pct = Math.min(100, c.stats[i] / 180 * 100);
-      const delta = original ? c.stats[i] - original.stats[i] : 0;
-      const change = delta ? ` <small class="po-stat-change${delta < 0 ? ' down' : ''}">${delta > 0 ? '+' : ''}${delta}</small>` : '';
-      return `<span class="po-stat"><span>${STAT_CN[i]}</span><i><em style="width:${pct}%"></em></i>` +
-        `<b>${c.stats[i]}${change}</b></span>`;
+  function statBars(card, form){
+    const labels = LANG === 'en' ? ['HP','Atk','Def','SpA','SpD','Spe'] : STAT_CN;
+    const scale = Math.max(180, ...card.stats, ...(card.evolution?.stats ?? []), ...card.megaForms.flatMap(option=>option.stats));
+    const bars = labels.map((label,i) => {
+      const before = card.stats[i], after = form?.stats[i] ?? before;
+      const delta = after - before;
+      const shared = Math.min(before, after) / scale * 100;
+      const difference = Math.abs(delta) / scale * 100;
+      const direction = delta > 0 ? ' gain' : delta < 0 ? ' loss' : '';
+      const change = delta ? `<span class="po-stat-delta" aria-hidden="true"></span><span class="po-stat-delta-value">${delta > 0 ? '+' : '−'}${Math.abs(delta)}</span>` : '';
+      const comparison = form ? ` title="${before} → ${after}"` : '';
+      return `<span class="po-stat"><span title="${esc(tr(STAT_CN[i]))}">${esc(tr(label))}</span>` +
+        `<span class="po-stat-track${direction}" style="--stat-common:${shared}%;--stat-delta:${difference}%"${comparison}><span class="po-stat-fill" aria-hidden="true"></span>${change}</span>` +
+        `<b>${after}</b></span>`;
     }).join('');
+    return `<div class="po-stats">${bars}</div>`;
   }
   function combatStats(c){
     const attackLabel = isPhysical(c) ? '攻击' : '特攻';
@@ -943,10 +979,10 @@
   const unitTypes = c => c.types.map(type => typeTag(type)).join('');
   const unitAbility = ability => ability?.name ? `<span class="poke-ability-tag">${esc(ability.name)}</span>` : '';
   const natureName = c => tr(BATTLE_NATURES[normalizeBattleNature(c.natureIndex)][0]);
-  function unitMeta(c, {showLevel = true, showNature = false} = {}){
+  function unitMeta(c, showLevel = true){
     const parts = [showLevel ? `<strong class="po-unit-level">Lv.${c.level}</strong>` : '',
       `<span class="po-unit-generation">${esc(tr('第' + c.gen + '世代'))}</span>`,
-      showNature ? `<span class="po-unit-nature po-nature-name">${esc(natureName(c))}</span>` : '',unitAbility(c.ability)];
+      `<span class="po-unit-nature">${esc(natureName(c))}</span>`, unitAbility(c.ability)];
     return `<span class="po-unit-meta">${parts.filter(Boolean).join('<span class="po-meta-divider" aria-hidden="true">·</span>')}</span>`;
   }
 
@@ -965,33 +1001,38 @@
     const itemName = item ? tr(item.name) : '';
     const unusable = item && battleItemRestriction(c,item);
     const shown = forms[0] ?? c;
-    const physical = skill ? skill.damageClass === 'physical' : isPhysical(shown);
+    const physical = isPhysical(shown), english = LANG === 'en';
+    const basicStat = english ? (physical ? 'Atk' : 'Sp. Atk') : (physical ? '攻击' : '特攻');
+    const basicStatHint = english ? 'Basic attack stat against equal physical and special damage reduction'
+      : tr('对手物理与特殊减伤相同时，普攻采用的能力值');
     const megaOptions = c.item?.effectType === 'megaEvolution' && c.megaForms.length > 1
       ? c.megaForms.map(form=>({value:form.key,label:tr(form.name)})) : [];
     const selectedMega = c.megaForms.find(form=>form.key === c.megaChoice);
     const megaVersion = selectedMega?.formKey?.match(/-mega-([xy])$/)?.[1].toUpperCase();
     const swapMenu = swapOptions.length > 1 ? slotMenu(i,'swap',tr('换位'),swapOptions,String(i)) : '';
-    const megaMenu = megaOptions.length ? slotMenu(i,'mega',megaVersion ? 'Mega ' + megaVersion : tr(selectedMega.name),megaOptions,c.megaChoice) : '';
+    const megaMenu = megaOptions.length ? slotMenu(i,'mega',megaVersion ? 'Mega ' + megaVersion : 'Mega',megaOptions,c.megaChoice) : '';
+    const liftMenus = i === TEAM_SIZE - 1 && swapMenu && megaMenu;
+    const generation = tr('第' + c.gen + '世代'), nature = natureName(c);
+    const rarity = dia && ['DR', c.formType && tr(FORM_NAMES[c.formType] || c.formType)].filter(Boolean).join(' · ');
     return `<article class="po-card po-lineup-card${dia ? ' is-dia' : ''}" data-lineup-slot="${i}">
       <div class="po-lineup-main">
         <div class="po-lineup-head">
-          <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
-          <div style="min-width:0;flex:1">
-            <div class="po-row"><span class="po-slot-badge">${i + 1}</span><b class="po-lineup-name">${nameplate(c)}</b></div>
-            <div class="po-row" style="margin-top:3px">
-              ${dia ? `<span class="po-tag dia" title="钻石稀有度">DR${c.formType ? ` · ${esc(FORM_NAMES[c.formType] || c.formType)}` : ''}</span>` : ''}
-              ${unitTypes(c)}<span class="po-lineup-bst">种族值 ${c.bst}</span>
-            </div>
+          <div class="po-lineup-portrait">
+            <img src="${artOf(c)}" alt="" onerror="${fb(c)}">
+            ${rarity ? `<span class="po-tag dia" title="${esc(rarity)}" aria-label="${esc(rarity)}">DR</span>` : ''}
+          </div>
+          <div class="po-lineup-identity">
+            <div class="po-lineup-info-row"><span class="po-slot-badge">${i + 1}</span><b class="po-lineup-name" title="${esc(tr(c.name))}">${nameplate(c)}</b></div>
+            <div class="po-lineup-info-row"><strong class="po-unit-level">Lv.${c.level}</strong><span class="po-lineup-bst" title="${esc(tr('种族值'))}">${LANG === 'en' ? 'BST' : '种族值'} ${c.bst}</span></div>
+            <div class="po-lineup-info-row">${unitTypes(c)}</div>
           </div>
         </div>
-        ${unitMeta(c,{showNature:true})}
-        ${previewStatBlocks(c,forms,(card,original)=>`<div class="po-stats">${statBars(card,original)}</div>`)}
-        ${forms.length > 1 ? '' : `<div class="po-combat"><span>${physical ? '攻击' : '特攻'} <strong>${shown.stats[physical ? 1 : 3]}</strong></span>
-          <span>物理减伤 <strong>${defensePercent(shown.stats[2])}</strong></span><span>特殊减伤 <strong>${defensePercent(shown.stats[4])}</strong></span></div>`}
-        <div class="po-unit-actions">
-          <button type="button" class="po-mini-btn" data-slot="${i}">替换</button>
-          <button type="button" class="po-mini-btn" data-remove="${i}" aria-label="移除第 ${i + 1} 位宝可梦">移除</button>
-          ${swapMenu || megaMenu ? `<div class="po-slot-menus">${swapMenu}${megaMenu}</div>` : ''}
+        <div class="po-lineup-details">
+          <div class="po-lineup-info-row"><span class="po-unit-generation" title="${esc(generation)}">${esc(generation)}</span><span class="po-meta-divider" aria-hidden="true">·</span><span class="po-unit-nature" title="${esc(nature)}">${esc(nature)}</span></div>
+          <div class="po-lineup-info-row" title="${esc(tr(c.ability?.name || '无特性'))}">${unitAbility(c.ability) || `<span class="po-muted">${tr('无特性')}</span>`}</div>
+        </div>
+        <div class="po-lineup-stats">
+          ${previewStatBlocks(c,forms)}
         </div>
       </div>
       <div class="po-equip-slots">
@@ -1005,8 +1046,18 @@
           ${skill ? `<strong class="po-equip-name">${skillIcon(skill)}<span>${esc(skill.name)}</span></strong>` : `<small>${esc(tr('点击装备'))}</small>`}
         </button>
         <button type="button" class="po-equip-slot nature" data-nature-slot="${i}">
-          <span class="po-equip-label">${tr('性格槽')}</span><strong class="po-nature-name">${esc(natureName(c))}</strong>
+          <span class="po-equip-label">${tr('性格槽')}</span><strong class="po-equip-name">${esc(natureName(c))}</strong>
         </button>
+      </div>
+      ${forms.length > 1 ? '' : `<div class="po-combat po-lineup-combat">
+        <span title="${esc(basicStatHint)}">${esc(tr(basicStat))} <strong>${shown.stats[physical ? 1 : 3]}</strong></span>
+        <span title="${esc(tr('物理减伤'))}">${english ? 'Physical DR' : tr('物理减伤')} <strong>${defensePercent(shown.stats[2])}</strong></span>
+        <span title="${esc(tr('特殊减伤'))}">${english ? 'Special DR' : tr('特殊减伤')} <strong>${defensePercent(shown.stats[4])}</strong></span>
+      </div>`}
+      <div class="po-unit-actions${liftMenus ? ' po-unit-actions-up' : ''}">
+        <button type="button" class="po-mini-btn" data-slot="${i}">替换</button>
+        <button type="button" class="po-mini-btn" data-remove="${i}" aria-label="移除第 ${i + 1} 位宝可梦">移除</button>
+        ${swapMenu}${megaMenu}
       </div>
     </article>`;
   }
@@ -1029,9 +1080,22 @@
     });
   }
 
+  function fitSlotMenu(menu){
+    const options = menu.lastElementChild;
+    options.style.removeProperty('--po-menu-left');
+    const bounds = options.getBoundingClientRect(), viewport = overlay.getBoundingClientRect();
+    const rightEdge = viewport.left + overlay.clientWidth - 8;
+    if (bounds.right > rightEdge) options.style.setProperty('--po-menu-left', `${rightEdge - bounds.right}px`);
+    const topEdge = overlay.firstElementChild.getBoundingClientRect().bottom + 4;
+    if (bounds.top < topEdge) overlay.scrollTop += bounds.top - topEdge;
+  }
+
   function bindSlotMenus(){
     body.querySelectorAll('.po-slot-menu').forEach(menu => {
       const summary = menu.firstElementChild;
+      if (menu.parentElement.classList.contains('po-unit-actions-up')){
+        menu.addEventListener('toggle', () => { if (menu.open) fitSlotMenu(menu); });
+      }
       const close = () => {
         menu.open = false;
         summary.focus({preventScroll:true});
@@ -1074,12 +1138,10 @@
       const changes = up < 0 ? tr('无属性修正') : `${tr(STAT_CN[up])} +10% · ${tr(STAT_CN[down])} −10%`;
       const stats = battleNatureStats(mon.stats,index);
       return `<button type="button" class="po-line" data-pick-nature="${index}"${index === current ? ' aria-current="true"' : ''}>
-        <span class="po-picker-card"><span class="po-row"><span class="name po-nature-name">${esc(tr(name))}</span>
+        <span class="po-picker-card"><span class="po-row"><span class="name">${esc(tr(name))}</span>
           ${index === current ? `<small>${tr('（当前）')}</small>` : ''}</span>
-          <span class="po-muted">${esc(changes)}</span><span class="po-nature-preview">${stats.map((value,i)=>{
-            const mark = value > mon.stats[i] ? ['po-nature-boost','↑'] : value < mon.stats[i] ? ['po-nature-drop','↓'] : null;
-            return `<span>${esc(tr(STAT_CN[i]))} <strong${mark ? ` class="${mark[0]}"` : ''}>${value}${mark ? ` <span aria-hidden="true">${mark[1]}</span>` : ''}</strong></span>`;
-          }).join('')}</span></span>
+          <span class="po-muted">${esc(changes)}</span><span class="po-nature-preview">${stats.map((value,i)=>
+            `<span>${esc(tr(STAT_CN[i]))} <strong>${value}</strong></span>`).join('')}</span></span>
       </button>`;
     }).join('')}</div>`;
     body.querySelectorAll('[data-pick-nature]').forEach(button=>button.addEventListener('click',()=>{
@@ -1687,9 +1749,9 @@
       ${gear ? `<div class="mt-match-summary">${portrait}${gear}</div>` : portrait}
       <b>${nameplate(shown)}</b>
       <div class="mt-unit-types">${unitTypes(shown)}</div>
-      <div class="mt-unit-info">${unitMeta(c,{showLevel:false,showNature:matchPreview})}</div>
+      <div class="mt-unit-info">${unitMeta(c,false)}</div>
       <div class="mt-sub"><strong class="mon-level">Lv.${c.level}</strong>${matchPreview ? '' : `<span class="mt-unit-speed">速${c.stats[5]}</span>`}</div>
-      ${matchPreview ? compactStats(shown) : ''}
+      ${matchPreview ? statBars(c,forms[0]) : ''}
       ${eq ? `<div class="mt-eq-dots">${eq}</div>` : ''}
     </div>`;
   }
@@ -1840,6 +1902,8 @@
     const lv = lvOf(), bst = lineupBst();
     const forms = previewForms(mons), shown = previewCards(mons,forms);
     const remainDaily = Math.max(0, DAILY_BATTLES - dailyState().battles);
+    const record = LANG === 'en' ? [`${pvp.wins} W`, `${pvp.draws} D`, `${pvp.losses} L`]
+      : [`${pvp.wins}${tr('胜')}`, `${pvp.draws}平`, `${pvp.losses}${tr('负')}`];
     const trainer = `<div class="po-trainer-head">
       <div class="po-trainer-id">
         <span class="po-trainer-name${pvp.name ? ' notr' : ''}" id="poTrainerName">${esc(nameOf())}</span>
@@ -1849,7 +1913,7 @@
       <span class="po-kpi gold">积分 <b>${pvp.points}</b></span>
     </div>
     <div class="po-kpi-strip">
-      <span class="po-kpi">战绩 <b>${pvp.wins}胜 ${pvp.draws}平 ${pvp.losses}负</b></span>
+      <span class="po-kpi po-record">战绩 <b>${record.map(value=>`<span>${value}</span>`).join(' ')}</b></span>
       <span class="po-kpi${remainDaily ? ' gold' : ''}">今日奖励 <b>${remainDaily}/${DAILY_BATTLES}</b></span>
     </div>
     <form id="poNameEditor" hidden>
@@ -2078,7 +2142,7 @@
       el.querySelector('.poke-nameplate').outerHTML = nameplate(portrait || card,form.name);
       el.querySelector('.mt-unit-types').innerHTML = unitTypes(portrait || card);
       const statsCard = mega && portrait ? portrait : card;
-      el.querySelector('.mt-unit-info').innerHTML = unitMeta({...card,ability:statsCard.ability},{showLevel:false});
+      el.querySelector('.mt-unit-info').innerHTML = unitMeta({...card,ability:statsCard.ability},false);
       el.querySelector('.mt-unit-speed').textContent = `速${(portrait || card).stats[5]}`;
       el.querySelector('.mt-sub .mon-level').textContent = 'Lv.' + (portrait || card).level;
       el.classList.toggle('is-dynamax',form.active && !mega);
@@ -2214,9 +2278,7 @@
     function next(){
       if (!isPlaying()) return;
       if (idx >= script.length){
-        if (meHp <= 0) units.me.forEach(u => u.classList.add('down'));
-        if (foeHp <= 0) units.foe.forEach(u => u.classList.add('down'));
-        stepTimer = setTimeout(settle, meHp <= 0 || foeHp <= 0 ? 700 : 420);
+        stepTimer = setTimeout(settle, 420);
         return;
       }
       const step = script[idx++];
@@ -2242,6 +2304,7 @@
       logLine(ev, step.type === 'turnEnd');
       if (step.type === 'turnEnd' || ev.utility || ev.flinched || ev.evolving){
         updateHP(ev);
+        if (meHp <= 0 || foeHp <= 0){ settle(); return; }
         renderEffects(ev);
         if (ev.utility) floatText(src, ev.actionText, '', 'pill', 8);
         else if (ev.flinched) floatText(src, '畏缩', '', 'pill', 8);
@@ -2267,6 +2330,7 @@
         if (!isPlaying()) return;
         if (src) src.classList.remove('lunge-u', 'lunge-d');
         updateHP(ev);
+        if (meHp <= 0 || foeHp <= 0){ settle(); return; }
         renderEffects(ev);
         if (dst){
           const heavy = !!(ev.crit || ev.mult >= 2);
@@ -2392,8 +2456,8 @@
           <button type="button" class="po-btn" id="poAgain">再来一局</button>
           <button type="button" class="po-btn ghost" id="poBackEntry">返回</button>
         </div>`;
-      if (res.result === 'lose') body.querySelectorAll('.mt-unit.me').forEach(u => u.classList.add('down'));
-      if (res.result === 'win') body.querySelectorAll('.mt-unit.foe').forEach(u => u.classList.add('down'));
+      if (res.meHp <= 0) body.querySelectorAll('.mt-unit.me').forEach(u => u.classList.add('down'));
+      if (res.foeHp <= 0) body.querySelectorAll('.mt-unit.foe').forEach(u => u.classList.add('down'));
       if (special) pokeToast(uiText('获得特殊卡包：{0} ×{1}', localizedPackName(special), bonusPackQuantity), {duration: 2080});
       body.querySelector('#poAgain').addEventListener('click', startMatch);
       body.querySelector('#poBackEntry').addEventListener('click', () => popTo(1));

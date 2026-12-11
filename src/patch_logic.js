@@ -1,7 +1,4 @@
-/* ================= 宝可梦改造层（插在原版 IIFE 末尾、init 之前） =================
-   只替换：卡池（宝可梦 × 版本）、稀有度（种族值）、卡图（版本精灵图/立绘）、卡包（五种精灵球）
-   保留：原版开包动画、卡面骨架、雷达图、图鉴、市场、奖杯、等级等全部界面与交互
-*/
+/* ================= 宝可梦卡池、图鉴和结算 ================= */
 (function(){
  try{
   const P = window.__POKE_PATCH__ || {};
@@ -156,12 +153,6 @@
     gsGreen: {top:'#358768', bottom:'#d5f2df', accent:'#bff3cd', deco:'gs'},
     candy:   {top:'#48b8ff', bottom:'#e9f7ff', accent:'#b6f2ff', deco:'candy'}
   };
-  /* 每版本 × 属性 × 稀有度的细分池子 */
-  for (const [key,conf] of Object.entries(PACK_CONF)){
-    PACK_KINDS[key] = {...PACK_KINDS[key], name:conf.name, weights:[], groups:null,
-      filter:null, lon:null, sky:null, shelf:conf.shelf ?? null, famous:false, ball:conf.ball};
-  }
-
   const PACK_GRADES = ['N','R','SR','SSR','UR'];
   const pick = list => list[Math.floor(Math.random() * list.length)];
   function normalizePackWeights(weights){
@@ -214,9 +205,7 @@
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
       age: code, life: 720, remaining: Math.max(0, 720 - bst), maxAge: 720, bst,
       nation: '第' + ver.gen + '世代', place: REGION[ver.dex] || '未知', era: '第' + ver.gen + '世代', role: '',
-      wish: null, wishKind: null, wishId: 0,
       attributes: pokemonAttributes(stats,base), tags: [], x: 0, score: bst, tier,
-      art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: m[0], name: m[1], types: m[2], base, stats, bst, gen: ver.gen,
                flag: m[6], ver, vi, level, tier, ability: abilityFor(P.abilities,m[0],ver) }
     };
@@ -233,9 +222,8 @@
       birth: ver.year, month: 0, birthMonth: 0, year: ver.year,
       age: 0, life: 720, remaining: Math.max(0, 720 - sp.bst), maxAge: 720, bst: sp.bst,
       nation: '第' + ver.gen + '世代', place: dexOnly ? '图鉴形态' : sp.region ? '地区形态' : '特殊形态',
-      era: '第' + ver.gen + '世代', role: '', wish: null, wishKind: null, wishId: 0,
+      era: '第' + ver.gen + '世代', role: '',
       attributes: pokemonAttributes(stats,sp.stats), tags: [], x: 0, score: sp.bst, tier,
-      art: 'modern', profile: 'pokemon', historical: null,
       __mon: { id: sp.id, name: sp.name, types: sp.types, base: sp.stats, stats, bst: sp.bst, gen: ver.gen,
                flag: isDiamond ? 'D' : MON_BY_ID.get(sp.baseId)?.[6], ver, vi, level, dexOnly,
                isDiamond, formType: sp.formType, baseId: sp.baseId, tier, ability: abilityFor(P.abilities,sp.id,ver) }
@@ -255,9 +243,7 @@
       birth: 0, month: 0, birthMonth: 0, year: 0,
       age: 0, life: 720, remaining: 0, maxAge: 720, bst: mv.power,
       nation: '技能卡', place: TYPE_CN[mv.type] || mv.type, era: '第' + mv.gen + '世代', role: '',
-      wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: mv.power, tier: mv.tier,
-      art: 'modern', profile: 'pokemon', historical: null,
       __move: { ...mv, description: wholePercentText(mv.description || ''), key: mv.cardId + ':0', moveKey: mv.key,
         iconPath: `art/types/${mv.type}.webp` }
     };
@@ -271,9 +257,7 @@
       birth: 0, month: 0, birthMonth: 0, year: 0,
       age: 0, life: 720, remaining: 0, maxAge: 720, bst: it.tier * 100,
       nation: '道具卡', place: it.category || '通用', era: '', role: '',
-      wish: null, wishKind: null, wishId: 0,
       attributes, tags: [], x: 0, score: it.tier * 100, tier: it.tier,
-      art: 'modern', profile: 'pokemon', historical: null,
       __item: { ...it, key: it.cardId + ':0', itemKey: it.key, iconPath: it.iconPath || 'art/items/' + it.key + '.webp' }
     };
   }
@@ -303,11 +287,10 @@
     };
     img.src = src;
   }
-  const _portrait = portrait;
   portrait = function(canvas, p){
     if (p && p.__move) return drawMovePortrait(canvas, p.__move);
     if (p && p.__item) return drawItemPortrait(canvas, p.__item);
-    if (!p || !p.__mon) return _portrait(canvas, p);
+    if (!p?.__mon) return;
     const mon = p.__mon, ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
     canvas.style.imageRendering = 'auto';
     ctx.clearRect(0, 0, w, h);
@@ -458,7 +441,6 @@
       sum + (typeof slot === 'number' ? Number(slot===grade) : mixedSlots[slot][grade]),0) / conf.slots.length);
     return restoredDraws.get(conf)?.odds ?? baseOdds;
   }
-  for (const [key,conf] of Object.entries(PACK_CONF)) PACK_KINDS[key].weights = packOdds(conf);
 
   function drawPackPokemon(pool){
     const {id,vi} = weighted(pool.map(card=>[1 / card.bst,card]),Math.random);
@@ -479,7 +461,7 @@
     return drawPackPokemon(pool);
   }
 
-  drawFromPack = function(key, state, lv, drawn = []){
+  drawFromPack = function(key, drawn = []){
     const conf = PACK_CONF[String(key).split(':')[0]] || PACK_CONF.base;
     let person;
     if (conf.fixedTier !== undefined) person = drawPackPokemon(pokemonByTier[conf.fixedTier]);
@@ -494,9 +476,8 @@
       person = skills?.length && Math.random() < skillShare ? moveCard(pick(skills))
         : drawPackPokemon((restored?.pokemon ?? pokemonByTier)[grade]);
     }
-    return {person,queue:[]};
+    return person;
   };
-  drawPerson = () => drawPackPokemon(pokemonByTier[rollPackGrade(baseOdds)]);
   function pokemonFromKey(key, level){
     const [id, code] = String(key).split(':').map(Number);
     if (id >= 30001 && id <= 39999) return moveCard(id);
@@ -536,13 +517,13 @@
   }
 
   const collectOriginal = collectCard;
-  collectCard = function(who, queue, received, batchCollection, trainerLevel = save.level.lv){
+  collectCard = function(who, received, batchCollection, trainerLevel = save.level.lv){
     if (who.__mon?.dexOnly) return false;
-    const first = collectOriginal(who,queue,received,batchCollection);
+    const first = collectOriginal(who,batchCollection);
     if (first || !received || !who.__mon) return first;
     const key = personKey(who), mon = who.__mon, notices = [];
     const {level: dexLevel} = dexCollectionProgress(mon.gen,batchCollection?.keys ?? new Set(save.keys));
-    const amount = duplicatePokemonExperience(trainerLevel,dexLevel);
+    const amount = duplicatePokemonReward(trainerLevel,who.tier,dexLevel);
     const previous = save.pokemonExp[key] ?? 0;
     const overflow = grantPokemonExperience(key,mon,amount,notices);
     if (overflow !== amount){
@@ -622,9 +603,6 @@
     showDuplicatePokemonGuide(person);
   };
   dialog.addEventListener('close',()=>showDuplicatePokemonGuide(viewed));
-
-  /* 人物专属的“戏剧/命运”事件不再触发（那套依赖历史人物数据） */
-  advanceDrama = function(state){ return {left: state.left, targets: state.targets, queue: state.queue}; };
 
   /* 市场免费货架奖励为黄金大师球，每包三张 UR。
      每 1000 点经验领 1 个，进度从 0 开始累积
@@ -750,7 +728,7 @@
     updateMarketDot();
   };
 
-  /* ---------- 卡面文字：把人物档案换成宝可梦资料 ---------- */
+  /* ---------- 卡面资料 ---------- */
   const _renderPerson = renderPerson;
   renderPerson = function(p, source, animate){
     const detail = byId('binderAbility');
@@ -801,8 +779,6 @@
       '<div class="poke-card-editions"><dt>版本</dt><dd>' + safe(pokemonVersionNames(mon)) + '</dd></div>';
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';
-    const wish = card.querySelector('.wish');
-    if (wish) wish.remove();
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '特性';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
@@ -839,8 +815,6 @@
       ${critical}`;
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';
-    const wish = card.querySelector('.wish');
-    if (wish) wish.remove();
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '招式属性';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
@@ -872,8 +846,6 @@
       <div><dt>版本</dt><dd>全通用</dd></div>`;
     const line = card.querySelector('.life-line');
     if (line) line.style.display = 'none';
-    const wish = card.querySelector('.wish');
-    if (wish) wish.remove();
     const heading = card.querySelector('.tags-heading strong');
     if (heading) heading.textContent = '道具标签';
     const row = card.querySelector('.tag-row') || card.querySelector('.no-rare');
@@ -1243,19 +1215,9 @@
   };
 
   /* ---------- 包面：画精灵球 ---------- */
-  const _packLook = packLook;
-  packLook = function(key){
-    const look = _packLook(key);
-    if (PACK_CONF[look.name]) return Object.assign({}, look, {family: 'symbol', foil: null});
-    return look;
-  };
-
-  const _paintLabel = paintLabel;
   paintLabel = function(canvas, back, flatGlobe, packKey){
-    const key = String(packKey || (pack3d && pack3d.packKey) || 'base:1').split(':')[0];
-    const conf = PACK_CONF[key];
-    if (!conf) return _paintLabel(canvas, back, flatGlobe, packKey);
-    try { paintBallLabel(canvas, back, conf, localizedPackName(key)); } catch (err){ _paintLabel(canvas, back, flatGlobe, packKey); }
+    const key = packKey || pack3d.packKey;
+    paintBallLabel(canvas, back, packKind(key), localizedPackName(key));
   };
   const BALL_ACCENT = {poke:'#ff6a55', great:'#6aa8ff', ultra:'#f2c53d', beast:'#dcbd84', master:'#ff8ec7'};
   function paintBallLabel(canvas, back, conf, title){
@@ -1735,13 +1697,11 @@
     const L = levelState();
     L.expTotal += LEVEL_CHARGE[tier] ?? 0;
     syncLevel(tier);
-    try { applyLevel(); } catch (e){}
   };
   addCharge = function(tiers){                    // 一次性累加全部经验，只结算一次，跨级只触发一次 levelUpFx
     const L = levelState();
     for (const tier of tiers) L.expTotal += LEVEL_CHARGE[tier] ?? 0;
     syncLevel();
-    try { applyLevel(); } catch (e){}
     storeSave();
   };
   const _renderLevel = renderLevel;
@@ -1948,7 +1908,7 @@
     }
     const parked = packs.flatMap(([key]) => {
       const pack = key === current ? null : save.parked?.[key];
-      return pack ? [{key: pack.cards[0], wishId: pack.wishId, queue: pack.queue}, ...(pack.rest || [])] : [];
+      return pack ? [{key: pack.cards[0]}, ...(pack.rest || [])] : [];
     });
     progress = 1;
     try { setTear(1); } catch (e){}
@@ -2051,7 +2011,7 @@
     if (autoFlipOn) autoFlipDue = 0;   // 玩家自己动手了，就把自动倒计时推后
   }, {passive: true}));
 
-  /* ---------- 奖杯：换成宝可梦口径，删掉不存在的人属性 ---------- */
+  /* ---------- 宝可梦成就统计 ---------- */
   const TCACHE = new Map();
   function trophyInfo(key){
     if (TCACHE.has(key)) return TCACHE.get(key);
@@ -2091,9 +2051,6 @@
     return n;
   }
   (function(){
-    const drop = new Set(['places','home','eras','old','now','roles','elders','century','babies',
-      'talents','gifted','genius','peak','hex','body','mind','joy','fame','looks','luck','past','namesake','twin']);
-    for (let i = TROPHY_TRACKS.length - 1; i >= 0; i--) if (drop.has(TROPHY_TRACKS[i].id)) TROPHY_TRACKS.splice(i, 1);
     const kinds = TROPHY_TRACKS.find(t => t.id === 'kinds');
     if (kinds) kinds.steps = [[3,TW],[6,TB],[10,TP],[15,TO],[20,TX]];
     const blue = TROPHY_TRACKS.find(t => t.id === 'blue');
@@ -2133,12 +2090,7 @@
     }
     state.keys = [...counts.keys()];
     const present = new Set(state.keys);
-    const ownedList = keys => [...new Set(keys.map(canonical).filter(key=>present.has(key)))];
     state.favorites = [...new Set(state.favorites.map(canonical).filter(key=>present.has(key) || key && isDexShape(key)))];
-    state.gifted = ownedList(state.gifted);
-    const ownedRecord = record => Object.fromEntries(Object.entries(record ?? {})
-      .map(([key,value])=>[canonical(key),value]).filter(([key])=>present.has(key)));
-    for (const field of ['cardWishes','nameOverrides','pastLives']) state[field] = ownedRecord(state[field]);
 
     const experience = {};
     for (const [key,count] of counts){
@@ -2422,7 +2374,7 @@
     try {
       if (localStorage.getItem(UPDATE_TIP_KEY) === APP_BUILD){ updateTipAcknowledged = true; return; }
     } catch {}
-    openEvolutionGuide(() => {
+    openUpdateNotes(() => {
       updateTipAcknowledged = true;
       try { localStorage.setItem(UPDATE_TIP_KEY, APP_BUILD); } catch {}
     });
@@ -2518,7 +2470,7 @@
         });
         showBinder(); renderBinder();
       },
-      draw(key){ return drawFromPack(key || 'master:1').person; },
+      draw(key){ return drawFromPack(key || 'master:1'); },
       dexOrder(mode, limit){
         const field = String(mode).split('-')[0];
         return sortBinderKeys(save.keys.slice(), mode).slice(0, limit || 10).map(key => {
@@ -2537,13 +2489,13 @@
       },
       collect(input){
         const who = loadPerson(input), key = personKey(who);
-        collectCard(who,[],true);
+        collectCard(who,true);
         return {key,level:who.__mon?.level,experience:save.pokemonExp[key] ?? 0};
       },
       thumb(key){ return packThumb(key); },
       tierCount(key, n){
         const out = PACK_GRADES.map(()=>0);
-        for (let i = 0; i < (n || 1000); i++){ const p = drawFromPack(key).person; out[p.tier]++; }
+        for (let i = 0; i < (n || 1000); i++){ const p = drawFromPack(key); out[p.tier]++; }
         return out;
       },
       weights(key){ const c = packConfig(key); return c ? packOdds(c).slice() : null; },
@@ -2561,7 +2513,7 @@
       batch: batchOpen,
       autoFlip(){ return {on: autoFlipOn, due: Math.round(autoFlipDue), queue: revealQueue.length, can: canAdvanceResult(), tier: viewed ? viewed.tier : -1}; },
       setLevel(n){ try { save.level.lv = n; save.level.charge = 0; levelShown.lv = n; storeSave(); renderLevel(); } catch (e){} },
-      drawAndShow(key){ const p = drawFromPack(key || 'master:1').person; renderPerson(p, 'binder'); return p; },
+      drawAndShow(key){ const p = drawFromPack(key || 'master:1'); renderPerson(p, 'binder'); return p; },
       open(){ try { progress = 1; if (typeof setTear === 'function') setTear(1); finishPack(); } catch (e){ console.error(e); } }
     };
   }

@@ -154,20 +154,6 @@ logic = logic.replace('/*__BATTLE_UI__*/', battle)
 html = open(SRC, encoding='utf-8', errors='ignore').read()
 html = re.sub(r'<!-- Google Tag Manager -->.*?<!-- End Google Tag Manager -->\s*', '', html, flags=re.S)
 html = re.sub(r'<script\b[^>]*\bsrc="https://static\.cloudflareinsights\.com/[^"]+"[^>]*>\s*</script>\s*', '', html)
-title = '宝可梦 · 全图鉴'
-tagline = '开卡包、补全图鉴、组建对战阵容。'
-html = html.replace('<html lang="en"', '<html lang="zh-CN"', 1)
-html = html.replace('<title>1 in 100 Billion</title>', f'<title>{title}</title>', 1)
-html = html.replace('content="Open card packs and discover people from across human history."', f'content="{tagline}"', 1)
-html = html.replace('<link rel="canonical" href="https://100bcards.com/">',
-                    '<link rel="icon" href="art/default/25.webp" type="image/webp">', 1)
-html = html.replace('<span class="number">1 in&nbsp;</span>100 Billion', '<span class="number">宝可梦</span>全图鉴', 1)
-html = html.replace('>Draw one of every human who ever lived!</p>', f'>{tagline}</p>', 1)
-html = html.replace("heading.firstElementChild.textContent=tr('1000亿');", "heading.firstElementChild.textContent=tr('宝可梦');", 1)
-html = html.replace("heading.lastChild.nodeValue=tr('分之一');", "heading.lastChild.nodeValue=tr('全图鉴');", 1)
-html = html.replace("byId('gameTagline').textContent=tr('从地球历史上的所有人类中抽一个！');",
-                    f"byId('gameTagline').textContent=tr('{tagline}');", 1)
-html = html.replace("document.title=tr('1000亿分之一');", f"document.title=tr('{title}');", 1)
 # 成就（奖杯）系统在补丁层已关闭；原版这里还会先跑一次 checkTrophies，
 # 会在补丁生效前弹横幅、补发经验，所以直接去掉这次调用。
 trophy_boot = 'trophyReady=true;\ncheckTrophies(trophyFirstRun);'
@@ -181,45 +167,6 @@ for face in font_faces:
     html = html.replace(face, '', 1)
 html = re.sub(r'Archive(?!s)', SYSTEM_STACK, html)
 html = html.replace(',sans-serif,sans-serif', ',sans-serif')
-# 语言：只保留 简体中文 / 繁體中文 / English，其余 14 种词典连同愿望文案整段删掉
-dropped = []
-lines = html.split('\n')
-kept = []
-i = 0
-while i < len(lines):
-    body = lines[i].rstrip('\r')
-    m = re.match(r"^I18N\['([\w-]+)'\]=\{ready:true,", body)
-    if m and m.group(1) not in ('en', 'zh-Hant'):
-        code = m.group(1)
-        i += 1
-        while i < len(lines) and not lines[i].rstrip('\r').endswith('}};'):
-            i += 1
-        if i < len(lines):
-            i += 1
-        if i < len(lines) and re.match(r"^i18nWishes\('%s'," % re.escape(code), lines[i].rstrip('\r')):
-            i += 1
-        dropped.append(code)
-        continue
-    kept.append(lines[i])
-    i += 1
-html = '\n'.join(kept)
-# 有些循环会给所有语言写文案（I18N[lang].words[...]），被删掉的语言用一个惰性空词典兜住
-i18n_decl = 'const I18N={}; // lang -> {words:{zh:text}, pats:{id:template}}'
-assert html.count(i18n_decl) == 1, 'I18N decl anchor not unique'
-html = html.replace(i18n_decl,
-    'const I18N=new Proxy({}, {get(t, k){ if (k in t) return t[k]; '
-    'const stub = {ready:false, words:{}, pats:{}}; t[k] = stub; return stub; }});', 1)
-# 已删掉的语言还会有 if(I18N["xx"])Object.assign(...) 这类补丁块，一并清掉
-stale = [ln for ln in html.split('\n')
-         if re.match(r'if\(I18N\["([\w-]+)"\]\)Object\.assign', ln)
-         and re.match(r'if\(I18N\["([\w-]+)"\]', ln).group(1) not in ('en', 'zh', 'zh-Hant')]
-for ln in stale:
-    html = html.replace(ln, '', 1)
-print('stale i18n patches removed:', len(stale))
-lan_lines = [ln for ln in html.split('\n') if ln.startswith('const LANGS=[')]
-assert len(lan_lines) == 1, 'LANGS anchor not unique'
-html = html.replace(lan_lines[0], "const LANGS=[['en','English'],['zh','简体中文'],['zh-Hant','繁體中文']];", 1)
-print('dropped langs:', ', '.join(dropped))
 # 保留累计经验、等级迁移补偿和已发宝箱计数。
 lvl_old = "{lv:raw.level.lv,charge:raw.level.charge,tints:"
 assert html.count(lvl_old) == 1, 'level save anchor not unique'
@@ -247,13 +194,6 @@ old_market_field = "goldClaimLevel:readGoldClaimLevel(rm),baseAt:"
 assert html.count(old_market_field) == 1, 'market load anchor not unique'
 html = html.replace(old_market_field,
     "goldClaimLevel:readGoldClaimLevel(rm),goldClaimExp:Number.isFinite(rm.goldClaimExp)&&rm.goldClaimExp>=0?rm.goldClaimExp:0,baseAt:", 1)
-# ===== 第 6 档稀有度「钻石 (tier=5)」扩展 =====
-rar_old = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分之一', short:'前亿分之一'},\n];")
-rar_new = ("  {key:'UR', threshold:1_000, label:'至臻', rank:'前100000000分之一', short:'前亿分之一'},\n"
-           "  {key:'DR', threshold:1, label:'钻石', rank:'钻石限定', short:'钻石'},\n];")
-assert html.count(rar_old) == 1, 'RARITIES anchor not unique'
-html = html.replace(rar_old, rar_new, 1)
-
 eb_old = "['#ff3d7f','#ff9f0a','#f5c400','#18c98f','#2f9bff','#a855f7']];"
 eb_new = "['#ff3d7f','#ff9f0a','#f5c400','#18c98f','#2f9bff','#a855f7'],['#e0faff','#7ce8ff','#b9d6ff','#e5b8ff','#ffffff','#4cc9f0']];"
 assert html.count(eb_old) == 1, 'EXP_BASE anchor not unique'
@@ -311,9 +251,9 @@ cer_new = "    at(8400,()=>dimTo(0));\n    return;\n  }\n" + diamond_branch + " 
 assert html.count(cer_old) == 1, 'ceremony diamond anchor not unique'
 html = html.replace(cer_old, cer_new, 1)
 
-pack_anchor = 'const PACK_KINDS={'
+pack_anchor = '/*__PACK_CONFIG__*/'
 assert html.count(pack_anchor) == 1, 'pack configuration anchor not unique'
-html = html.replace(pack_anchor, pack_config + '\n' + pack_anchor, 1)
+html = html.replace(pack_anchor, pack_config, 1)
 anchor = "updateSharedDock(screen);\nsetLang(detectLang(),false);paintLangButton();"
 assert html.count(anchor) == 1, 'anchor not unique'
 names_js = 'const pokemonEnglishNames = ' + json.dumps(english_names, ensure_ascii=False, separators=(',', ':')) + ';\n'

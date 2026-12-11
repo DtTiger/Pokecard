@@ -741,6 +741,7 @@
           }
         }
         if (move.hpCost) damageTeam(ownTeam(unit),percentOf(unit.hpStat,move.hpCost));
+        if (!battleContinues(a.world)) break;
       }
     }
     if (move && [113,115,694].includes(move.id)){
@@ -766,11 +767,13 @@
       state.perished = true;
       const amount = damageUnit(unit,team,percentOf(unit.hpStat,15),round,logs);
       logs.push(abilityLog(unit,round,`倒计时归零，损失 ${amount} HP`,'recoil'));
+      if (!team.hp) return;
     }
     if (id === 87 || id === 94){
       if (isSunny(weather)){
         const amount = damageUnit(unit,team,percentOf(unit.hpStat,4),round,logs);
         if (amount) logs.push(abilityLog(unit,round,`损失 ${amount} HP`,'recoil'));
+        if (!team.hp) return;
       } else if (id === 87 && isRainy(weather)) heal(4);
     }
     if (id === 44 && isRainy(weather) || id === 115 && weather === 'snow') heal(5);
@@ -795,6 +798,7 @@
         target.abilityState.badDreamsRound = round;
         const amount = damageUnit(target,otherTeam,percentOf(target.hpStat,6),round,logs);
         if (amount) logs.push(abilityLog(unit,round,`使${target.c.name}损失 ${amount} HP`,'recoil'));
+        if (!otherTeam.hp) return;
       }
     }
     const clear = target=>{ target.effects = target.effects.filter(effect=>!statusIsHarmful(effect.status)); };

@@ -68,6 +68,7 @@ Object.assign(I18N.en.words, {
   '地区形态': 'Regional form', '其他特殊形态': 'Other special forms', 'Mega 超级进化': 'Mega Evolution',
   'Mega进化': 'Mega Evolution', '超级进化': 'Mega Evolution', '极巨化': 'Dynamax', '超极巨化': 'Gigantamax',
   '究极': 'Ultra', '究极形态': 'Ultra form', '恢复原状': 'Returned to normal', '进化方法': 'How to evolve',
+  '进化预览': 'Evolution preview',
   '按名称或编号搜索': 'Search by name or number', '按名称或编号查找': 'Search by name or number',
   '名称或编号': 'Name or number', '清除搜索': 'Clear search', '清除': 'Clear', '图鉴排序方式': 'Pokédex sort order',
   '排序': 'Sort', '全部': 'All', '默认': 'Default', '默认（开包顺序）': 'Default (pack opening order)',

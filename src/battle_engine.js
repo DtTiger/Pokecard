@@ -19,6 +19,7 @@
   };
   const trigger = (unit, item, text, kind) => ({side: unit.side, who: unit.c.name, name: item.name, text, kind});
   const health = teams => ({meHp: teams.me.hp, foeHp: teams.foe.hp});
+  const battleContinues = teams => teams.me.hp > 0 && teams.foe.hp > 0;
   const damageTeam = (team, amount) => {
     const dealt = Math.min(team.hp, amount);
     team.hp -= dealt;
@@ -476,23 +477,26 @@
       const item = unit.item, effect = effectOf(unit);
       const itemTriggers = [];
       let dmg = settleAilments(unit,team,round,itemTriggers), healDmg = 0;
-      if (effect === 'healHolderHpFraction' || (effect === 'blackSludge' && unit.c.types.includes('poison'))){
+      if (team.hp && (effect === 'healHolderHpFraction' || (effect === 'blackSludge' && unit.c.types.includes('poison')))){
         const hp = effect === 'healHolderHpFraction' ? unit.hpStat : team.max;
         healDmg = healTeam(team, fractionOf(hp, itemValue(item, 0.08)));
         if (healDmg) itemTriggers.push(trigger(unit, item, `回合结束回复 ${healDmg} HP`, 'heal'));
-      } else if (effect === 'blackSludge' || effect === 'stickyBarb'){
+      } else if (team.hp && (effect === 'blackSludge' || effect === 'stickyBarb')){
         const lost = damageTeam(team, fractionOf(team.max, effect === 'blackSludge' ? 1 / 8 : itemValue(item, 1 / 8)));
         dmg += lost;
         if (lost) itemTriggers.push(trigger(unit, item, `回合结束损失 ${lost} HP`, 'recoil'));
       }
       const fieldHp = team.hp;
-      finishEnvironmentRound(round,unit,team,itemTriggers);
-      finishAbilityRound(round,unit,team,itemTriggers);
+      if (team.hp) finishEnvironmentRound(round,unit,team,itemTriggers);
+      if (team.hp) finishAbilityRound(round,unit,team,itemTriggers);
       if (team.hp < fieldHp) dmg += fieldHp - team.hp;
       if (team.hp > fieldHp) healDmg += team.hp - fieldHp;
-      if (dmg) healDmg += halfHpBerries(team, itemTriggers);
-      if (unit.abilityState.fruitDeferred === round) healDmg += halfHpBerry(unit,team,itemTriggers,true);
+      if (battleContinues(teams)){
+        if (dmg) healDmg += halfHpBerries(team, itemTriggers);
+        if (unit.abilityState.fruitDeferred === round) healDmg += halfHpBerry(unit,team,itemTriggers,true);
+      }
       if (itemTriggers.length) events.push({round, side: unit.side, i: unit.i, dmg, healDmg, itemTriggers, ...health(teams)});
+      if (!battleContinues(teams)) return events;
     }
     for (const target of units){
       const team = teams[target.side];
@@ -506,6 +510,7 @@
       itemTriggers.push(skillLog(target,seed.source,`损失 ${dmg} HP`,'recoil'));
       const targetHealDmg = halfHpBerries(team,itemTriggers);
       events.push({round,side:target.side,i:target.i,dmg,healDmg:targetHealDmg,itemTriggers,...health(teams)});
+      if (!battleContinues(teams)) return events;
       const healDmg = applySkillHeal(teams[caster.side],caster,caster,percentOf(dmg,heal),round);
       if (healDmg) events.push({round,side:caster.side,i:caster.i,healDmg,dmg:0,
         itemTriggers:[skillLog(caster,seed.source,`回复 ${healDmg} HP`,'heal')], ...health(teams)});
@@ -529,7 +534,7 @@
     const protection = {me: levelProtection(foeLevel, myLevel), foe: levelProtection(myLevel, foeLevel)};
     const start = {me: teams.me.max, foe: teams.foe.max};
     const rounds = [], turnEndEvents = [];
-    const alive = () => teams.me.hp > 0 && teams.foe.hp > 0;
+    const alive = () => battleContinues(teams);
 
     for (let round = 1; round <= MAX_ROUND && alive(); round++){
       teams.round = round;

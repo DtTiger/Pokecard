@@ -102,3 +102,10 @@ function leveledPokemonStats(base, level, id, generation){
     return value + Math.floor((lv - 1) * (final - value) / (MAX_POKEMON_LEVEL - 1));
   });
 }
+
+const DUPLICATE_EXPERIENCE_MULTIPLIERS = [1, 1.2, 1.5, 2, 3];
+function duplicatePokemonReward(trainerLevel, tier, dexLevel){
+  const multiplier = DUPLICATE_EXPERIENCE_MULTIPLIERS[tier];
+  const variation = 0.9 + Math.random() * 0.2;
+  return Math.ceil(duplicatePokemonExperience(trainerLevel,dexLevel) * multiplier * variation);
+}

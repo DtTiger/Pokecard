@@ -336,6 +336,7 @@
       const dealt = damageUnit(unit,team,amount,round,logs);
       if (dealt) logs.push({...skillLog(unit,effect.source,`${STATUS_NAMES[effect.status]}损失 ${dealt} HP`,'recoil'),i:unit.i,status:effect.status});
       damage += dealt;
+      if (!team.hp) break;
     }
     return damage;
   }
@@ -403,7 +404,7 @@
       const ev = skillEvent(round,a,d,move,teams,cast,move.name);
       const foeTarget = move.target === 'foe';
       if (move.maxMove) a.maxReadyRound = round + move.cooldown + 1;
-      else if (!move.zMove) a.readyRound = round + (healAlly ? move.cooldown : 5) + 1;
+      else if (!move.zMove) a.readyRound = round + move.cooldown + 1;
       if (foeTarget && move.id === 86 && chosenAttack(a,d,move,round).mult === 0){
         ev.actionText += ' · 属性免疫';
         return [ev];
@@ -415,7 +416,7 @@
         const prepared = {...move,abilitySource:a,ignoreAbility:suppressesTargetAbility(a,d,round,move)};
         applyUtility(prepared,a,d,attacker,round,ev);
       }
-      abilityAfterMove(a,d,move,round,ev,random);
+      if (battleContinues(teams)) abilityAfterMove(a,d,move,round,ev,random);
       Object.assign(ev,health(teams));
       if (ev.healDmg) ev.actionText += ` · 回复 ${ev.healDmg} HP`;
       if (ev.recoilDmg) ev.actionText += ` · 损失 ${ev.recoilDmg} HP`;
@@ -445,8 +446,8 @@
     const first = move && !a.skillHit;
     const castState = {lifeOrbRecoil:false};
     for (let i=0; i<targets.length; i++){
+      if (!battleContinues(teams)) break;
       const target = targets[i];
-      if (!teams[target.side].hp) continue;
       const ev = attackEvent(round,act,target,attacker,teams[target.side],target.side === a.side ? 0 : protection[target.side],random,
         {power:powers[i],totalPower,damageMultiplier:i ? extraDamageMultiplier : 1,main:i===0,area:targets.length>1,first,teams,castState});
       if (!events.length) Object.assign(ev,cast);
@@ -473,6 +474,6 @@
       if (move.id === 205 || move.id === 210) a.combo = connected ? a.combo+1 : 0;
       Object.assign(last,health(teams));
     }
-    if (last) abilityAfterMove(a,d,move,round,last,random);
+    if (last && battleContinues(teams)) abilityAfterMove(a,d,move,round,last,random);
     return events;
   }

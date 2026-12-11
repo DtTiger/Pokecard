@@ -34,6 +34,18 @@
         'Gigantamax forms are unlocked in the Pokédex and use the base Pokémon’s level.']
     }
   ];
+  const RELEASE_NOTES = [
+    {title:['阵型与进化预览','Lineup and evolution preview'],
+      description:['统一普通形态与 Mega 预览的六维条。属性增减直接标在条内，普攻采用的攻击或特攻与两种减伤同排显示。',
+        'Base forms and Mega previews use the same stat bars. Changes appear on the bars, and the basic attack stat appears beside both damage reductions.']},
+    {title:['重复卡经验','Duplicate card XP'],
+      description:['重复宝可梦的经验随稀有度提高。N、R、SR、SSR、UR 分别为 1、1.2、1.5、2、3 倍，每次随机上下浮动 10%。',
+        'Duplicate Pokémon grant 1×, 1.2×, 1.5×, 2× or 3× XP by rarity, from N to UR, with up to 10% random variation per draw.']},
+    {title:['对战结算','Battle resolution'],
+      description:['变化招式的冷却统一为 3 回合。队伍血量归零后立即结束对战。',
+        'Status moves now have a three-turn cooldown. A battle ends as soon as a team reaches zero HP.']}
+  ];
+
   const evolutionGuideStyle = document.createElement('style');
   evolutionGuideStyle.textContent = `
     #dialog:has(.battle-guide){width:min(calc(100% - 24px),500px);max-height:calc(100dvh - 24px);padding:18px 20px}
@@ -61,14 +73,31 @@
     .battle-guide-figures img{display:block;width:100%;height:clamp(48px,16vw,96px);object-fit:contain;user-select:none}
     .battle-guide-figures small{font-size:10px;color:#756779}
     .battle-guide-figures figcaption{font-size:12px;font-weight:750;line-height:1.25;overflow-wrap:anywhere}
+    .battle-guide-change{margin:12px 0 0;padding:10px;border-radius:8px;background:var(--guide-wash)}
+    .battle-guide-change h3{margin:0 0 4px;font-size:14px}
+    .battle-guide-change p{margin:0;font-size:13px;line-height:1.55}
     .battle-guide .battle-guide-detail{margin:9px 0 0;font-size:13px;line-height:1.55}
     .battle-guide-controls{margin-top:12px;padding-top:10px;border-top:1px solid var(--guide-border)}
+    .battle-guide-update>[data-guide-finish]{display:block;width:100%;margin-top:12px}
     @media(max-width:560px) and (orientation:portrait){.battle-guide picture img{aspect-ratio:660/540}}
     @media(max-width:370px){#dialog:has(.battle-guide){padding:14px}}
   `;
   document.head.appendChild(evolutionGuideStyle);
 
-  function openEvolutionGuide(acknowledge = null){
+  function openUpdateNotes(acknowledge){
+    const text = pair => pair[LANG === 'en' ? 1 : 0];
+    openDialog(text(['更新说明','What’s new']),`<section class="battle-guide battle-guide-update">
+      ${RELEASE_NOTES.map(note=>`<section class="battle-guide-change">
+        <h3>${text(note.title)}</h3><p>${text(note.description)}</p></section>`).join('')}
+      <button type="button" data-guide-finish id="updateTipOkay">${text(['知道了','Got it'])}</button>
+    </section>`, null, {requiresAcknowledgement:true});
+    byId('updateTipOkay').addEventListener('click', () => {
+      acknowledge();
+      dialog.close();
+    });
+  }
+
+  function openEvolutionGuide(){
     const english = LANG === 'en';
     const text = pair => english ? pair[1] : pair[0];
     const title = text(['进化方法','How to evolve']);
@@ -94,9 +123,9 @@
       <div class="battle-guide-controls">
         <button type="button" data-guide-prev>${text(['上一页','Previous'])}</button>
         <button type="button" data-guide-next>${text(['下一页','Next'])}</button>
-        <button type="button" data-guide-finish${acknowledge ? ' id="updateTipOkay"' : ''}>${acknowledge ? text(['知道了','Got it']) : text(['关闭','Close'])}</button>
+        <button type="button" data-guide-finish>${text(['关闭','Close'])}</button>
       </div>
-    </section>`, null, {requiresAcknowledgement:!!acknowledge});
+    </section>`);
 
     const guide = byId('dialogBody').querySelector('.battle-guide');
     const topics = [...guide.querySelectorAll('[data-guide-page]')];
@@ -123,10 +152,7 @@
     topics.forEach((button,i)=>button.addEventListener('click',()=>showPage(i)));
     previous.addEventListener('click',()=>showPage(index - 1));
     next.addEventListener('click',()=>showPage(index + 1));
-    guide.querySelector('[data-guide-finish]').addEventListener('click',()=>{
-      acknowledge?.();
-      dialog.close();
-    });
+    guide.querySelector('[data-guide-finish]').addEventListener('click',()=>dialog.close());
 
     const flipWithKeys = event => {
       if (event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
