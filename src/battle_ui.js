@@ -30,8 +30,7 @@
     return Math.round(gap * 4.5 * (1 - defenderLevel / PROTECTION_LEVEL_CUTOFF));
   }
   function defenseReduction(defense){
-    const effectiveDefense = Math.max(0, defense);
-    return 0.7 * effectiveDefense / (effectiveDefense + 75);
+    return Math.min(400, Math.max(0, defense)) / 500;
   }
   const defenseMultiplier = defense => 1 - defenseReduction(defense);
   const percent = ratio => `${Math.round(ratio * 100)}%`;
@@ -1812,7 +1811,7 @@
         <p>Player matchmaking rounds each lineup’s average Pokémon level down and pairs lineups less than <b>10 levels</b> apart. After <b>8 seconds</b> without a compatible player, you face an AI opponent.</p>
         <p>When the move slot is empty or the equipped move is cooling down, Pokémon use a basic physical or special attack. The attack uses whichever of the Pokémon’s own types deals more damage.</p>
         <p>Same-type moves deal <b>115%</b> damage. Critical hits have a base chance of <b>5%</b>, with bonuses added up to <b>100%</b>, and deal <b>150%</b> damage. Secondary targets take <b>30%</b> damage from multi-target moves or <b>50%</b> from moves that hit every foe. Stats and type effectiveness are calculated for each target.</p>
-        <p>Defense reduces physical damage, and Sp. Def reduces special damage. Higher values approach <b>70%</b> reduction.</p>
+        <p>Defense reduces physical damage, and Sp. Def reduces special damage. Every 5 points reduce damage by 1 percentage point, up to <b>80%</b> at 400 points.</p>
         <p>Team HP is the sum of the Pokémon’s battle HP multiplied by a trainer-level factor and rounded to the nearest whole HP. The factor reaches <b>2.25×</b> at trainer Lv.<b>${HP_EARLY_LEVEL}</b>.</p>
         <p>Below trainer level <b>${PROTECTION_LEVEL_CUTOFF}</b>, protection against higher-level attackers depends on the defender’s level and a level difference capped at <b>${LEVEL_GAP_LIMIT}</b>.</p>
         <p>Multi-turn moves begin their cooldown after their final phase. A battle without a winner after <b>${MAX_ROUND} turns</b> is a draw. Player battles award <b>${WIN_PTS}</b> points for a win, <b>${DRAW_PTS}</b> for a draw, and <b>0</b> for a loss. AI battles award double packs and no points.</p>
@@ -1825,7 +1824,7 @@
       <p>真人匹配将双方上阵宝可梦的平均等级分别向下取整，差值小于 <b>10 级</b>才能配对。<b>8 秒</b>内没有符合条件的玩家时，转为人机对战。</p>
       <p>技能槽为空或招式正在冷却时，宝可梦会使用普通攻击/特攻，该次攻击会使用对敌伤害更高的自身属性。</p>
       <p>本系招式伤害为<b>115%</b>。基础暴击率<b>5%</b>，暴击加成相加，上限<b>100%</b>，暴击伤害为<b>150%</b>。多目标招式的非主目标承受<b>30%</b>伤害，全屏招式的非主目标承受<b>50%</b>，攻防和属性克制分别结算。</p>
-      <p>防御降低物理伤害，特防降低特殊伤害。数值越高，减伤越接近<b>70%</b>。</p>
+      <p>防御降低物理伤害，特防降低特殊伤害。每 5 点增加 1 个百分点减伤，400 点时达到 <b>80%</b> 上限。</p>
       <p>队伍共享血量为上阵宝可梦的战斗 HP 之和乘以训练家等级倍率，四舍五入为整数。倍率在训练家 <b>Lv.${HP_EARLY_LEVEL}</b> 达到上限 <b>2.25 倍</b>。</p>
       <p>低于<b>${PROTECTION_LEVEL_CUTOFF}</b>级时，受到高等级对手攻击可获得额外减伤，具体数值取决于受击方等级与最多<b>${LEVEL_GAP_LIMIT}</b>级的等级差。</p>
       <p>多回合招式在最后一个施放阶段完成后开始冷却。<br>

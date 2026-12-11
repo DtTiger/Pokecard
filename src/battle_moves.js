@@ -38,7 +38,7 @@
         }
       }
     }
-    addEffect(unit, move, round, turns, {status, amount, increase, fromFoe});
+    addEffect(unit, move, round, turns, {status, amount, increase, fromFoe, pendingActionBlock:preventsAction});
     if (preventsAction && !self) unit.receivedControl = true;
     logs.push({...skillLog(unit, move.name, `${STATUS_NAMES[status]} ${turns} 回合`, HARD_STATUS[status] ? 'flinch' : 'recoil'),i:unit.i,status});
     if (!self && !reflected && abilityId(unit,round) === 28 && move.abilitySource
@@ -47,6 +47,20 @@
         status === 'paralyze' ? 0 : 4,logs,{reflected:true});
     }
     return true;
+  }
+
+  function blockActionWithStatus(unit, round){
+    const effects = activeEffects(unit,round).filter(effect => Object.hasOwn(HARD_STATUS,effect.status));
+    const recovery = effects.find(effect => effect.status === 'recover');
+    if (recovery){
+      // A move's forced recovery already costs this turn. Keep unused control for the next one.
+      for (const effect of effects){
+        if (effect.pendingActionBlock && effect.end === round) effect.end++;
+      }
+      return recovery;
+    }
+    for (const effect of effects) effect.pendingActionBlock = false;
+    return effects.sort((a,b) => b.end-a.end)[0];
   }
 
   function applyToxic(unit, move, round, logs){
@@ -343,8 +357,7 @@
     }
     const forcedCharge = !delayed && a.charging?.round === round, forcedRepeat = !delayed && a.locked?.round === round;
     const blockedByAbility = !delayed && abilityActionBlocked(a,round,move);
-    const blockingStatus = !delayed && !blockedByAbility && activeEffects(a,round)
-      .filter(effect=>HARD_STATUS[effect.status]).sort((p,q)=>q.end-p.end)[0];
+    const blockingStatus = !delayed && !blockedByAbility && blockActionWithStatus(a,round);
     const blocked = blockedByAbility || blockingStatus?.status;
     if (forcedCharge) a.charging = null;
     if (forcedRepeat) a.locked = null;

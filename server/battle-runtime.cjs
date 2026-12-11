@@ -239,8 +239,7 @@ const randomFor = (id, salt = 0) => {
     return Math.round(gap * 4.5 * (1 - defenderLevel / PROTECTION_LEVEL_CUTOFF));
   }
   function defenseReduction(defense){
-    const effectiveDefense = Math.max(0, defense);
-    return 0.7 * effectiveDefense / (effectiveDefense + 75);
+    return Math.min(400, Math.max(0, defense)) / 500;
   }
   const defenseMultiplier = defense => 1 - defenseReduction(defense);
   const percent = ratio => `${Math.round(ratio * 100)}%`;
@@ -370,7 +369,7 @@ const randomFor = (id, salt = 0) => {
         }
       }
     }
-    addEffect(unit, move, round, turns, {status, amount, increase, fromFoe});
+    addEffect(unit, move, round, turns, {status, amount, increase, fromFoe, pendingActionBlock:preventsAction});
     if (preventsAction && !self) unit.receivedControl = true;
     logs.push({...skillLog(unit, move.name, `${STATUS_NAMES[status]} ${turns} 回合`, HARD_STATUS[status] ? 'flinch' : 'recoil'),i:unit.i,status});
     if (!self && !reflected && abilityId(unit,round) === 28 && move.abilitySource
@@ -379,6 +378,20 @@ const randomFor = (id, salt = 0) => {
         status === 'paralyze' ? 0 : 4,logs,{reflected:true});
     }
     return true;
+  }
+
+  function blockActionWithStatus(unit, round){
+    const effects = activeEffects(unit,round).filter(effect => Object.hasOwn(HARD_STATUS,effect.status));
+    const recovery = effects.find(effect => effect.status === 'recover');
+    if (recovery){
+      // A move's forced recovery already costs this turn. Keep unused control for the next one.
+      for (const effect of effects){
+        if (effect.pendingActionBlock && effect.end === round) effect.end++;
+      }
+      return recovery;
+    }
+    for (const effect of effects) effect.pendingActionBlock = false;
+    return effects.sort((a,b) => b.end-a.end)[0];
   }
 
   function applyToxic(unit, move, round, logs){
@@ -675,8 +688,7 @@ const randomFor = (id, salt = 0) => {
     }
     const forcedCharge = !delayed && a.charging?.round === round, forcedRepeat = !delayed && a.locked?.round === round;
     const blockedByAbility = !delayed && abilityActionBlocked(a,round,move);
-    const blockingStatus = !delayed && !blockedByAbility && activeEffects(a,round)
-      .filter(effect=>HARD_STATUS[effect.status]).sort((p,q)=>q.end-p.end)[0];
+    const blockingStatus = !delayed && !blockedByAbility && blockActionWithStatus(a,round);
     const blocked = blockedByAbility || blockingStatus?.status;
     if (forcedCharge) a.charging = null;
     if (forcedRepeat) a.locked = null;
@@ -2450,4 +2462,4 @@ function createBot(level,playerAverage,seed,previousIndex){
 }
 
 const rewardBerries = DATA.items.filter(item => item.obtainable && isBerry(item)).map(item => item.key);
-module.exports = {build:'d609532102d57d39', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, MAX_ROUND};
+module.exports = {build:'1a12287a5cf5aca6', roster, createBot, simulate, rewardBerries, TEAM_BST_LIMIT, BOT_TEAM_LIMIT, MAX_ROUND};
