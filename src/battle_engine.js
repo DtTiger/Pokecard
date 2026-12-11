@@ -64,7 +64,7 @@
     for (const unit of units){
       const move = effectOf(unit) === 'zMove' && zMoveFor(unit.c);
       if (!move) continue;
-      unit.zMove = {target:'foe',tier:5,zMove:true,...move};
+      unit.zMove = {target:'foe',tier:4,zMove:true,...move};
       break;
     }
     return {max, hp:max, level, units, effects:[]};

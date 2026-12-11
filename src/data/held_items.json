@@ -1025,7 +1025,7 @@
     "name": "Z之石",
     "category": "招式强化",
     "iconPath": "art/items/z-stone.png",
-    "tier": 5,
+    "tier": 4,
     "effectType": "zMove",
     "trigger": "firstAction"
   }

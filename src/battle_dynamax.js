@@ -45,7 +45,7 @@
     const stats = unit.roundStats ?? unit.c.stats;
     const damageClass = skill && skill.damageClass !== 'status' ? skill.damageClass
       : stats[1] >= stats[3] ? 'physical' : 'special';
-    return {id,name,type,damageClass,power,maxEffect, tier:5,maxMove:true,cooldown:MAX_MOVE_CD};
+    return {id,name,type,damageClass,power,maxEffect, tier:4,maxMove:true,cooldown:MAX_MOVE_CD};
   }
 
   function applyMaxEffect(move, a, d, attacker, defender, round, ev, random){

@@ -436,13 +436,12 @@
     for (const key of keys ?? []) if (owned.has(key)) collected++;
     return {total,collected,level:generationDexLevel(collected,total)};
   }
-  // These forms and moves were DR in build 6581a529, so they are outside its restored pools.
+  // These forms were DR in build 6581a529, so they are outside its restored Pokémon pools.
   const restoredPokemon = pokemonByTier.map(pool=>pool.filter(card=>SPECIAL_BY_ID.get(card.id)?.formType !== 'ultra'));
-  const oldDiamondMoves = new Set([30057,30063,30143,30153,30157,30248,30257,30370,30405,30434,30435,30482,30572,30620,30678]);
   const restoredDraws = new Map(Object.values(PACK_CONF).filter(conf=>conf.type || conf.minTier !== undefined).map(conf=>{
     const pokemon = restoredPokemon.map((pool,grade)=>conf.type ? pool.filter(card=>card.types.includes(conf.type))
       : grade >= conf.minTier ? pool : []);
-    const skills = MOVES_BY_TIER.map(pool=>conf.type ? pool.filter(id=>!oldDiamondMoves.has(id) && MOVE_BY_CARD_ID.get(id).type === conf.type) : []);
+    const skills = MOVES_BY_TIER.map(pool=>conf.type ? pool.filter(id=>MOVE_BY_CARD_ID.get(id).type === conf.type) : []);
     const odds = normalizePackWeights(POKEMON_PULL_WEIGHTS.map((weight,grade)=>pokemon[grade].length ? weight : 0));
     return [conf,{pokemon,skills,odds}];
   }));
